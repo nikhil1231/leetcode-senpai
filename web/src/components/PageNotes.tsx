@@ -81,6 +81,16 @@ function sideOf(range: Range) {
   return { x, y: last.top + last.height / 2 - 12, edge, last, first: rects[0] };
 }
 
+function placeMarkers(anchors: Map<string, Range>, placed: { x: number; y: number }[] = []) {
+  return [...anchors].flatMap(([id, r]) => {
+    const at = sideOf(r);
+    if (!at || at.y < 64 || at.y > window.innerHeight - 10) return [];
+    while (placed.some((p) => Math.abs(p.y - at.y) < 20 && Math.abs(p.x - at.x) < 20)) at.x += 24;
+    placed.push(at);
+    return [{ id, at }];
+  });
+}
+
 export function PageNotes() {
   const path = usePathname();
   const { title } = useHeadingValue();
@@ -135,9 +145,18 @@ export function PageNotes() {
     return () => { all.delete("page-notes"); all.delete("page-notes-draft"); };
   }, [anchors, open]);
 
+  // Markers follow the page straight from the scroll event, without a React render, so they don't trail the text.
+  const anchorsRef = useRef(anchors);
+  anchorsRef.current = anchors;
   useEffect(() => {
     let frame = 0;
-    const move = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => setTick((t) => t + 1)); };
+    const follow = () => {
+      for (const { id, at } of placeMarkers(anchorsRef.current)) {
+        const el = document.querySelector<HTMLElement>(`[data-note-marker="${id}"]`);
+        if (el) { el.style.left = `${at.x}px`; el.style.top = `${at.y}px`; }
+      }
+    };
+    const move = () => { follow(); cancelAnimationFrame(frame); frame = requestAnimationFrame(() => setTick((t) => t + 1)); };
     window.addEventListener("scroll", move, true);
     window.addEventListener("resize", move);
     return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", move, true); window.removeEventListener("resize", move); };
@@ -168,13 +187,7 @@ export function PageNotes() {
   if (!mounted) return null;
   const button = selection && !open ? sideOf(selection) : null;
   const placed: { x: number; y: number }[] = [];
-  const markers = [...anchors].flatMap(([id, r]) => {
-    const at = sideOf(r);
-    if (!at || at.y < 64 || at.y > window.innerHeight - 10) return [];
-    while (placed.some((p) => Math.abs(p.y - at.y) < 20 && Math.abs(p.x - at.x) < 20)) at.x += 24;
-    placed.push(at);
-    return [{ id, at }];
-  });
+  const markers = placeMarkers(anchors, placed);
   if (button) while (placed.some((p) => Math.abs(p.y - button.y) < 24 && Math.abs(p.x - button.x) < 26)) button.x += 30;
   const openNote = open && "id" in open ? notes.find((n) => n.id === open.id) : undefined;
   const openRange = open ? ("draft" in open ? open.draft.range : anchors.get(open.id)) : undefined;
@@ -189,7 +202,7 @@ export function PageNotes() {
       )}
       {markers.map(({ id, at }) => (
         <button key={id} className={`page-notes-ui page-notes-marker${open && "id" in open && open.id === id ? " is-open" : ""}`} type="button"
-          style={{ left: at.x, top: at.y }} title="Open your question about this passage" aria-label="Open the note on this passage"
+          data-note-marker={id} style={{ left: at.x, top: at.y }} title="Open your question about this passage" aria-label="Open the note on this passage"
           onClick={() => setOpen(open && "id" in open && open.id === id ? null : { id })}>
           <NoteIcon />
         </button>
