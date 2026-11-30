@@ -33,7 +33,7 @@ import "@/styles/app.css";
 
 export const metadata: Metadata = {
   title: "Leetcode Senpai",
-  icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }, { url: "/favicon-32x32.png", sizes: "32x32" }, { url: "/favicon-16x16.png", sizes: "16x16" }], apple: "/apple-touch-icon.png" },
+  icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }, { url: "/favicon-32x32.png", sizes: "32x32" }, { url: "/favicon-16x16.png", sizes: "16x16" }], apple: "https://icons.nikhil.ing/leetcode-180.png" },
 };
 export const viewport: Viewport = { themeColor: "#0a0c11", width: "device-width", initialScale: 1, viewportFit: "cover", colorScheme: "dark" };
 
