@@ -55,6 +55,14 @@ def test_exception_info_is_included_in_captured_message():
     assert "Operation failed (connection refused)" in events[0]["message"]
 
 
+def test_app_info_is_available_in_buffer_but_debug_is_not():
+    logger = logging.getLogger("server.test.info")
+    logger.debug("debug detail")
+    logger.info("Routine model fallback")
+    events = log_events.snapshot(0)["events"]
+    assert [(e["level"], e["message"]) for e in events] == [("INFO", "Routine model fallback")]
+
+
 def test_warnings_also_reach_stderr(monkeypatch):
     """install() puts a handler on the root logger, which suppresses logging's last-resort stderr
     writer (it only fires when no handler is configured). Warnings must still go to stderr, or the

@@ -217,13 +217,17 @@ def test_openrouter_takes_over_when_localrouter_fails_or_lacks_the_model(local, 
     assert local == ['openrouter.ai']
 
 
-def test_the_anthropic_ban_falls_back_to_sol_latest_on_openrouter(local, monkeypatch):
+def test_the_anthropic_ban_falls_back_to_sol_latest_on_openrouter(local, monkeypatch, caplog):
+    caplog.set_level('INFO', logger='server.llm')
     post_to(monkeypatch, local)
     assert llm._raw_chat(SONNET, [{'role': 'user', 'content': 'hi'}])['via'] == 'localrouter'   # any caller, free
     local.clear()
     post_to(monkeypatch, local, local_status=503)
     r = llm._raw_chat(SONNET, [{'role': 'user', 'content': 'hi'}])   # falls back to sol latest on OpenRouter
     assert r['via'] == 'openrouter' and local == ['lr.test', 'openrouter.ai']
+    records = [r for r in caplog.records if r.name == 'server.llm']
+    assert len(records) == 3
+    assert all(r.levelname == 'INFO' for r in records)
 
 
 def test_unset_or_unreachable_localrouter_means_openrouter(monkeypatch):
@@ -255,11 +259,15 @@ def stream_hosts(monkeypatch, local_body=None, local_status=200):
     return go, hosts
 
 
-def test_the_stream_comes_from_localrouter_and_falls_back_before_any_text(local, monkeypatch):
+def test_the_stream_comes_from_localrouter_and_falls_back_before_any_text(local, monkeypatch, caplog):
+    caplog.set_level('INFO', logger='server.llm')
     go, hosts = stream_hosts(monkeypatch, chunk('From LR') + chunk(finish='stop') + 'data: [DONE]\n\n')
     assert asyncio.run(go())[0] == {'text': 'From LR'} and hosts == ['lr.test']
     go, hosts = stream_hosts(monkeypatch, local_status=503)
     assert asyncio.run(go())[0] == {'text': 'From OR'} and hosts == ['lr.test', 'openrouter.ai']
+    records = [r for r in caplog.records if r.name == 'server.llm']
+    assert len(records) == 2
+    assert all(r.levelname == 'INFO' for r in records)
     go, hosts = stream_hosts(monkeypatch, chunk('Half way') + 'data: {"error": {"message": "quota"}}\n\n')
     with pytest.raises(RuntimeError, match='LocalRouter'):
         asyncio.run(go())   # text already shown: no second voice mid-reply

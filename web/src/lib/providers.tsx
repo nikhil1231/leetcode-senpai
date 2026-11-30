@@ -1,6 +1,6 @@
 "use client";
-import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { useEffect, type ReactNode } from "react";
+import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, type ReactNode } from "react";
 import { queryClient } from "./query-client";
 import { api } from "./api";
 import { ToastProvider, useToast } from "./toast";
@@ -19,11 +19,18 @@ interface LogBatch {
   events: LogEvent[];
 }
 
+const LOG_SEVERITY: Record<string, number> = { INFO: 20, WARNING: 30, ERROR: 40, CRITICAL: 50 };
+const LOG_MINIMUM: Record<string, number> = { none: Infinity, error: 40, warning: 30, info: 20 };
+
 // SSE for quick delivery, polling for buffered proxies, lost connections and server restarts.
 function LogWatcher() {
   const toast = useToast();
+  const settings = useQuery({ queryKey: ["api", "/config"], queryFn: () => api("/config") });
+  const threshold = useRef("error");
+  threshold.current = settings.data?.log_toast_level ?? "error";
 
   useEffect(() => {
+    if (settings.isPending) return;
     let stopped = false;
     let es: EventSource | null = null;
     let lastId = -1;
@@ -33,9 +40,12 @@ function LogWatcher() {
     const handleEvent = (ev: LogEvent) => {
       if (typeof ev.id === "number" && ev.id > lastId) {
         lastId = ev.id;
+        const minimum = LOG_MINIMUM[threshold.current] ?? 40;
+        const severity = LOG_SEVERITY[ev.level] ?? 0;
+        if (severity < minimum) return;
         const clean = (ev.message || "").split("\n")[0].trim();
         const short = clean.length > 220 ? clean.slice(0, 217) + "…" : clean;
-        const prefix = ev.level === "ERROR" ? "Error" : "Warning";
+        const prefix = severity >= 40 ? "Error" : ev.level === "INFO" ? "Info" : "Warning";
         const display = short.toLowerCase().startsWith(prefix.toLowerCase()) ? short : `${prefix}: ${short}`;
         toast(display);
       }
@@ -86,7 +96,7 @@ function LogWatcher() {
       if (es) es.close();
       clearInterval(pollTimer);
     };
-  }, [toast]);
+  }, [toast, settings.isPending]);
 
   return null;
 }

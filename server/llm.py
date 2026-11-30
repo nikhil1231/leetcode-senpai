@@ -1057,7 +1057,7 @@ def cache_marks(model: str, messages: list, ttl: Optional[str] = None) -> list:
 def _resolve_openrouter_model(model: str, allow_anthropic: Optional[str] = None) -> str:
     """Use Sol for text/vision calls whose selected model is blocked on OpenRouter."""
     if forbidden_model(model) and allow_anthropic not in ANTHROPIC_EXCEPTIONS:
-        log.warning("Anthropic model %s not allowed on OpenRouter; falling back to %s", model, OPENROUTER_FALLBACK_MODEL)
+        log.info("Anthropic model %s not allowed on OpenRouter; falling back to %s", model, OPENROUTER_FALLBACK_MODEL)
         return OPENROUTER_FALLBACK_MODEL
     return model
 
@@ -1106,7 +1106,7 @@ def _local_models() -> frozenset:
         resp.raise_for_status()
         models, ttl = frozenset(m["id"] for m in resp.json().get("data") or [] if m.get("id")), 600
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
-        log.warning("LocalRouter model list unavailable (%s); using OpenRouter", type(e).__name__)
+        log.info("LocalRouter model list unavailable (%s); using OpenRouter", type(e).__name__)
         models, ttl = frozenset(), 60
     _LOCAL.update(at=now, ttl=ttl, models=models)
     return models
@@ -1129,7 +1129,7 @@ def _raw_local_chat(model: str, messages: list, *, timeout: float = 600) -> dict
     except httpx.HTTPError as e:
         raise RuntimeError(f"LocalRouter unreachable ({type(e).__name__})") from e
     if resp.is_error:
-        log.warning("LocalRouter HTTP %s for %s", resp.status_code, model)
+        log.info("LocalRouter HTTP %s for %s", resp.status_code, model)
         raise RuntimeError(f"LocalRouter request failed (HTTP {resp.status_code})")
     data = resp.json()
     choices = data.get("choices") or []
@@ -1150,7 +1150,7 @@ def _raw_chat(model: str, messages: list, *, options=None) -> dict:
         try:
             return {**_raw_local_chat(model, messages, timeout=options.get("timeout", 60)), "usage": {}, "via": "localrouter"}
         except RuntimeError as e:
-            log.warning("LocalRouter failed for %s (%s); falling back to OpenRouter", model, e)
+            log.info("LocalRouter failed for %s (%s); falling back to OpenRouter", model, e)
     model = _resolve_openrouter_model(model, options.get("allow_anthropic"))
     resp = _post_openrouter_chat(_chat_body(model, messages, options, False), options.get("timeout", 60))
     if resp.is_error:
@@ -1183,7 +1183,7 @@ async def _raw_chat_stream(model: str, messages: list, *, options=None):
         except (RuntimeError, httpx.HTTPError) as e:
             if sent:
                 raise
-            log.warning("LocalRouter failed for %s (%s); falling back to OpenRouter", model, e)
+            log.info("LocalRouter failed for %s (%s); falling back to OpenRouter", model, e)
     model = _resolve_openrouter_model(model, options.get("allow_anthropic"))
     body = _chat_body(model, messages, options, True)
     async for piece in _sse(OPENROUTER_CHAT, body, _headers(), timeout, model, "OpenRouter"):
@@ -1203,7 +1203,8 @@ async def _sse(url: str, body: dict, headers: dict, timeout: float, model: str, 
                             and REASONING_REQUIRED.search(text)):
                         body = {**body, "reasoning": _LOW_REASONING}
                         continue
-                    log.warning("%s HTTP %s for %s", name, resp.status_code, model)
+                    log.log(logging.INFO if name == "LocalRouter" else logging.WARNING,
+                            "%s HTTP %s for %s", name, resp.status_code, model)
                     raise RuntimeError(f"{name} request failed (HTTP {resp.status_code})")
                 async for line in resp.aiter_lines():
                     if not line.startswith("data:"):

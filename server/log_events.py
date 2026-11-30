@@ -1,4 +1,4 @@
-"""Capture server log warnings and errors to surface them as toasts in the main UI."""
+"""Capture server logs from INFO upwards; the UI applies the saved toast threshold."""
 import asyncio
 import collections
 import logging
@@ -13,14 +13,14 @@ _SUBSCRIBERS: set[tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = set()
 
 
 class ToastLogHandler(logging.Handler):
-    """Logging handler that captures warnings and errors into an in-memory queue."""
+    """Logging handler that captures info, warnings and errors into an in-memory queue."""
 
-    def __init__(self, level: int = logging.WARNING):
+    def __init__(self, level: int = logging.INFO):
         super().__init__(level)
         self._local = threading.local()
 
     def emit(self, record: logging.LogRecord):
-        if record.levelno < logging.WARNING:
+        if record.levelno < logging.INFO:
             return
         if getattr(self._local, "active", False):
             return
@@ -82,6 +82,8 @@ def install():
     show nothing. Keep both: the toasts are for the learner, the stderr lines are for the operator."""
     global _HANDLER, _STREAM
     root = logging.getLogger()
+    # Enable app info messages without enabling noisy third-party request logs.
+    logging.getLogger("server").setLevel(logging.INFO)
     if _HANDLER is None:
         _HANDLER = ToastLogHandler()
     if not any(isinstance(h, ToastLogHandler) for h in root.handlers):

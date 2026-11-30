@@ -326,6 +326,7 @@ class OverrideTags(BaseModel):
 
 
 class SettingsUpdate(BaseModel):
+    log_toast_level: Literal["none", "error", "warning", "info"] | None = None
     target_job: str | None = Field(default=None, max_length=4000)
     daily_coach_enabled: bool | None = Field(default=None, strict=True)
     daily_coach_timezone: str | None = None
@@ -910,7 +911,7 @@ def api_rev(uid: str = Depends(auth.require_user)):
 
 @app.get("/api/logs/warnings")
 def api_log_warnings(since: int = 0, boot: Optional[str] = None, uid: str = Depends(auth.require_user)):
-    """Recent server log warnings and errors for frontend toasts."""
+    """Recent server logs (INFO and above) for frontend toasts."""
     data = log_events.snapshot(since if boot in (None, store_mod.BOOT) else 0)
     return JSONResponse({**data, "boot": store_mod.BOOT}, headers={"Cache-Control": "no-store"})
 

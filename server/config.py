@@ -163,6 +163,7 @@ Use my real projects as context when it helps. Keep advice to one change at a ti
 Respect interview mode: no hints there unless I ask, and record any help as assistance."""
 
 DEFAULT_SETTINGS = {
+    "log_toast_level": "error",
     "target_job": "",
     # Where target_job came from: "local" (typed here) or "job_scout" (a synced copy).
     "target_job_source": "local",

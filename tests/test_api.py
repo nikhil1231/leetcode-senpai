@@ -2037,6 +2037,20 @@ def test_config_roundtrip(client):
     assert "llm_options" in cfg
 
 
+@pytest.mark.parametrize("level", ["none", "error", "warning", "info"])
+def test_log_toast_level_roundtrip(client, level):
+    assert client.get("/api/config").json()["log_toast_level"] == "error"
+    response = client.post("/api/config", json={"log_toast_level": level})
+    assert response.status_code == 200
+    assert response.json()["log_toast_level"] == level
+    assert client.get("/api/config").json()["log_toast_level"] == level
+
+
+def test_log_toast_level_rejects_invalid_value(client):
+    assert client.post("/api/config", json={"log_toast_level": "debug"}).status_code == 422
+    assert client.get("/api/config").json()["log_toast_level"] == "error"
+
+
 
 def test_config_accepts_new_model_without_static_allowlist(client):
     response = client.post("/api/config", json={"llm_model": "vendor/future-model"})

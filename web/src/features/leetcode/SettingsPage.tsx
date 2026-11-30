@@ -29,7 +29,7 @@ export function SettingsPage() {
   return <SettingsForm c={q.data} />;
 }
 
-const JUMP = ["Senpai", "Voice", "LeetCode account", "AI models", "Scheduling & weighting", "Weekly goals", "Discover thresholds", "Usage", "Data", "Account"];
+const JUMP = ["Senpai", "Voice", "LeetCode account", "AI models", "Notifications", "Scheduling & weighting", "Weekly goals", "Discover thresholds", "Usage", "Data", "Account"];
 
 function SettingsForm({ c }: { c: Any }) {
   const qc = useQueryClient();
@@ -62,6 +62,16 @@ function SettingsForm({ c }: { c: Any }) {
   const sch = (k: string, label: string, step?: string) => <div className="settings-field"><label>{label}</label><input className="input" type="number" step={step} value={sched[k]} onChange={(e) => setSched({ ...sched, [k]: e.target.value })} /></div>;
   const [dataStatus, setDataStatus] = useState<React.ReactNode>("");
   const [busy, setBusy] = useState("");
+  const [logLevel, setLogLevel] = useState(c.log_toast_level ?? "error");
+  const [logStatus, setLogStatus] = useState("");
+  const saveNotifications = async () => {
+    setBusy("notifications"); setLogStatus("Saving…");
+    try {
+      const saved = await api("/config", "POST", { log_toast_level: logLevel });
+      qc.setQueryData(["api", "/config"], (old: Any) => ({ ...old, ...saved }));
+      setLogStatus("Notification settings saved.");
+    } catch (e) { setLogStatus((e as Error).message); } finally { setBusy(""); }
+  };
 
   const saveSenpai = async () => {
     setBusy("senpai"); setStatus("Saving…");
@@ -170,6 +180,14 @@ function SettingsForm({ c }: { c: Any }) {
       <div className="section-title" id="settings-AI models" style={{ scrollMarginTop: 84 }}>AI models</div>
       <AIModels />
       <p className="help">The OpenRouter key stays on the server in OPENROUTER_API_KEY. Current status: {c.llm_enabled ? "enabled" : "disabled"}.</p>
+
+      <div className="section-title" id="settings-Notifications" style={{ scrollMarginTop: 84 }}>Notifications</div>
+      <Field label="Show server logs in toasts" htmlFor="cfg-log-toast-level">
+        <Sel id="cfg-log-toast-level" value={logLevel} onChange={setLogLevel} options={[["none", "None"], ["error", "Errors only"], ["warning", "Warnings and errors"], ["info", "Info, warnings and errors"]]} />
+        <p className="help">Choose the minimum severity. Routine model fallbacks are informational. Server logs are kept at every setting; confirmations and action errors still appear.</p>
+      </Field>
+      <button className="button is-primary" type="button" disabled={busy === "notifications"} onClick={saveNotifications}>Save notifications</button>
+      <p className="help" role="status" aria-live="polite">{logStatus}</p>
 
       <div className="section-title" id="settings-Scheduling & weighting" style={{ scrollMarginTop: 84 }}>Scheduling &amp; weighting</div>
       <div className="settings-row">{sch("review_limit", "Reviews / day")}{sch("new_limit", "New / day")}{sch("drill_limit", "Drills / day")}</div>
