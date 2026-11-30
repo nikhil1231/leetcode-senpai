@@ -5,9 +5,12 @@ import { inlineHtml, mdHtml as mdToHtml } from "@/lib/lesson-md";
 import { useToast } from "@/lib/toast";
 import { refToken } from "./refs";
 import { Diff, Rows } from "./TestPanel";
-import { AI_DIMENSIONS, CATEGORY_LABELS, PART_LABELS, type Attempt, type Idiom, type OwnTest } from "./types";
+import { AI_DIMENSIONS, CATEGORY_LABELS, PART_LABELS, type Attempt, type Idiom, type OwnTest, type Result, type Verdict } from "./types";
 
 const Text = ({ text }: { text: string }) => <span dangerouslySetInnerHTML={{ __html: inlineHtml(text) }} />;
+const VERDICT_LABELS: Record<Verdict, string> = { met: "Covered", partial: "Partly", missed: "Missed" };
+/** Findings marked before partial verdicts existed carry only `met`. */
+const verdictOf = (f: Result["findings"][number]): Verdict => f.verdict || (f.met ? "met" : "missed");
 const Lines = ({ items }: { items: string[] }) => (items.length ? <ul>{items.map((x, i) => <li key={i}><Text text={x} /></li>)}</ul> : null);
 
 export function Idioms({ items }: { items: Idiom[] }) {
@@ -35,7 +38,8 @@ export function ReviewPanel({ attempt, onAttempt, onOpen, onNext, category }: {
   const toast = useToast();
   const [ticked, setTicked] = useState<string[]>([]);
   const r = attempt.result, rev = attempt.review, debrief = attempt.interview?.debrief;
-  const met = new Map((r?.findings || []).map((f) => [f.id, f]));
+  const met = new Map((r?.findings || []).map((f) => [f.id, { ...f, verdict: verdictOf(f) }]));
+  const count = (v: Verdict) => rev?.findings.filter((f) => met.get(f.id)?.verdict === v).length || 0;
   const selfMark = async () => {
     try { onAttempt((await api(`/coding/attempts/${attempt.id}/mark`, "POST", { met: ticked })).attempt); } catch (e) { toast((e as Error).message); }
   };
@@ -97,14 +101,14 @@ export function ReviewPanel({ attempt, onAttempt, onOpen, onNext, category }: {
       )}
       {rev && (
         <>
-          <details className="cw-review-section" open={!r && attempt.via !== "interview"}><summary>{attempt.via === "interview" ? "What a full answer covers" : `Marking breakdown · ${r ? `${rev.findings.filter(f => met.get(f.id)?.met).length}/${rev.findings.length} covered` : "mark your answer"}`}</summary>
+          <details className="cw-review-section" open={!r && attempt.via !== "interview"}><summary>{attempt.via === "interview" ? "What a full answer covers" : `Marking breakdown · ${r ? `${count("met")}/${rev.findings.length} covered${count("partial") ? `, ${count("partial")} partly` : ""}` : "mark your answer"}`}</summary>
           <ul className="cw-findings">
             {rev.findings.map((f) => {
               const m = met.get(f.id);
               return (
-                <li key={f.id} className={m ? (m.met ? "is-met" : "is-missed") : ""}>
+                <li key={f.id} className={m ? `is-${m.verdict}` : ""}>
                   {!r && attempt.via !== "interview" && <input type="checkbox" aria-label={`I covered: ${f.text}`} checked={ticked.includes(f.id)} onChange={(e) => setTicked(e.target.checked ? [...ticked, f.id] : ticked.filter((x) => x !== f.id))} />}
-                  <span className="cw-verdict">{m ? (m.met ? "Covered" : "Missed") : f.key ? "Essential" : "Also"}{f.part && PART_LABELS[f.part] ? <small>{PART_LABELS[f.part]}</small> : null}</span>
+                  <span className="cw-verdict">{m ? VERDICT_LABELS[m.verdict] : f.key ? "Essential" : "Also"}{f.part && PART_LABELS[f.part] ? <small>{PART_LABELS[f.part]}</small> : null}</span>
                   <div><Text text={f.text} />{m?.note ? <p className="cw-finding-note"><Text text={m.note} /></p> : null}</div>
                   <span className="cw-chips">{f.locations.map((l, i) => <button key={i} type="button" className="cw-chip" onClick={() => onOpen(l.path, l.start, l.end)}>{refToken(l).slice(1, -1)}</button>)}</span>
                 </li>

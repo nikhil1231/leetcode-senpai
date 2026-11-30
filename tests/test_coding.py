@@ -169,8 +169,8 @@ def test_examiner_marks_via_sol_when_claude_is_unavailable(client, store, monkey
     opened = client.post('/api/coding/reading/start', json={'category': 'localisation'}).json()
     at = opened['attempt']
     ex = store.get_track_record(queue.EX, opened['exercise']['id'])
-    reply = json.dumps({'correctness': 84,
-        'findings': [{'id': f['id'], 'met': True, 'note': 'Covered.'} for f in ex['findings']],
+    reply = json.dumps({
+        'findings': [{'id': f['id'], 'verdict': 'met', 'note': 'Covered.'} for f in ex['findings']],
         'reasoning': {'score': 80, 'note': 'Traced the state change.'},
         'takeaways': [{'principle': 'Trace state changes.', 'evidence': 'Located the update.',
                        'next_time': 'Compare state before and after each mutation.'}],
@@ -182,7 +182,7 @@ def test_examiner_marks_via_sol_when_claude_is_unavailable(client, store, monkey
     out = response.json()
     assert response.status_code == 200 and out['message'] is None
     assert out['attempt']['result']['by'] == 'examiner'
-    assert out['attempt']['result']['score'] == 84 and not out['attempt']['needs_self_mark']
+    assert out['attempt']['result']['score'] == 100 and not out['attempt']['needs_self_mark']
 
 
 def test_without_a_model_the_attempt_is_saved_and_self_marked(client, monkeypatch):

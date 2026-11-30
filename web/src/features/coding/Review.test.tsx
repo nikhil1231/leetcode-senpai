@@ -38,6 +38,14 @@ describe('coding review', () => {
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('code')?.textContent).toBe('safe');
   });
+  it('shows partial verdicts in the breakdown and reads older met-only findings', () => {
+    const rev = { ...attempt.review!, findings: [...attempt.review!.findings, { id: 'f2', text: 'The caller.', key: false, locations: [] }, { id: 'f3', text: 'The test.', key: false, locations: [] }] };
+    const findings = [{ id: 'f1', met: true, note: '' }, { id: 'f2', met: false, verdict: 'partial' as const, note: 'Half the trace.' }, { id: 'f3', met: false, note: '' }];
+    const { container } = render(<ReviewPanel attempt={{ ...attempt, review: rev, result: { ...attempt.result!, findings } }} category="repair" onAttempt={vi.fn()} onNext={vi.fn()} onOpen={vi.fn()} />);
+    expect(screen.getByText('Marking breakdown · 1/3 covered, 1 partly')).toBeInTheDocument();
+    expect([...container.querySelectorAll('.cw-findings li')].map((li) => li.className)).toEqual(['is-met', 'is-partial', 'is-missed']);
+    expect(screen.getByText('Partly')).toBeInTheDocument();
+  });
   it('opens self-marking', () => {
     const { container } = render(<ReviewPanel attempt={{ ...attempt, result: null }} category="repair" onAttempt={vi.fn()} onNext={vi.fn()} onOpen={vi.fn()} />);
     expect(container.querySelector('details[open]')).not.toBeNull();
