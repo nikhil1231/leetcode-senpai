@@ -98,30 +98,30 @@ nodes:
   s0:
     text: 'Ripple''s links service has slowed down over three days. GC logs show the old generation 40% full after a full GC on Monday, 65% on Tuesday and 85% today, with full GCs now every few minutes. What do you do first?'
     options:
-      - {text: 'Take a heap dump and look at what dominates the old generation', next: s1}
-      - {text: 'Double -Xmx and restart', next: bad1}
-      - {text: 'Switch from G1 to ZGC', next: bad2}
+      - {label: 'Take a heap dump and look at what dominates the old generation', next: s1, quality: good}
+      - {label: 'Double -Xmx and restart', next: bad1, quality: bad}
+      - {label: 'Switch from G1 to ZGC', next: bad2, quality: bad}
   bad1:
-    text: 'The service recovers, and in six days it''s back where it started. A bigger heap only delays a leak, and full GCs on a bigger heap take longer.'
-    verdict: 'Not quite. A rising floor after full GCs means something is holding references. Find it before you resize.'
+    text: 'The service recovers, and in six days it''s back where it started. A bigger heap only delays a leak, and full GCs on a bigger heap take longer. A rising floor after full GCs means something is holding references. Find it before you resize.'
+    verdict: bad
   bad2:
-    text: 'Pauses get shorter, but the heap still fills and the service hits OutOfMemoryError on Thursday.'
-    verdict: 'Not quite. A different collector can''t free objects that are still reachable.'
+    text: 'Pauses get shorter, but the heap still fills and the service hits OutOfMemoryError on Thursday. A different collector can''t free objects that are still reachable.'
+    verdict: bad
   s1:
     text: 'In Eclipse MAT, 70% of the retained heap is one `ConcurrentHashMap` held by a static field `PreviewCache.ENTRIES`, with 9 million entries. Nothing ever removes them. What do you change?'
     options:
-      - {text: 'Replace it with a bounded cache (Caffeine) with a maximum size and an expiry', next: good}
-      - {text: 'Call System.gc() every hour', next: bad3}
-      - {text: 'Make the map a WeakHashMap', next: bad4}
+      - {label: 'Replace it with a bounded cache (Caffeine) with a maximum size and an expiry', next: good, quality: good}
+      - {label: 'Call System.gc() every hour', next: bad3, quality: bad}
+      - {label: 'Make the map a WeakHashMap', next: bad4, quality: bad}
   bad3:
-    text: 'The full GCs run on schedule and free nothing, because every entry is still reachable from the static field.'
-    verdict: 'Not quite. Garbage collection only frees unreachable objects.'
+    text: 'The full GCs run on schedule and free nothing, because every entry is still reachable from the static field. Garbage collection only frees unreachable objects.'
+    verdict: bad
   bad4:
-    text: 'The keys are short strings built per request, so entries vanish almost immediately and the hit rate drops to zero. Also, WeakHashMap isn''t thread-safe.'
-    verdict: 'Not quite. Weak keys tie an entry''s life to the key object, not to whether the cache is useful.'
+    text: 'The keys are short strings built per request, so entries vanish almost immediately and the hit rate drops to zero. Also, WeakHashMap isn''t thread-safe. Weak keys tie an entry''s life to the key object, not to whether the cache is useful.'
+    verdict: bad
   good:
-    text: 'With a 100,000-entry limit and a 10-minute expiry, the old generation settles at 30% after each full GC and stays there.'
-    verdict: 'Correct. The leak was a reachable collection with no bound, and the fix was to give it one.'
+    text: 'With a 100,000-entry limit and a 10-minute expiry, the old generation settles at 30% after each full GC and stays there. The leak was a reachable collection with no bound, and the fix was to give it one.'
+    verdict: good
 ```
 
 ```recall

@@ -45,6 +45,25 @@ def test_courses_load_with_unique_ids_and_questions():
             assert kinds.count('quiz') >= 3 and kinds.count('quickfire') >= 3
 
 
+def test_incident_drills_have_visible_options_and_valid_outcomes():
+    for track in courses.COURSES:
+        for lesson in courses.lessons(track).values():
+            for block in lesson['blocks']:
+                if block['type'] != 'incident':
+                    continue
+                nodes = block['nodes']
+                assert block['start'] in nodes
+                for key, node in nodes.items():
+                    where = (track, lesson['id'], block['key'], key)
+                    if node.get('options'):
+                        for option in node['options']:
+                            assert option.get('label', '').strip(), where
+                            assert option['next'] in nodes, where
+                            assert option.get('quality') in ('good', 'ok', 'bad'), where
+                    else:
+                        assert node.get('verdict') in ('good', 'ok', 'bad'), where
+
+
 @pytest.mark.parametrize('key', [k for k, ex in practical.EXERCISES.items() if ex['category'] != 'review'])
 def test_exercise_solutions_pass_and_starters_fail(key, tmp_path):
     """Every reference solution passes its tests and checks; every starter fails something."""
