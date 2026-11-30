@@ -114,3 +114,56 @@ def check_exercise(ex):
     again = sandbox.summary(run_visible(ex))
     add('results are repeatable', again == sv, 'the buggy code gave different results twice')
     return checks
+
+
+PROBE = '''import contextlib
+import io
+import runpy
+import unittest
+
+
+class Output(unittest.TestCase):
+    def test_output(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            runpy.run_path({entry!r}, run_name='__main__')
+        raise AssertionError('<<' 'OUT>>' + buf.getvalue() + '<<' 'END>>')   # split, so the traceback's source line has no marker
+'''
+
+
+def run_program(ex):
+    """What the exercise's predict program prints, run in the sandbox like the tests. -> {output, error}. Python runs it
+    through a one-off probe test (so the same audit hook applies); Java runs its main method under the test policy."""
+    entry = (ex.get('predict') or {}).get('entry')
+    if not entry or entry not in ex['files']:
+        return {'output': '', 'error': 'There is no program to run'}
+    if ex.get('language') == 'java':
+        from . import java_sandbox
+        r = java_sandbox.run_main(ex['files'], entry)
+        return {'output': r['output'], 'error': 'timed out' if r['timed_out'] else r['error']}
+    if ex.get('language') != 'python':
+        return {'output': '', 'error': 'Only Python and Java programs can be run'}
+    r = sandbox.run_tests(ex['files'], ['cp_output_probe'], hidden={'cp_output_probe.py': PROBE.format(entry=entry)})
+    row = next(iter(r.get('rows') or []), None)
+    found = row and row['status'] == 'failed' and '<<OUT>>' in row['message'] and '<<END>>' in row['message']
+    if not found:
+        return {'output': '', 'error': 'timed out' if r.get('timed_out') else (row or {}).get('message') or r.get('loaderror') or 'the program did not finish'}
+    msg = row['message']
+    return {'output': msg[msg.index('<<OUT>>') + 7:msg.rindex('<<END>>')], 'error': ''}
+
+
+def check_program(ex):
+    """Validation of an exact-output question: the program runs, prints a short answer, and prints the same twice.
+    -> (expected output or None, checks)."""
+    first, second = run_program(ex), run_program(ex)
+    lines = S.output_lines(first['output'])
+    checks = [
+        {'name': 'the program runs', 'ok': not first['error'], 'detail': first['error'][:300]},
+        {'name': 'the program prints a short answer', 'ok': 0 < len(lines) <= S.MAX_OUTPUT_LINES and len(first['output']) <= S.MAX_OUTPUT_CHARS,
+         'detail': f"{len(lines)} lines, {len(first['output'])} characters"},
+        {'name': 'the output is repeatable', 'ok': first['output'] == second['output'], 'detail': 'two runs printed different output'},
+    ]
+    for c in checks:
+        if c['ok']:
+            c['detail'] = ''
+    return ('\n'.join(lines) if all(c['ok'] for c in checks) else None), checks

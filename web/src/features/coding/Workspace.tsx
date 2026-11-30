@@ -33,6 +33,8 @@ export function Workspace({ exercise, attempt, onAttempt, onNext, onExit }: {
   const [path, setPath] = useState(() => paths.find((p) => /^readme/i.test(p)) ?? paths[0]);
   const [files, setFiles] = useState<Record<string, string>>({ ...exercise.files, ...(attempt.files || {}) });
   const [text, setText] = useState(attempt.explanation || "");
+  const [predicted, setPredicted] = useState(attempt.predicted || "");
+  const predictedRef = useRef(predicted);
   const [answers, setAnswers] = useState<WalkthroughAnswers>(() => attempt.answers ?? newAnswers(attempt.explanation));
   const answersRef = useRef(answers);
   const [activePart, setActivePart] = useState<WalkthroughPart>("trace");
@@ -107,7 +109,7 @@ export function Workspace({ exercise, attempt, onAttempt, onNext, onExit }: {
       try {
         revision.current = (await api(`/coding/attempts/${attempt.id}`, "PUT", {
           explanation: explanationRef.current, revision: revision.current, files: editedFiles(),
-          ...(walkthrough ? { answers: answersRef.current } : {}),
+          ...(walkthrough ? { answers: answersRef.current } : {}), ...(exercise.predict ? { predicted: predictedRef.current } : {}),
         })).revision;
         setSaveStatus(dirty.current ? "unsaved" : "saved");
         return true;
@@ -115,7 +117,7 @@ export function Workspace({ exercise, attempt, onAttempt, onNext, onExit }: {
     });
     return chain.current;
   }, [attempt.id, submitted, walkthrough]);
-  useEffect(() => { if (!dirty.current) return; const t = setTimeout(save, SAVE_MS); return () => clearTimeout(t); }, [text, answers, files, save]);
+  useEffect(() => { if (!dirty.current) return; const t = setTimeout(save, SAVE_MS); return () => clearTimeout(t); }, [text, answers, files, predicted, save]);
   const editedFiles = () => (exercise.editable.length ? Object.fromEntries(exercise.editable.map((p) => [p, filesRef.current[p]])) : undefined);
   const markDirty = () => { dirty.current = true; setSaveStatus("unsaved"); };
   const updateAnswers = (next: WalkthroughAnswers) => {
@@ -129,6 +131,7 @@ export function Workspace({ exercise, attempt, onAttempt, onNext, onExit }: {
     if (value.length > 12000) { toast("Keep your explanation under 12,000 characters."); return; }
     explanationRef.current = value; setText(value); markDirty();
   };
+  const changePredicted = (value: string) => { predictedRef.current = value; setPredicted(value); markDirty(); };
   const currentBox = () => walkthrough ? answerBoxes.current[activePartRef.current] : box.current;
   const settleAnswers = async () => {
     const fields = walkthrough ? Object.values(answerBoxes.current) : [box.current];
@@ -214,7 +217,7 @@ export function Workspace({ exercise, attempt, onAttempt, onNext, onExit }: {
     if (!await save()) { toast("Your answer could not be saved. Retry before submitting."); return; }
     setBusy(true);
     try {
-      const r = await api(`/coding/attempts/${attempt.id}/submit`, "POST", { explanation: value, revision: revision.current, elapsed_sec: Math.round(now - attempt.started_at), files: extraFiles(), ...(walkthrough ? { answers: answersRef.current } : {}) });
+      const r = await api(`/coding/attempts/${attempt.id}/submit`, "POST", { explanation: value, revision: revision.current, elapsed_sec: Math.round(now - attempt.started_at), files: extraFiles(), ...(walkthrough ? { answers: answersRef.current } : {}), ...(exercise.predict ? { predicted: predictedRef.current } : {}) });
       if (r.message) toast(r.message);
       onAttempt(r.attempt);
     } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
@@ -430,6 +433,11 @@ export function Workspace({ exercise, attempt, onAttempt, onNext, onExit }: {
                 onChange={changeText} onBlur={() => { void save(); }} visible={explainOn && !layout.console}
                 placeholder={exercise.can_run ? "Say what the bug was, why it happened, and how your change fixes it. Type it, or use the mic. Click line numbers to add references." : "Say what happens, where it goes wrong, and why. Type it, or use the mic. Click line numbers to add references."} />
               {referenceList(text)}
+              {exercise.predict && <label className="cw-predict">
+                <span>Exactly what <code>{exercise.predict.entry}</code> prints, line by line. It is checked against the real output, not read by the examiner.</span>
+                <textarea value={predicted} onChange={(e) => changePredicted(e.target.value)} onBlur={() => { void save(); }} rows={4}
+                  maxLength={1200} spellCheck={false} aria-label={`What ${exercise.predict.entry} prints`} />
+              </label>}
               {savedLabel}
             </div>}
           </div>

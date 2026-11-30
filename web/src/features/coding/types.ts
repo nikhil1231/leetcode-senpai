@@ -6,7 +6,7 @@ export type WalkthroughAnswers = Record<WalkthroughPart, { text: string; done: b
 export interface Exercise {
   id: string; mode: Mode; category: string; language: string; difficulty: number; skills: string[]; title: string; task: string;
   files: Record<string, string>; editable: string[]; readonly: boolean; can_run: boolean; hint_count: number; curated: boolean; minutes: number | null; assistant: boolean;
-  own_test?: string; idioms?: Idiom[];
+  own_test?: string; idioms?: Idiom[]; predict?: { entry: string };
 }
 export interface Idiom { kotlin: string; java: string; note: string }
 export interface InterviewTurn { id: string; role: "you" | "interviewer"; kind?: "question" | "event"; text: string; refs?: Ref[]; at: number }
@@ -15,14 +15,15 @@ export interface Interview { started_at: number; turns: InterviewTurn[]; debrief
 export interface OwnTest { catches: boolean; fails_before?: boolean; passes_after?: boolean; note: string; against: "yours" | "fix"; original: TestRow[]; fixed: TestRow[] }
 export interface TestRow { id: string; status: "passed" | "failed" | "error" | "skipped"; message: string }
 export interface TestSummary { passed: number; total: number; failed: string[] }
-export interface Finding { id: string; text: string; key: boolean; locations: Ref[]; part?: string }
-export type Verdict = "met" | "partial" | "missed";
+export interface Finding { id: string; text: string; key: boolean; locations: Ref[]; part?: string; central?: boolean }
+export type Verdict = "met" | "partial" | "missed" | "contradicted";
+export type ProcessMarks = Record<"route" | "evidence" | "check", { verdict: Verdict; note: string }>;
 export interface Result {
   score: number; process: number | null; process_note: string; by: "examiner" | "self" | "tests";
   findings: { id: string; met: boolean; verdict?: Verdict; note: string }[]; misconceptions: string[]; strengths: string[]; improve: string[]; summary: string;
   takeaways?: { principle: string; evidence: string; next_time: string }[];
   omissions?: string[]; communication?: string[]; feedback_version?: number;
-  alternative_accepted?: boolean; test_score?: number; explanation_score?: number;
+  alternative_accepted?: boolean; test_score?: number; explanation_score?: number; process_marks?: ProcessMarks | null;
   tests?: { visible: TestRow[]; hidden: TestRow[]; visible_summary: TestSummary; hidden_summary: TestSummary; timed_out: boolean };
 }
 export interface AiReview {
@@ -31,7 +32,7 @@ export interface AiReview {
 }
 export interface Review {
   expected_behaviour: string; execution_path: string; root_cause: string; interactions: string; findings: Finding[]; model_answer: string; fix_summary: string;
-  reference_diff?: string; your_diff?: string; ai?: AiReview; idioms?: Idiom[]; chat?: import("./Assistant").ChatMsg[];
+  reference_diff?: string; your_diff?: string; ai?: AiReview; predict?: { entry: string; expected: string }; minutes?: number; idioms?: Idiom[]; chat?: import("./Assistant").ChatMsg[];
   [k: string]: unknown;
 }
 export interface Attempt {
@@ -41,7 +42,7 @@ export interface Attempt {
   files?: Record<string, string>; runs?: unknown[]; chat?: import("./Assistant").ChatMsg[];
   last_run?: { rows: TestRow[]; at: number; timed_out: boolean; loaderror: string } | null;
   interview?: Interview; via?: "interview"; own_test?: OwnTest;
-  answers?: WalkthroughAnswers | null;
+  answers?: WalkthroughAnswers | null; predicted?: string;
 }
 export interface ModeSummary {
   level: number; attempts: number; recent_score: number | null; by_category: Record<string, number | null>; ready: number; target: number; generating: boolean;

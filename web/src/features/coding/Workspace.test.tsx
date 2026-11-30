@@ -141,3 +141,14 @@ it("gives grading its own full workspace and reveals code beside feedback when a
   fireEvent.click(screen.getByRole("button", { name: "Expand feedback" }));
   expect(feedback.closest(".cw-result-layout")).toHaveClass("review-expanded");
 });
+
+it("asks for the exact output of the exercise's program and saves and submits it with the answer", async () => {
+  vi.mocked(api).mockResolvedValue({ revision: 2, attempt: { ...attempt, status: "submitted" } });
+  const predicting = { ...exercise, category: "comprehension", predict: { entry: "demo.py" }, minutes: 20 };
+  render(<Workspace exercise={predicting} attempt={attempt} onAttempt={vi.fn()} onNext={vi.fn()} onExit={vi.fn()} />);
+  expect(screen.getByLabelText("Time on this exercise")).toHaveTextContent("/ 20:00");
+  const box = screen.getByLabelText("What demo.py prints");
+  fireEvent.change(box, { target: { value: "total=11\nitems=2" } });
+  fireEvent.blur(box);
+  await waitFor(() => expect(api).toHaveBeenCalledWith("/coding/attempts/at", "PUT", expect.objectContaining({ predicted: "total=11\nitems=2" })));
+});

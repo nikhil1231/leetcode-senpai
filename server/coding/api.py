@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/coding', tags=['coding'])
 AT, EX = queue.AT, queue.EX
 ATTEMPT_PUBLIC = ('id', 'mode', 'category', 'exercise_id', 'status', 'started_at', 'explanation', 'hints_used', 'revision',
-                  'submitted_at', 'elapsed_sec', 'files', 'runs', 'chat', 'last_run', 'coach_chat', 'interview', 'via', 'own_test', 'answers')
+                  'submitted_at', 'elapsed_sec', 'files', 'runs', 'chat', 'last_run', 'coach_chat', 'interview', 'via', 'own_test', 'answers', 'predicted')
 
 
 def store_for(uid: str = Depends(auth.require_user)):
@@ -175,6 +175,11 @@ class WalkthroughAnswers(BaseModel):
         return '\n'.join([getattr(self, part).text for part in S.WALKTHROUGH_PARTS] + [self.earlier_draft])
 
 
+def _predicted(body):
+    """The exact output you predicted, when the exercise asks for one; left as it was when the client does not send it."""
+    return {} if body.predicted is None else {'predicted': body.predicted}
+
+
 def _answer_update(body, ex):
     if body.answers is None:
         # Older clients still save the single explanation. Do not leave stale structured answers behind.
@@ -198,6 +203,7 @@ class SaveBody(BaseModel):
     revision: int
     files: dict[str, str] | None = None
     answers: WalkthroughAnswers | None = None
+    predicted: str | None = Field(default=None, max_length=S.MAX_OUTPUT_CHARS * 2)
 
 
 @router.put('/attempts/{aid}')
@@ -207,7 +213,7 @@ def save(aid: str, body: SaveBody, store=Depends(store_for)):
         raise HTTPException(409, 'This attempt is already submitted')
     ex = _exercise(store, a)
     mine = {**(a.get('files') or {}), **_learner_files(ex, body.files)} if body.files else a.get('files') or {}
-    saved = put(store, AT, aid, {**a, **_answer_update(body, ex), 'files': mine, 'updated_at': time.time()}, body.revision)
+    saved = put(store, AT, aid, {**a, **_answer_update(body, ex), **_predicted(body), 'files': mine, 'updated_at': time.time()}, body.revision)
     return {'revision': saved['revision']}
 
 
@@ -231,6 +237,7 @@ class SubmitBody(BaseModel):
     elapsed_sec: int = Field(default=0, ge=0, le=86400)
     files: dict[str, str] = Field(default_factory=dict)
     answers: WalkthroughAnswers | None = None
+    predicted: str | None = Field(default=None, max_length=S.MAX_OUTPUT_CHARS * 2)
 
 
 def _finish(a, ex, result, now):
@@ -252,7 +259,7 @@ async def submit(aid: str, body: SubmitBody, store=Depends(store_for)):
     if len(content.strip()) < 10:
         raise HTTPException(422, 'Write your explanation first')
     now = time.time()
-    saved = put(store, AT, aid, {**a, **update, 'updated_at': now, 'elapsed_sec': body.elapsed_sec or int(now - a['started_at'])},
+    saved = put(store, AT, aid, {**a, **update, **_predicted(body), 'updated_at': now, 'elapsed_sec': body.elapsed_sec or int(now - a['started_at'])},
                 body.revision)
     refs = S.parse_refs(saved['explanation'], ex['files'])
     message, result = None, None
@@ -288,7 +295,7 @@ async def submit(aid: str, body: SubmitBody, store=Depends(store_for)):
         saved['ai'] = {'planted': sig['planted'], 'kind': sig['kind'], 'detected': reveal.get('detected'), 'applied_flawed': sig['applied_flawed']}
         saved['ai_reveal'] = reveal
         if result and assessed:
-            result['process'] = assessed['process']
+            result['process'], result['process_marks'] = assessed['process'], None
             result['process_note'] = '; '.join(v['note'] for v in assessed['dims'].values() if v['note'])[:600]
     done = put(store, AT, aid, _finish(saved, ex, result, now), saved['revision'])
     queue.kick(store.uid, a['mode'])
@@ -302,7 +309,7 @@ async def _grade(ex, a, refs, tests=None):
                  f"TEST RESULTS: visible {tests['visible_summary']['passed']}/{tests['visible_summary']['total']} pass, hidden "
                  f"{tests['hidden_summary']['passed']}/{tests['hidden_summary']['total']} pass. The reference fix:\n{runner.unified(ex, None, fixed=True)[:6000]}\n"
                  "Mark the explanation of the cause and the fix; the tests are marked separately.\n\n")
-    return await asyncio.to_thread(grade.mark, ex, a['explanation'], refs, a.get('hints_used', 0), extra)
+    return await asyncio.to_thread(grade.mark, ex, a['explanation'], refs, a.get('hints_used', 0), extra, a.get('predicted') or '', a)
 
 
 def _learner_files(ex, files):
@@ -546,6 +553,6 @@ def mark(aid: str, body: MarkBody, store=Depends(store_for)):
     ex = _exercise(store, a)
     if a['status'] != 'submitted' or a.get('result'):
         raise HTTPException(409, 'Only a submitted attempt that has not been marked can be self-marked')
-    result = grade.self_marked(ex, body.met)
+    result = grade.self_marked(ex, body.met, a.get('predicted') or '')
     done = put(store, AT, aid, {**a, 'result': result, 'score': result['score']}, a['revision'])
     return {'attempt': public_attempt(done, ex)}

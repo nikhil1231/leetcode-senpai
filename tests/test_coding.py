@@ -62,12 +62,13 @@ def test_public_view_never_carries_hidden_material():
     for hidden in ('findings', 'model_answer', 'rubric', 'hidden_tests', 'reference_fix', 'assistant_plan', 'fix_summary', 'review'):
         assert hidden not in pub
     assert 'secret' not in repr(pub) and "'fixed'" not in repr(pub)
-    assert set(S.public(ex)) <= set(S.PUBLIC_KEYS) | {'files', 'editable', 'readonly', 'can_run', 'hint_count', 'curated', 'minutes', 'assistant', 'idioms', 'own_test'}
+    assert set(S.public(ex)) <= set(S.PUBLIC_KEYS) | {'files', 'editable', 'readonly', 'can_run', 'hint_count', 'curated', 'minutes', 'assistant', 'idioms', 'own_test', 'predict'}
 
 
 REPLY = '''<<<META>>>
 {"title": "Ledger", "task": "What happens when a payment is retried?", "model_answer": "It is applied twice because the key is checked after the write.",
- "findings": [{"id": "f1", "text": "Dedup check is after the write", "key": true, "anchors": [{"path": "ledger/pay.py", "snippet": "    balance += amount"}]}],
+ "findings": [{"id": "f1", "text": "Dedup check is after the write", "key": true, "anchors": [{"path": "ledger/pay.py", "snippet": "    balance += amount"}]},
+              {"id": "f2", "text": "A retry with the same key adds the amount again", "key": false}],
  "rubric": ["names the ordering", "explains the duplicate"], "hints": ["look at pay", "look at the order", "key check"],
  "review": {"expected_behaviour": "applied once"}}
 <<<END>>>
@@ -98,6 +99,22 @@ def test_assemble_computes_lines_from_anchors_and_rejects_bad_exercises():
         generate.assemble(SPEC, REPLY.replace('    balance += amount\n', '    balance += amount  # bug: no dedup\n').replace('"    balance += amount"', '"    balance += amount  # bug: no dedup"'), 'm')
     with pytest.raises(generate.GenError, match='unsafe path'):
         generate.assemble(SPEC, REPLY.replace('ledger/pay.py>>>', '../pay.py>>>'), 'm')
+    with pytest.raises(generate.GenError, match='1 findings, not 2 to 4'):
+        generate.assemble(SPEC, REPLY.replace(',\n              {"id": "f2", "text": "A retry with the same key adds the amount again", "key": false}', ''), 'm')
+    with pytest.raises(generate.GenError, match='longer than one claim'):
+        generate.assemble(SPEC, REPLY.replace('adds the amount again', 'adds the amount again ' + 'and again ' * 40), 'm')
+
+
+def test_comprehension_needs_a_program_to_predict_and_keeps_its_output_hidden():
+    spec = {**SPEC, 'category': 'comprehension'}
+    reply = REPLY.replace('"findings": [', '"predict": {"entry": "demo.py"}, "findings": [{"id": "f0", "text": "pay adds before recording", "key": false}, ')
+    with pytest.raises(generate.GenError, match='runnable program'):
+        generate.assemble(spec, reply, 'm')
+    ex = generate.assemble(spec, reply + '\n<<<FILE demo.py>>>\nif __name__ == "__main__":\n    print("balance=0")\n<<<END>>>', 'm')
+    assert ex['predict'] == {'entry': 'demo.py'} and 'predict' not in S.public(ex)       # nothing to predict until validated
+    ex['predict']['expected'] = 'balance=0'
+    assert S.public(ex)['predict'] == {'entry': 'demo.py'} and 'balance=0' not in repr(S.public(ex)['predict'])
+    assert generate._predict({**spec, 'language': 'go'}, {}, {}) is None      # the sandbox runs Python and Java only
 
 
 def test_curated_exercises_have_located_findings():
@@ -171,7 +188,7 @@ def test_examiner_marks_via_sol_when_claude_is_unavailable(client, store, monkey
     ex = store.get_track_record(queue.EX, opened['exercise']['id'])
     reply = json.dumps({
         'findings': [{'id': f['id'], 'verdict': 'met', 'note': 'Covered.'} for f in ex['findings']],
-        'reasoning': {'score': 80, 'note': 'Traced the state change.'},
+        'process': {k: {'verdict': 'met', 'note': 'Shown.'} for k in grade.PROCESS},
         'takeaways': [{'principle': 'Trace state changes.', 'evidence': 'Located the update.',
                        'next_time': 'Compare state before and after each mutation.'}],
         'strengths': [], 'misconceptions': [], 'omissions': [], 'communication': [],
@@ -280,6 +297,17 @@ def test_runner_overlay_only_applies_editable_files_and_diffs_them():
     mine = {'limiter/window.py': ex['files']['limiter/window.py'].replace('> self.limit', '>= self.limit'), 'tests/test_visible.py': 'import os\n'}
     assert runner.overlay(ex, mine)['tests/test_visible.py'] == ex['files']['tests/test_visible.py']
     assert '-        if len(hits) > self.limit:' in runner.unified(ex, mine) and runner.unified(ex, None) == ''
+
+
+def test_a_predict_program_is_run_in_the_sandbox_to_capture_its_output():
+    ex = {'language': 'python', 'predict': {'entry': 'demo.py'}, 'files': {
+        'shop/cart.py': 'def total(items):\n    return sum(p * q for p, q in items)\n',
+        'demo.py': 'from shop.cart import total\n\nif __name__ == "__main__":\n    print(f"total={total([(2, 3), (5, 1)])}")\n    print("items=2")\n'}}
+    expected, checks = runner.check_program(ex)
+    assert expected == 'total=11\nitems=2' and all(c['ok'] for c in checks)
+    broken = {**ex, 'files': {**ex['files'], 'demo.py': 'raise ValueError("nope")\n'}}
+    expected, checks = runner.check_program(broken)
+    assert expected is None and 'nope' in checks[0]['detail']
 
 
 def test_a_broken_exercise_fails_validation_by_running():

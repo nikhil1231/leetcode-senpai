@@ -90,6 +90,58 @@ DIMENSIONS = {
 }
 
 
+# ---- what the marking is made of ---------------------------------------------------------------------------
+
+# Reading exercises against the clock, as a practical round would set them (a walkthrough is four questions).
+READING_MINUTES = {1: 15, 2: 20, 3: 25, 4: 35, 5: 40}
+WALKTHROUGH_EXTRA = 15
+# Findings per category, each a single claim, so a score means about the same in every exercise of a kind.
+FINDING_COUNTS = {'comprehension': (3, 5), 'walkthrough': (6, 9), 'localisation': (2, 4), 'repair': (2, 4),
+                  'bugfix': (2, 4), 'feature': (2, 4)}
+MAX_FINDING_CHARS = 300
+# Exact output: a comprehension exercise in a language the sandbox runs comes with a small program whose printed output the
+# learner predicts. The expected output is captured by running it at validation, never written by a model.
+PREDICT_LANGUAGES = ('python', 'java')
+MAX_OUTPUT_LINES, MAX_OUTPUT_CHARS = 12, 600
+
+
+def target_minutes(ex):
+    level = ex.get('difficulty') or 2
+    if ex.get('mode') == 'assisted':
+        return MINUTES.get(level, 30)
+    return READING_MINUTES.get(level, 25) + (WALKTHROUGH_EXTRA if ex.get('category') == 'walkthrough' else 0)
+
+
+def central(ex):
+    """The findings an answer cannot do without: the root cause of a bug, or the failure-halfway weakness of a
+    walkthrough. Missing these caps the score, however much else the answer covers. Comprehension has none."""
+    cat = ex.get('category')
+    if cat in ('localisation', 'repair', 'bugfix'):
+        return [f['id'] for f in ex['findings'] if f['key']]
+    if cat == 'walkthrough':
+        return [f['id'] for f in ex['findings'] if f['key'] and f.get('part') == 'failure']
+    return []
+
+
+def output_lines(text):
+    lines = [l.rstrip() for l in (text or '').replace('\r\n', '\n').split('\n')]
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+    return lines
+
+
+def output_verdict(expected, predicted):
+    """'met' when every line matches (trailing spaces and surrounding blank lines aside), 'partial' when at least half the
+    expected lines match in place, else 'missed'. -> (verdict, matched, total)."""
+    want, got = output_lines(expected), output_lines(predicted)
+    matched = sum(1 for i, line in enumerate(want) if i < len(got) and got[i] == line)
+    if want == got:
+        return 'met', matched, len(want)
+    return ('partial' if want and matched * 2 >= len(want) else 'missed'), matched, len(want)
+
+
 def dims(level):
     level = max(1, min(LEVELS, int(level)))
     return {k: v[level - 1] for k, v in DIMENSIONS.items()}
@@ -108,7 +160,9 @@ def public(ex):
     out['readonly'] = ex['category'] not in EXECUTABLE
     out['can_run'] = ex['category'] in EXECUTABLE and bool(ex.get('visible_tests'))
     out['hint_count'] = len(ex.get('hints') or [])
-    out['minutes'] = MINUTES.get(ex.get('difficulty'), 30) if ex.get('mode') == 'assisted' else None
+    out['minutes'] = target_minutes(ex)
+    if (ex.get('predict') or {}).get('expected') is not None:
+        out['predict'] = {'entry': ex['predict']['entry']}
     out['assistant'] = ex.get('mode') == 'assisted'
     out['curated'] = ex.get('source') == 'curated'
     if (mine := own_test(ex)) and mine[0] not in out['files']:

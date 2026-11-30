@@ -5,10 +5,11 @@ import { inlineHtml, mdHtml as mdToHtml } from "@/lib/lesson-md";
 import { useToast } from "@/lib/toast";
 import { refToken } from "./refs";
 import { Diff, Rows } from "./TestPanel";
-import { AI_DIMENSIONS, CATEGORY_LABELS, PART_LABELS, type Attempt, type Idiom, type OwnTest, type Result, type Verdict } from "./types";
+import { AI_DIMENSIONS, CATEGORY_LABELS, PART_LABELS, type Attempt, type Idiom, type OwnTest, type ProcessMarks, type Result, type Verdict } from "./types";
 
 const Text = ({ text }: { text: string }) => <span dangerouslySetInnerHTML={{ __html: inlineHtml(text) }} />;
-const VERDICT_LABELS: Record<Verdict, string> = { met: "Covered", partial: "Partly", missed: "Missed" };
+const VERDICT_LABELS: Record<Verdict, string> = { met: "Covered", partial: "Partly", missed: "Missed", contradicted: "Wrong" };
+const HABITS: Record<keyof ProcessMarks, string> = { route: "Followed the path in order", evidence: "Grounded claims in the code", check: "Checked the conclusion" };
 /** Findings marked before partial verdicts existed carry only `met`. */
 const verdictOf = (f: Result["findings"][number]): Verdict => f.verdict || (f.met ? "met" : "missed");
 const Lines = ({ items }: { items: string[] }) => (items.length ? <ul>{items.map((x, i) => <li key={i}><Text text={x} /></li>)}</ul> : null);
@@ -32,6 +33,20 @@ export function OwnTestResult({ result }: { result: OwnTest }) {
   );
 }
 
+function OutputCheck({ predict, predicted, verdict }: { predict: { entry: string; expected: string }; predicted: string; verdict?: { verdict: Verdict; note: string } }) {
+  const want = predict.expected.split("\n"), got = predicted.replace(/\s+$/, "").split("\n").map((l) => l.trimEnd());
+  return (
+    <section className={`cw-findings-output is-${verdict?.verdict ?? "missed"}`} aria-label="Exact output">
+      <h3>Exact output of <code>{predict.entry}</code>{verdict ? ` · ${VERDICT_LABELS[verdict.verdict]}` : ""}</h3>
+      {verdict?.note && <p className="cw-note">{verdict.note} This part is checked by running the program and counts as an essential item.</p>}
+      <div className="cw-output">
+        <div><b>It prints</b><pre>{predict.expected}</pre></div>
+        <div><b>You said</b><pre>{predicted.trim() ? got.map((l, i) => <span key={i} className={l === want[i] ? "" : "is-wrong"}>{l}{"\n"}</span>) : "(nothing)"}</pre></div>
+      </div>
+    </section>
+  );
+}
+
 export function ReviewPanel({ attempt, onAttempt, onOpen, onNext, category }: {
   attempt: Attempt; onAttempt: (a: Attempt) => void; onOpen: (p: string, a?: number, b?: number) => void; onNext: (category?: string) => void; category: string;
 }) {
@@ -51,6 +66,8 @@ export function ReviewPanel({ attempt, onAttempt, onOpen, onNext, category }: {
             <div className="cw-score"><b>{r.score}</b><span>Correctness</span></div>
             {r.process != null && <div className="cw-score"><b>{r.process}</b><span>{attempt.mode === "assisted" ? "Working with AI" : "Reasoning"}</span></div>}
             {attempt.hints_used > 0 && <div className="cw-score"><b>{attempt.hints_used}</b><span>Hints used</span></div>}
+            {!!attempt.elapsed_sec && rev?.minutes && <div className={`cw-score${attempt.elapsed_sec > rev.minutes * 60 ? " is-over" : ""}`}>
+              <b>{Math.max(1, Math.round(attempt.elapsed_sec / 60))}</b><span>min · target {rev.minutes}</span></div>}
           </div>
         ) : attempt.via === "interview" ? <p className="cw-note">You talked this one through with the interviewer. It isn't scored, so your level stays where it is.</p>
           : <p className="cw-note">The examiner is not available, so this one is marked by you: tick what your explanation covered.</p>}
@@ -85,7 +102,9 @@ export function ReviewPanel({ attempt, onAttempt, onOpen, onNext, category }: {
         {r.misconceptions.length > 0 && <section><h3>Concepts to clarify</h3><Lines items={r.misconceptions} /></section>}
       </div>}
       {r && <details className="cw-review-section"><summary>Feedback details</summary>
-        {r.process_note && attempt.mode !== "assisted" && <p><b>Reasoning:</b> <Text text={r.process_note} /></p>}
+        {r.process_marks ? <><h3>How you worked</h3><ul className="cw-habits">{(Object.keys(HABITS) as (keyof ProcessMarks)[]).map((k) => (
+          <li key={k}><span className="cw-verdict">{VERDICT_LABELS[r.process_marks![k].verdict]}</span><div><b>{HABITS[k]}.</b> <Text text={r.process_marks![k].note} /></div></li>))}</ul></>
+          : r.process_note && attempt.mode !== "assisted" && <p><b>Reasoning:</b> <Text text={r.process_note} /></p>}
         {!!r.omissions?.length && <><h3>Not yet demonstrated</h3><Lines items={r.omissions} /></>}
         {!!r.communication?.length && <><h3>Explaining your reasoning</h3><Lines items={r.communication} /></>}
         {!r.takeaways?.length && r.improve.length > 0 && <><h3>Advice from this review</h3><Lines items={r.improve} /></>}
@@ -101,20 +120,21 @@ export function ReviewPanel({ attempt, onAttempt, onOpen, onNext, category }: {
       )}
       {rev && (
         <>
-          <details className="cw-review-section" open={!r && attempt.via !== "interview"}><summary>{attempt.via === "interview" ? "What a full answer covers" : `Marking breakdown · ${r ? `${count("met")}/${rev.findings.length} covered${count("partial") ? `, ${count("partial")} partly` : ""}` : "mark your answer"}`}</summary>
+          <details className="cw-review-section" open={!r && attempt.via !== "interview"}><summary>{attempt.via === "interview" ? "What a full answer covers" : `Marking breakdown · ${r ? `${count("met")}/${rev.findings.length} covered${count("partial") ? `, ${count("partial")} partly` : ""}${count("contradicted") ? `, ${count("contradicted")} wrong` : ""}` : "mark your answer"}`}</summary>
           <ul className="cw-findings">
             {rev.findings.map((f) => {
               const m = met.get(f.id);
               return (
                 <li key={f.id} className={m ? `is-${m.verdict}` : ""}>
                   {!r && attempt.via !== "interview" && <input type="checkbox" aria-label={`I covered: ${f.text}`} checked={ticked.includes(f.id)} onChange={(e) => setTicked(e.target.checked ? [...ticked, f.id] : ticked.filter((x) => x !== f.id))} />}
-                  <span className="cw-verdict">{m ? VERDICT_LABELS[m.verdict] : f.key ? "Essential" : "Also"}{f.part && PART_LABELS[f.part] ? <small>{PART_LABELS[f.part]}</small> : null}</span>
+                  <span className="cw-verdict">{m ? VERDICT_LABELS[m.verdict] : f.key ? "Essential" : "Also"}{f.part && PART_LABELS[f.part] ? <small>{PART_LABELS[f.part]}</small> : null}{f.central ? <small title="Without this the score is capped">Central</small> : null}</span>
                   <div><Text text={f.text} />{m?.note ? <p className="cw-finding-note"><Text text={m.note} /></p> : null}</div>
                   <span className="cw-chips">{f.locations.map((l, i) => <button key={i} type="button" className="cw-chip" onClick={() => onOpen(l.path, l.start, l.end)}>{refToken(l).slice(1, -1)}</button>)}</span>
                 </li>
               );
             })}
           </ul>
+          {rev.predict && attempt.via !== "interview" && <OutputCheck predict={rev.predict} predicted={attempt.predicted || ""} verdict={met.get("output")} />}
           {!r && attempt.via !== "interview" && <button className="button is-primary" type="button" onClick={selfMark}>Save my marking</button>}
           </details>
           {rev.ai && (

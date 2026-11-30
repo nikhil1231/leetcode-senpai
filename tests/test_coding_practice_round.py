@@ -148,7 +148,10 @@ WALK = '''<<<META>>>
 {"title": "Holds", "task": "1. Trace 2. State 3. Fails 4. Test", "model_answer": "It holds the seat before paying.",
  "findings": [{"id": "f1", "part": "trace", "text": "hold calls pay", "key": true, "anchors": [{"path": "h/Hold.kt", "snippet": "    pay()"}]},
               {"id": "f2", "part": "failure", "text": "seat stays held", "key": true, "anchors": [{"path": "h/Hold.kt", "snippet": "    held = true"}]},
-              {"id": "f3", "part": "test", "text": "fake payments that throw, assert free", "key": false}],
+              {"id": "f3", "part": "test", "text": "fake payments that throw, assert free", "key": false},
+              {"id": "f4", "part": "state", "text": "held is shared by every caller", "key": false},
+              {"id": "f5", "part": "trace", "text": "hold returns after pay", "key": false},
+              {"id": "f6", "part": "failure", "text": "a retry finds the seat held", "key": false}],
  "rubric": ["traces", "failure"], "hints": ["a", "b", "c"], "review": {"root_cause": "held before pay"},
  "idioms": [{"kotlin": "val x = y ?: 0", "java": "y != null ? y : 0", "note": "Elvis"}, {"kotlin": "missing java"}]}
 <<<END>>>
@@ -166,7 +169,7 @@ fun hold() {
 def test_a_walkthrough_keeps_each_findings_question_and_kotlin_keeps_its_idioms():
     spec = {'mode': 'reading', 'category': 'walkthrough', 'language': 'kotlin', 'difficulty': 2, 'skills': ['state'], 'archetype': 'x'}
     ex = generate.assemble(spec, WALK, 'm')
-    assert [f.get('part') for f in ex['findings']] == ['trace', 'failure', 'test']
+    assert [f.get('part') for f in ex['findings']] == ['trace', 'failure', 'test', 'state', 'trace', 'failure']
     assert ex['idioms'] == [{'kotlin': 'val x = y ?: 0', 'java': 'y != null ? y : 0', 'note': 'Elvis'}]
     with pytest.raises(generate.GenError, match='trace and for the failure'):
         generate.assemble(spec, WALK.replace('"part": "failure"', '"part": "state"'), 'm')

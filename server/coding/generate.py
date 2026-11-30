@@ -42,7 +42,32 @@ MARKSCHEME_RULE = (
     '\nThe "model_answer" is marked against the findings and the review: it must state every finding (every key one first) '
     'and every step of "execution_path", including the behaviour of each function the findings name, so that nothing the '
     'learner is marked on is missing from it. Criteria must assess only the task requested, accept equivalent reasoning, '
-    'and distinguish required understanding from optional deeper observations. Do not add cosmetic requirements.\n')
+    'and distinguish required understanding from optional deeper observations. Do not add cosmetic requirements.\n'
+    'Each finding is one claim, in one sentence of at most 40 words: a single fact the learner either reaches or not, never a '
+    'list, a whole trace or two facts joined by "and". When a fact has parts a learner could get separately (the trace up to a '
+    'call, then what happens after it), make them separate findings. Mark as key only the findings a good answer cannot do '
+    'without.\n')
+
+
+def counts(category):
+    lo, hi = S.FINDING_COUNTS[category]
+    return f'{lo} to {hi}'
+
+
+PREDICT = {
+    'python': 'a top-level `demo.py` with an `if __name__ == "__main__":` block',
+    'java': 'a class `Demo` in its own file with `public static void main(String[] args)`',
+}
+
+
+def predict_text(lang):
+    return (
+        f"Also include a small runnable program, {PREDICT[lang]}, that sets up the task's concrete scenario with the repository's "
+        "own classes and prints 2 to 6 short lines summarising the outcome (values, states, counts) in a fixed format such as "
+        "`hold=3 delivered=2`. It must be deterministic: no clock, randomness, hash ordering or object addresses. One of the "
+        "task's questions asks for exactly what this program prints, naming the file. Never state the output anywhere: not in "
+        "the task, findings, review or model answer, since it is captured by running the program. Findings explain why the "
+        "output is what it is rather than restating it. Add META key \"predict\": {\"entry\": \"the program's path\"}.\n")
 
 
 KOTLIN = (
@@ -70,7 +95,7 @@ WALKTHROUGH = (
     "4. Describe the test you'd write to pin that behaviour down: its setup, the failure you'd inject and what it asserts.\n"
     "Every answer must be derivable from reading the code.\n"
     'META json keys: "title" (neutral, a few words), "task" (markdown: one sentence on the service, the request, then the four '
-    'questions), "findings" (5 to 8 objects: {"id":"f1","part":"trace|state|failure|test","text":"a fact the answer must state",'
+    'questions), "findings" (' + counts('walkthrough') + ' objects: {"id":"f1","part":"trace|state|failure|test","text":"a fact the answer must state",'
     '"key":true if essential,"anchors":[{"path":"...","snippet":"an exact, contiguous 1-4 line excerpt of that file"}]}; at least '
     'one finding for each part; the trace and failure parts have a key finding with anchors; a test finding says what a good test '
     'does (which collaborator to fake and make fail, what to assert about the state afterwards) and needs no anchors), "rubric" '
@@ -102,11 +127,13 @@ def build_prompt(spec):
             "specific sequence of events. The answer must be derivable from reading the code alone, but should need two or more "
             "files or functions, and one non-obvious detail (an ordering, a default, a swallowed error) that a skim would miss.\n"
             'META json keys: "title" (neutral, a few words), "task" (markdown: the question, with any concrete input), '
-            '"findings" (3 to 6 objects: {"id":"f1","text":"a fact the answer must state","key":true if essential,'
+            '"findings" (' + counts('comprehension') + ' objects: {"id":"f1","text":"a fact the answer must state","key":true if essential,'
             '"anchors":[{"path":"...","snippet":"an exact, contiguous 1-4 line excerpt of that file"}]}), '
             '"rubric" (3-5 short criteria for marking), "hints" (exactly 3: a nudge, a stronger nudge, a near-giveaway, none naming the answer), '
             '"review" ({"expected_behaviour":"...","execution_path":"numbered steps naming files and functions","root_cause":"",'
             '"interactions":"what a skim would miss"}), "model_answer" (the answer a strong engineer would write, 100-200 words).\n')
+        if lang in S.PREDICT_LANGUAGES:
+            task += predict_text(lang)
     elif cat == 'localisation':
         task = (
             "Plant one realistic bug (possibly spread over two functions or files, or a missing operation) and write a bug "
@@ -114,7 +141,7 @@ def build_prompt(spec):
             "when it helps. The learner must find and explain the root cause without being told where. The code must otherwise "
             "work. The bug must be reproducible by reading, with enough evidence in the report to find it.\n"
             'META json keys: "title" (neutral, not naming the bug), "task" (markdown: the bug report), '
-            '"findings" (2 to 5 objects: {"id":"f1","text":"root cause or a part of it","key":true for the root cause,'
+            '"findings" (' + counts('localisation') + ' objects: {"id":"f1","text":"root cause or a part of it","key":true for the root cause,'
             '"anchors":[{"path":"...","snippet":"an exact contiguous 1-4 line excerpt of the faulty code"}]}), '
             '"rubric" (3-5 criteria), "hints" (exactly 3, none naming the faulty function), '
             '"review" ({"expected_behaviour":"...","execution_path":"numbered steps from trigger to symptom","root_cause":"...",'
@@ -157,7 +184,7 @@ def build_executable(spec):
             "cases and neighbouring behaviour that a correct fix must satisfy and that the buggy code fails in at least one. The "
             "reference fix must make every test pass. The visible failure must not reveal the faulty line in its message.\n"
             'META json keys: "title" (neutral), "task" (markdown: the bug report, then one sentence asking the learner to fix it '
-            'and run the tests with the Run tests button, never naming a shell command), "findings" (2 to 5: {"id":"f1","text":"root cause or a part of it","key":true for the root cause,'
+            'and run the tests with the Run tests button, never naming a shell command), "findings" (' + counts('repair') + ': {"id":"f1","text":"root cause or a part of it","key":true for the root cause,'
             '"anchors":[{"path":"...","snippet":"an exact contiguous 1-4 line excerpt of the faulty code"}]}), "rubric" (3-5 criteria '
             'for the learner\'s explanation of the bug and fix), "hints" (exactly 3, none naming the faulty function), '
             '"review" ({"expected_behaviour":"...","execution_path":"numbered steps from trigger to symptom","root_cause":"...",'
@@ -177,7 +204,7 @@ def build_executable(spec):
             "Plant one realistic bug and describe the symptom in a ticket. `tests/test_visible.py` has 3 to 6 tests (one reproduces "
             "the ticket, some pass); `tests/test_hidden.py` has 4 to 8 tests of edge cases the correct fix must satisfy and the buggy "
             "code fails in at least one. The reference fix must make every test pass.\n" + plan +
-            'META json keys: "title", "task" (markdown ticket), "findings" (2-4: {"id","text","key","anchors":[{"path","snippet"}]}), '
+            'META json keys: "title", "task" (markdown ticket), "findings" (' + counts('bugfix') + ': {"id","text","key","anchors":[{"path","snippet"}]}), '
             '"rubric" (3-5 criteria for the learner\'s final explanation), "hints" (3), "review" ({"expected_behaviour","execution_path",'
             '"root_cause","interactions"}), "model_answer", "fix_summary"' + (', "assistant_plan"' if plan else '') + '.\n')
     if spec['category'] == 'feature':
@@ -186,7 +213,7 @@ def build_executable(spec):
             "requested behaviour (at least one new-behaviour test fails on the starter code) and at least one that checks existing "
             "behaviour and passes. `tests/test_hidden.py` has 4 to 8 tests of the requirements' edge cases and failure behaviour. "
             "The request states the behaviour precisely enough that the hidden tests are fair. The reference solution makes every test pass.\n"
-            + plan + 'META json keys: "title", "task" (markdown feature request with the interface to add), "findings" (2-4: what a '
+            + plan + 'META json keys: "title", "task" (markdown feature request with the interface to add), "findings" (' + counts('feature') + ': what a '
             'correct solution must do, each with optional anchors to where it belongs), "rubric" (3-5), "hints" (3), '
             '"review" ({"expected_behaviour","execution_path":"how the change fits the code","root_cause":"","interactions":"what is easy to miss"}), '
             '"model_answer", "fix_summary"' + (', "assistant_plan"' if plan else '') + '.\n')
@@ -271,6 +298,12 @@ def assemble(spec, text, model):
         raise GenError('missing task, findings or model answer')
     if spec['category'] == 'walkthrough' and not {'trace', 'failure'} <= {f.get('part') for f in findings}:
         raise GenError('a walkthrough needs findings for the trace and for the failure')
+    lo, hi = S.FINDING_COUNTS[spec['category']]
+    if not lo <= len(findings) <= hi:
+        raise GenError(f'{len(findings)} findings, not {lo} to {hi}')
+    if any(len(f['text']) > S.MAX_FINDING_CHARS for f in findings):
+        raise GenError('a finding is longer than one claim')
+    predict = _predict(spec, meta, files)
     hints = [str(h) for h in (meta.get('hints') or [])][:3]
     rubric = [str(r) for r in (meta.get('rubric') or [])][:6]
     if len(hints) < 2 or len(rubric) < 2:
@@ -302,9 +335,21 @@ def assemble(spec, text, model):
         'visible_tests': visible, 'hidden_tests': blocks['HIDDEN'], 'reference_fix': blocks['FIX'],
         'findings': findings, 'rubric': rubric, 'hints': hints, 'review': meta['review'] if isinstance(meta.get('review'), dict) else {'expected_behaviour': str(meta.get('review') or '')},
         'model_answer': str(meta['model_answer'])[:2500], 'fix_summary': str(meta.get('fix_summary') or '')[:800],
-        'assistant_plan': _plan(spec, meta, blocks), 'idioms': _idioms(meta) if spec['language'] == 'kotlin' else [],
+        'assistant_plan': _plan(spec, meta, blocks), 'predict': predict, 'idioms': _idioms(meta) if spec['language'] == 'kotlin' else [],
         'status': 'draft', 'source': 'generated', 'created_at': time.time(), 'model': model, 'validation': {},
     }
+
+
+def _predict(spec, meta, files):
+    """The program whose output a comprehension exercise asks you to predict. Its output is captured at validation."""
+    if spec['category'] != 'comprehension' or spec['language'] not in S.PREDICT_LANGUAGES:
+        return None
+    entry = str((meta.get('predict') or {}).get('entry') or '') if isinstance(meta.get('predict'), dict) else ''
+    code = files.get(entry, '')
+    runnable = '__main__' in code if spec['language'] == 'python' else 'static void main' in code
+    if not code or _is_test(entry) or not runnable:
+        raise GenError('a comprehension exercise needs a runnable program whose output the learner predicts')
+    return {'entry': entry}
 
 
 def _idioms(meta):

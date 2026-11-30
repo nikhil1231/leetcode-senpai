@@ -46,6 +46,20 @@ describe('coding review', () => {
     expect([...container.querySelectorAll('.cw-findings li')].map((li) => li.className)).toEqual(['is-met', 'is-partial', 'is-missed']);
     expect(screen.getByText('Partly')).toBeInTheDocument();
   });
+  it('counts wrong answers, compares the exact output, shows the working habits and the time against the target', () => {
+    const rev = { ...attempt.review!, minutes: 20, predict: { entry: 'demo.py', expected: 'a=1\nb=2' },
+      findings: [{ ...attempt.review!.findings[0], central: true }] };
+    const result = { ...attempt.result!, findings: [{ id: 'f1', met: false, verdict: 'contradicted' as const, note: 'Said the reverse.' }, { id: 'output', met: false, verdict: 'partial' as const, note: '1 of 2 lines match what the program prints.' }],
+      process_marks: { route: { verdict: 'met' as const, note: 'In order.' }, evidence: { verdict: 'partial' as const, note: 'Named one function.' }, check: { verdict: 'missed' as const, note: 'Never checked.' } } };
+    const { container } = render(<ReviewPanel attempt={{ ...attempt, elapsed_sec: 1800, predicted: 'a=1\nb=3', review: rev, result }} category="comprehension" onAttempt={vi.fn()} onNext={vi.fn()} onOpen={vi.fn()} />);
+    expect(screen.getByText('Marking breakdown · 0/1 covered, 1 wrong')).toBeInTheDocument();
+    expect(screen.getByText('Central')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Exact output' })).toHaveTextContent('1 of 2 lines match');
+    expect(container.querySelectorAll('.cw-output .is-wrong')).toHaveLength(1);
+    expect(screen.getByText('min · target 20').closest('.cw-score')).toHaveClass('is-over');
+    fireEvent.click(screen.getByText('Feedback details'));
+    expect(screen.getByText('Checked the conclusion.')).toBeVisible();
+  });
   it('opens self-marking', () => {
     const { container } = render(<ReviewPanel attempt={{ ...attempt, result: null }} category="repair" onAttempt={vi.fn()} onNext={vi.fn()} onOpen={vi.fn()} />);
     expect(container.querySelector('details[open]')).not.toBeNull();

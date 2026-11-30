@@ -73,30 +73,13 @@ def run_tests(files, tests, hidden=None, wall=20):
     for path in sorted(tests):
         if not path.endswith('.java'):
             continue
-        code = all_files.get(path, '')
-        package = re.search(r'^\s*package\s+([\w.]+)\s*;', code, re.M)
-        classes.append((package[1] + '.' if package else '') + Path(path).stem)
+        classes.append(main_class(all_files, path))
     with sandbox._slots:
         root = sandbox._prepare(all_files)
         try:
-            private = Path(root, '_runner')
-            private.mkdir()
-            harness = private / 'JavaTestRunner.java'
-            harness.write_text(HARNESS.read_text())
-            # Compiled code and the policy remain read-only to the dropped user during execution.
-            policy = private / 'java.policy'
-            policy.write_text('grant { permission java.io.FilePermission "' + root + '/-", "read"; };\n')
-            classes_dir = private / 'classes'
-            classes_dir.mkdir()
-            if os.geteuid() == 0:
-                os.chown(classes_dir, sandbox.NOBODY, sandbox.NOBODY)
-            sources = [str(Path(root, p)) for p in all_files if p.endswith('.java')]
-            command = ['javac', *['-J' + flag for flag in JVM], '-proc:none', '-encoding', 'UTF-8',
-                       '-d', str(classes_dir), '-classpath', str(classes_dir), str(harness), *sources]
-            output, timeout, code = _run(command, root, wall)
-            if timeout or code:
-                return {**result, 'loaderror': 'Java compilation failed: ' + output[-1800:], 'timed_out': timeout,
-                        'crashed': not timeout, 'seconds': round(time.monotonic() - started, 2)}
+            classes_dir, policy, error = _compile(root, all_files, wall)
+            if error:
+                return {**result, **error, 'seconds': round(time.monotonic() - started, 2)}
             nonce = secrets.token_hex(12)
             command = ['java', *JVM, '-ea', '-Djava.security.manager', '-Djava.security.policy==' + str(policy),
                        '-cp', str(classes_dir), 'JavaTestRunner', nonce, *classes]
@@ -113,5 +96,55 @@ def run_tests(files, tests, hidden=None, wall=20):
             return {**result, 'timed_out': timeout, 'crashed': bool(code) and not timeout,
                     'loaderror': '' if finished and not code else 'Java tests did not finish: ' + output[-1800:],
                     'seconds': round(time.monotonic() - started, 2)}
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+def _compile(root, all_files, wall):
+    """Compile every source (and the test harness) into a private folder. -> (classes_dir, policy, error or None)."""
+    private = Path(root, '_runner')
+    private.mkdir()
+    harness = private / 'JavaTestRunner.java'
+    harness.write_text(HARNESS.read_text())
+    # Compiled code and the policy remain read-only to the dropped user during execution.
+    policy = private / 'java.policy'
+    policy.write_text('grant { permission java.io.FilePermission "' + root + '/-", "read"; };\n')
+    classes_dir = private / 'classes'
+    classes_dir.mkdir()
+    if os.geteuid() == 0:
+        os.chown(classes_dir, sandbox.NOBODY, sandbox.NOBODY)
+    sources = [str(Path(root, p)) for p in all_files if p.endswith('.java')]
+    command = ['javac', *['-J' + flag for flag in JVM], '-proc:none', '-encoding', 'UTF-8',
+               '-d', str(classes_dir), '-classpath', str(classes_dir), str(harness), *sources]
+    output, timeout, code = _run(command, root, wall)
+    if timeout or code:
+        return classes_dir, policy, {'loaderror': 'Java compilation failed: ' + output[-1800:], 'timed_out': timeout, 'crashed': not timeout}
+    return classes_dir, policy, None
+
+
+def main_class(files, entry):
+    """The class name `java` runs for a source file with a main method."""
+    package = re.search(r'^\s*package\s+([\w.]+)\s*;', files.get(entry, ''), re.M)
+    return (package[1] + '.' if package else '') + Path(entry).stem
+
+
+def run_main(files, entry, wall=20):
+    """Run the main method of `entry` under the same policy and limits as the tests. -> {output, error, timed_out}."""
+    if not shutil.which('java') or not shutil.which('javac'):
+        return {'output': '', 'error': 'Java 21 runtime is not installed', 'timed_out': False}
+    if any(not S.safe_path(p) or p.startswith('_runner/') or p == 'JavaTestRunner.java' for p in files):
+        raise sandbox.SandboxError('Unsafe or reserved Java source path')
+    with sandbox._slots:
+        root = sandbox._prepare(files)
+        try:
+            classes_dir, policy, error = _compile(root, files, wall)
+            if error:
+                return {'output': '', 'error': error['loaderror'], 'timed_out': error['timed_out']}
+            command = ['java', *JVM, '-ea', '-Djava.security.manager', '-Djava.security.policy==' + str(policy),
+                       '-cp', str(classes_dir), main_class(files, entry)]
+            output, timeout, code = _run(command, root, wall)
+            output = ''.join(l for l in output.splitlines(True) if not (l.startswith('WARNING: ') and 'Security Manager' in l))
+            return {'output': output if not code else '', 'error': '' if not code and not timeout else output[-1800:] or 'The program failed',
+                    'timed_out': timeout}
         finally:
             shutil.rmtree(root, ignore_errors=True)

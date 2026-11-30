@@ -1,7 +1,8 @@
 """Validation: nothing is served until it passes. Deterministic checks run at assembly (generate.py: files parse, anchors
 exist, no comment gives the bug away). This adds the independent solve: a second model, shown only what the learner would
 see, answers the task, and the examiner marks that answer. If a fresh reader cannot reach the key findings from the code, the
-exercise is ambiguous or unsolvable and is thrown away. Executable categories are additionally run in the sandbox (runner)."""
+exercise is ambiguous or unsolvable and is thrown away. Executable categories are additionally run in the sandbox (runner), and
+an exact-output question has its program run twice to capture the answer."""
 from . import grade, model_io, spec as S
 
 PASS = 55
@@ -25,11 +26,18 @@ def validate(ex):
         checks = runner.check_exercise(ex)
         if not all(c['ok'] for c in checks):
             return {'ok': False, 'checks': checks}
+    if ex.get('predict'):                # the expected output is captured by running the program, never taken from a model
+        from . import runner
+        expected, ran = runner.check_program(ex)
+        checks += ran
+        if expected is None:
+            return {'ok': False, 'checks': checks}
+        ex['predict']['expected'] = expected
     if ex['category'] == 'feature':      # a feature has no explanation to find; the tests and the reference solution are the check
         return {'ok': True, 'checks': checks, 'solver_score': None}
     answer = solve(ex)
     refs = S.parse_refs(answer, ex['files'])
-    marked = grade.mark(ex, answer, refs, 0)
+    marked = grade.mark({**ex, 'predict': None}, answer, refs, 0)   # the solver is judged on the explanation alone
     keys = [f for f in ex['findings'] if f['key']]
     met = {f['id'] for f in marked['findings'] if f['met']}
     key_met = sum(1 for f in keys if f['id'] in met)
