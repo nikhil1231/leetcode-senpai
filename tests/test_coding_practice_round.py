@@ -86,6 +86,62 @@ def test_starting_says_when_it_could_not_give_you_your_language(client, store):
     assert r['exercise']['language'] == 'kotlin' and r['note'] is None
 
 
+def test_walkthrough_answers_roundtrip_and_reach_the_examiner_with_all_references(client, store, monkeypatch):
+    store.update_settings({'coding_language': 'java'})
+    monkeypatch.setattr(api.model_io, 'available', lambda: True)
+    seen = []
+
+    def mark(ex, explanation, refs, *args):
+        seen.append((explanation, refs))
+        return None
+
+    monkeypatch.setattr(api.grade, 'mark', mark)
+    out = client.post('/api/coding/reading/start', json={'category': 'walkthrough'}).json()
+    aid, rev = out['attempt']['id'], out['attempt']['revision']
+    path = next(p for p in out['exercise']['files'] if p.endswith('RedemptionService.java'))
+    answers = {'trace': {'text': f'The controller calls the service [{path}:26].', 'done': True},
+               'state': {'text': 'The repository is shared.', 'done': False},
+               'failure': {'text': f'The balance changes before the ledger fails [{path}:38-39].', 'done': False},
+               'test': {'text': '', 'done': False}, 'earlier_draft': 'Preserve the old draft.'}
+    saved = client.put(f'/api/coding/attempts/{aid}', json={'revision': rev, 'explanation': 'ignored', 'answers': answers})
+    assert saved.status_code == 200
+    resumed = client.get(f'/api/coding/attempts/{aid}').json()['attempt']
+    assert resumed['answers'] == answers
+    assert 'The balance changes' in resumed['explanation'] and 'Preserve the old draft.' in resumed['explanation']
+    assert len(resumed['refs']) == 2
+    # Partial answers remain submittable; the UI's Done flags do not affect marking.
+    done = client.post(f'/api/coding/attempts/{aid}/submit', json={
+        'revision': saved.json()['revision'], 'explanation': 'ignored', 'answers': answers}).json()['attempt']
+    assert done['answers'] == answers and done['status'] == 'submitted'
+    assert seen[0][0] == resumed['explanation'] and len(seen[0][1]) == 2
+
+
+def test_empty_walkthrough_answers_cannot_submit_using_only_headings(client):
+    out = client.post('/api/coding/reading/start', json={'category': 'walkthrough'}).json()
+    aid, rev = out['attempt']['id'], out['attempt']['revision']
+    assert client.post(f'/api/coding/attempts/{aid}/submit', json={
+        'revision': rev, 'explanation': 'This text must not bypass validation.', 'answers': {}}).status_code == 422
+    assert client.get(f'/api/coding/attempts/{aid}').json()['attempt']['status'] == 'open'
+
+
+def test_walkthrough_preserves_long_legacy_drafts_and_handles_older_clients(client):
+    out = client.post('/api/coding/reading/start', json={'category': 'walkthrough'}).json()
+    aid, rev = out['attempt']['id'], out['attempt']['revision']
+    saved = client.put(f'/api/coding/attempts/{aid}', json={
+        'revision': rev, 'explanation': '', 'answers': {'earlier_draft': 'x' * 12000}})
+    assert saved.status_code == 200
+    assert client.get(f'/api/coding/attempts/{aid}').json()['attempt']['explanation'] == 'x' * 12000
+    oversized = client.put(f'/api/coding/attempts/{aid}', json={
+        'revision': saved.json()['revision'], 'explanation': '',
+        'answers': {'trace': {'text': 'y' * 12000}, 'earlier_draft': 'x' * 12000}})
+    assert oversized.status_code == 422
+    legacy = client.put(f'/api/coding/attempts/{aid}', json={
+        'revision': saved.json()['revision'], 'explanation': 'Edited by an older client.'})
+    assert legacy.status_code == 200
+    resumed = client.get(f'/api/coding/attempts/{aid}').json()['attempt']
+    assert resumed['answers'] is None and resumed['explanation'] == 'Edited by an older client.'
+
+
 # ---- generation ----
 
 WALK = '''<<<META>>>

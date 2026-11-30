@@ -1,6 +1,8 @@
 import type { Ref } from "./refs";
 
 export type Mode = "reading" | "assisted";
+export type WalkthroughPart = "trace" | "state" | "failure" | "test";
+export type WalkthroughAnswers = Record<WalkthroughPart, { text: string; done: boolean }> & { earlier_draft: string };
 export interface Exercise {
   id: string; mode: Mode; category: string; language: string; difficulty: number; skills: string[]; title: string; task: string;
   files: Record<string, string>; editable: string[]; readonly: boolean; can_run: boolean; hint_count: number; curated: boolean; minutes: number | null; assistant: boolean;
@@ -38,6 +40,7 @@ export interface Attempt {
   files?: Record<string, string>; runs?: unknown[]; chat?: import("./Assistant").ChatMsg[];
   last_run?: { rows: TestRow[]; at: number; timed_out: boolean; loaderror: string } | null;
   interview?: Interview; via?: "interview"; own_test?: OwnTest;
+  answers?: WalkthroughAnswers | null;
 }
 export interface ModeSummary {
   level: number; attempts: number; recent_score: number | null; by_category: Record<string, number | null>; ready: number; target: number; generating: boolean;

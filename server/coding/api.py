@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/coding', tags=['coding'])
 AT, EX = queue.AT, queue.EX
 ATTEMPT_PUBLIC = ('id', 'mode', 'category', 'exercise_id', 'status', 'started_at', 'explanation', 'hints_used', 'revision',
-                  'submitted_at', 'elapsed_sec', 'files', 'runs', 'chat', 'last_run', 'coach_chat', 'interview', 'via', 'own_test')
+                  'submitted_at', 'elapsed_sec', 'files', 'runs', 'chat', 'last_run', 'coach_chat', 'interview', 'via', 'own_test', 'answers')
 
 
 def store_for(uid: str = Depends(auth.require_user)):
@@ -159,10 +159,45 @@ def get_attempt(aid: str, store=Depends(store_for)):
     return {'attempt': public_attempt(a, ex), 'exercise': S.public(ex)}
 
 
+class QuestionAnswer(BaseModel):
+    text: str = Field(default='', max_length=12000)
+    done: bool = False
+
+
+class WalkthroughAnswers(BaseModel):
+    trace: QuestionAnswer = Field(default_factory=QuestionAnswer)
+    state: QuestionAnswer = Field(default_factory=QuestionAnswer)
+    failure: QuestionAnswer = Field(default_factory=QuestionAnswer)
+    test: QuestionAnswer = Field(default_factory=QuestionAnswer)
+    earlier_draft: str = Field(default='', max_length=12000)
+
+    def content(self):
+        return '\n'.join([getattr(self, part).text for part in S.WALKTHROUGH_PARTS] + [self.earlier_draft])
+
+
+def _answer_update(body, ex):
+    if body.answers is None:
+        # Older clients still save the single explanation. Do not leave stale structured answers behind.
+        return {'explanation': body.explanation, 'answers': None}
+    if ex['category'] != 'walkthrough':
+        raise HTTPException(422, 'Separate answers are only available for service walkthroughs')
+    answers = body.answers.model_dump()
+    explanation = '\n\n'.join(f'## {i}. {label}\n{answers[part]["text"]}'
+                              for i, (part, label) in enumerate(S.WALKTHROUGH_PARTS.items(), 1))
+    if answers['earlier_draft']:
+        explanation += '\n\n## Earlier draft\n' + answers['earlier_draft']
+    if not any(answers[part]['text'] for part in S.WALKTHROUGH_PARTS):
+        explanation = answers['earlier_draft']
+    if len(explanation) > 12000:
+        raise HTTPException(422, 'Keep the combined answers under 12,000 characters')
+    return {'explanation': explanation, 'answers': answers}
+
+
 class SaveBody(BaseModel):
     explanation: str = Field(max_length=12000)
     revision: int
     files: dict[str, str] | None = None
+    answers: WalkthroughAnswers | None = None
 
 
 @router.put('/attempts/{aid}')
@@ -170,8 +205,9 @@ def save(aid: str, body: SaveBody, store=Depends(store_for)):
     a = _attempt(store, aid)
     if a['status'] != 'open':
         raise HTTPException(409, 'This attempt is already submitted')
-    mine = {**(a.get('files') or {}), **_learner_files(_exercise(store, a), body.files)} if body.files else a.get('files') or {}
-    saved = put(store, AT, aid, {**a, 'explanation': body.explanation, 'files': mine, 'updated_at': time.time()}, body.revision)
+    ex = _exercise(store, a)
+    mine = {**(a.get('files') or {}), **_learner_files(ex, body.files)} if body.files else a.get('files') or {}
+    saved = put(store, AT, aid, {**a, **_answer_update(body, ex), 'files': mine, 'updated_at': time.time()}, body.revision)
     return {'revision': saved['revision']}
 
 
@@ -194,6 +230,7 @@ class SubmitBody(BaseModel):
     revision: int
     elapsed_sec: int = Field(default=0, ge=0, le=86400)
     files: dict[str, str] = Field(default_factory=dict)
+    answers: WalkthroughAnswers | None = None
 
 
 def _finish(a, ex, result, now):
@@ -210,12 +247,14 @@ async def submit(aid: str, body: SubmitBody, store=Depends(store_for)):
     if a['status'] != 'open':
         raise HTTPException(409, 'This attempt is already submitted')
     ex = _exercise(store, a)
-    if len(body.explanation.strip()) < 10:
+    update = _answer_update(body, ex)
+    content = body.answers.content() if body.answers else body.explanation
+    if len(content.strip()) < 10:
         raise HTTPException(422, 'Write your explanation first')
     now = time.time()
-    saved = put(store, AT, aid, {**a, 'explanation': body.explanation, 'updated_at': now, 'elapsed_sec': body.elapsed_sec or int(now - a['started_at'])},
+    saved = put(store, AT, aid, {**a, **update, 'updated_at': now, 'elapsed_sec': body.elapsed_sec or int(now - a['started_at'])},
                 body.revision)
-    refs = S.parse_refs(body.explanation, ex['files'])
+    refs = S.parse_refs(saved['explanation'], ex['files'])
     message, result = None, None
     tests = None
     if ex['category'] in S.EXECUTABLE:
