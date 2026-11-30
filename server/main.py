@@ -42,6 +42,7 @@ from .system_design_items import router as system_design_items_router
 from .system_design_papers import router as system_design_papers_router
 from .system_design_drills import router as system_design_drills_router
 from .system_design_session import router as system_design_session_router
+from .sd_live_api import router as sd_live_router
 from .activity import router as activity_router
 from .tracks.api import router as tracks_router
 from .coding.api import router as coding_router
@@ -113,6 +114,7 @@ app.include_router(system_design_items_router)
 app.include_router(system_design_papers_router)
 app.include_router(system_design_drills_router)
 app.include_router(system_design_session_router)
+app.include_router(sd_live_router)
 app.include_router(activity_router)
 app.include_router(tracks_router)
 app.include_router(coding_router)

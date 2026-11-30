@@ -12,6 +12,7 @@ import "@/styles/sd-walkthrough.css";
 import "@/styles/sd-simulators.css";
 import "@/styles/sd-principles.css";
 import "@/styles/sd-game.css";
+import "@/styles/sd-live.css";
 import "@/styles/sd-outage.css";
 import "@/styles/course-sims.css";
 import "@/styles/dist-sims.css";

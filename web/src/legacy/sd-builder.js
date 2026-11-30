@@ -72,7 +72,7 @@
   }
 
   function mount(el, opts = {}) {
-    const game = opts.mode === 'game', key = opts.storageKey || KEY;
+    const game = opts.mode === 'game', interview = opts.mode === 'live', key = opts.storageKey || KEY;
     let defs = null, S = null, sel = null, group = new Set(), box = null, undo = [], drag = null, link = null, dead = false, saveTimer = null;
     let play = null;           // {res, h, timer} while a simulated day is on screen
     let held = null, marks = null;   // held: his design, set aside while a reference is on show (view-only, never saved); marks: node id -> diff tag
@@ -83,8 +83,8 @@
     const touch = () => { stopPlay(false); save(); paintCanvas(); paintPanel(); paintBar(); };
     const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const nodeById = id => S.nodes.find(n => n.id === id);
-    const graph = () => ({ nodes: S.nodes.map(n => ({ id: n.id, defId: n.defId, x: n.x, y: n.y, ...(n.cfg && Object.keys(n.cfg).length ? { cfg: { ...n.cfg } } : {}) })),
-      edges: S.edges.map(e => ({ id: e.id, from: e.from, to: e.to })), settings: { ...S.settings } });
+    const graph = () => ({ nodes: S.nodes.map(n => ({ id: n.id, defId: n.defId, x: n.x, y: n.y, ...(n.name ? { name: n.name } : {}), ...(n.cfg && Object.keys(n.cfg).length ? { cfg: { ...n.cfg } } : {}) })),
+      edges: S.edges.map(e => ({ id: e.id, from: e.from, to: e.to, ...(e.label ? { label: e.label } : {}) })), settings: { ...S.settings } });
     const scenario = () => game ? opts.scenario : Sim.fromScale(S.scale, S.nfr);
     const allowed = d => (!opts.toolbox || opts.toolbox.includes(d.id)) && (!d.ai || !!scenario()?.ai);   // AI parts belong to Ripple Assist levels
 
@@ -96,11 +96,11 @@
     function shell() {
       el.innerHTML = `<div class="bd-bar">
           <button type="button" class="button bd-fold" data-act="fold-palette" title="Show or hide the components list" aria-label="Show or hide the components list">◧</button>
-          ${game ? '' : `<select data-preset aria-label="Load a sample architecture"><option value="">Load a sample…</option>${data.presets.map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('')}</select>`}
+          ${game || interview ? '' : `<select data-preset aria-label="Load a sample architecture"><option value="">Load a sample…</option>${data.presets.map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('')}</select>`}
           <button type="button" class="button" data-act="undo">Undo</button><button type="button" class="button" data-act="clear">Clear</button>
           <button type="button" class="button" data-act="mermaid">Copy as Mermaid</button>
-          <span class="bd-cost" data-cost title="Fixed monthly prices of what you've drawn. Usage (requests, bandwidth) is added when you run the day."></span>
-          <button type="button" class="button is-primary bd-run" data-act="run">▶ Run the day</button>
+          ${interview ? '' : `<span class="bd-cost" data-cost title="Fixed monthly prices of what you've drawn. Usage (requests, bandwidth) is added when you run the day."></span>
+          <button type="button" class="button is-primary bd-run" data-act="run">▶ Run the day</button>`}
           <span class="bd-status" data-status aria-live="polite"></span>
           <button type="button" class="button bd-fold" data-act="fold-panel" title="Show or hide the side panel" aria-label="Show or hide the side panel">◨</button></div>
         <div class="bd-play" data-play hidden></div>
@@ -108,7 +108,7 @@
           <aside class="bd-palette" aria-label="Components"><input type="search" class="input" placeholder="Filter components" data-filter aria-label="Filter components"><div class="bd-items" data-items></div></aside>
           <div class="bd-stage" data-stage tabindex="0" aria-label="Design canvas. Select a component and press Delete to remove it."><div class="bd-sizer" data-sizer><div class="bd-canvas" data-canvas style="width:${CANVAS_W}px;height:${CANVAS_H}px">
             <svg class="bd-edges" width="${CANVAS_W}" height="${CANVAS_H}"><defs><marker id="bd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z"/></marker></defs><g data-edges></g><path class="bd-preview" data-preview d="" marker-end="url(#bd-arrow)"/></svg>
-            <div data-nodes></div><div class="bd-empty" data-empty><span>🏗️</span><strong>Build your design</strong><p>Drag a component in${game ? '' : ', or load a sample'}. Hover a node and drag from a dot to connect it. Click a node to size it.</p></div></div></div></div>
+            <div data-nodes></div><div class="bd-empty" data-empty><span>🏗️</span><strong>Build your design</strong><p>Drag a component in${game || interview ? '' : ', or load a sample'}. Hover a node and drag from a dot to connect it. Click a node to size it.</p></div></div></div></div>
           <aside class="bd-panel" data-panel></aside></div>`;
       paintItems('');
       paintFolds();
@@ -153,13 +153,13 @@
         const heat = st ? ` is-${st.status}` : '';
         const mk = marks?.[n.id];
         return `<div class="bd-node${on ? ' is-sel' : ''}${heat}${mk ? ' is-diff is-diff-' + mk.kind : ''}" ${mk ? `title="${esc(mk.text)}" ` : ''}data-id="${esc(n.id)}" style="left:${n.x}px;top:${n.y}px;width:${W}px;height:${H}px;--b:${esc(d.border)}${st ? `;--u:${Math.min(1, st.util)}` : ''}">
-          ${['top', 'right', 'bottom', 'left'].map(s => `<i class="bd-h bd-h-${s}" data-handle="${s}"></i>`).join('')}<span class="bd-icon">${d.icon}</span><span class="bd-label">${esc(d.label)}</span>
+          ${['top', 'right', 'bottom', 'left'].map(s => `<i class="bd-h bd-h-${s}" data-handle="${s}"></i>`).join('')}<span class="bd-icon">${d.icon}</span><span class="bd-label"${n.name ? ` title="${esc(d.label)}"` : ''}>${esc(n.name || d.label)}</span>
           ${st && n.defId !== 'client' ? `<span class="bd-util">${st.status === 'down' ? 'DOWN' : st.util < 0.01 ? '<1%' : Math.round(st.util * 100) + '%'}</span>` : `<span class="bd-badge">${esc(nodeBadge(n))}</span>`}</div>`;
       }).join('');
       el.querySelector('[data-edges]').innerHTML = S.edges.map(e => { const a = nodeById(e.from), b = nodeById(e.to); if (!a || !b) return '';
         const on = sel?.kind === 'edge' && sel.id === e.id, d = edgePath(a, b), st = tick?.nodes[e.to], live = st && st.load > 0.01 && tick.nodes[e.from]?.status !== 'down';
         const w = live ? Math.min(6, 1.4 + Math.log10(1 + st.load) * 0.9) : 0;
-        return `<g class="bd-edge${on ? ' is-sel' : ''}${live ? ' is-live' : ''}${st && (st.status === 'saturated' || st.status === 'down') ? ' is-bad' : ''}" data-edge="${esc(e.id)}"><path class="bd-hit" d="${d}"/><path class="bd-line" d="${d}" marker-end="url(#bd-arrow)"${live ? ` style="stroke-width:${w.toFixed(1)}px"` : ''}/></g>`; }).join('');
+        return `<g class="bd-edge${on ? ' is-sel' : ''}${live ? ' is-live' : ''}${st && (st.status === 'saturated' || st.status === 'down') ? ' is-bad' : ''}" data-edge="${esc(e.id)}"><path class="bd-hit" d="${d}"/><path class="bd-line" d="${d}" marker-end="url(#bd-arrow)"${live ? ` style="stroke-width:${w.toFixed(1)}px"` : ''}/>${e.label ? `<text class="bd-elabel" x="${(a.x + b.x + W) / 2}" y="${(a.y + b.y + H) / 2 - 6}" text-anchor="middle">${esc(e.label)}</text>` : ''}</g>`; }).join('');
       el.querySelector('[data-empty]').hidden = S.nodes.length > 0;
       applyView();
     }
@@ -285,7 +285,12 @@
       const row = (a, b) => `<div class="bd-row"><span>${a}</span><b>${b}</b></div>`;
       const nodeBox = d ? `<section class="bd-box"><h4>${d.icon} ${esc(d.label)}</h4>${configHtml(n)}<p>${esc(d.description)}</p><p class="bd-when"><strong>Add it when</strong> ${esc(d.whenToUse)}</p><p class="bd-scale"><strong>At scale</strong> ${esc(d.scaleNote)}</p>
           <button type="button" class="button" data-act="delete">Remove from diagram</button></section>`
-        : sel?.kind === 'edge' ? '<section class="bd-box"><h4>Connection</h4><p>Select it and press Delete, or:</p><button type="button" class="button" data-act="delete">Remove connection</button></section>' : '';
+        : sel?.kind === 'edge' ? `<section class="bd-box"><h4>Connection</h4><label class="bd-wide"><span>Label</span><input type="text" data-elabel maxlength="40" placeholder="e.g. async, gRPC, cache miss" value="${esc(S.edges.find(x => x.id === sel.id)?.label || '')}"></label><p>Select it and press Delete, or:</p><button type="button" class="button" data-act="delete">Remove connection</button></section>` : '';
+      if (interview) {
+        panel.innerHTML = n && d ? `<section class="bd-box"><h4>${d.icon} ${esc(d.label)}</h4><label class="bd-wide"><span>Name</span><input type="text" data-name maxlength="40" placeholder="${esc(d.label)}" value="${esc(n.name || '')}"></label>${configHtml(n)}<p>${esc(d.description)}</p><button type="button" class="button" data-act="delete">Remove from diagram</button></section>`
+          : nodeBox || '<section class="bd-box"><h4>The board</h4><ol class="bd-how"><li>Drag components in and hover one to connect it to another.</li><li>Click a component to name or size it, or a connection to label it.</li><li>Write on the board with a pen, or switch to the pen for the mouse too.</li></ol></section>';
+        return;
+      }
       if (game) {
         const s = opts.scenario, sc = { dau: String(s.dau) }, checks = s.ai ? [] : Calc.checks({ nodes: S.nodes, edges: S.edges }, sc, { availability: `${s.slo?.availability}%` });
         const q = Sim.quickCost(graph(), econ, s);
@@ -509,6 +514,8 @@
       else if (t.dataset.scale) { S.scale[t.dataset.scale] = t.value; save(); paintPanelKeepFocus(t); paintBar(); }
       else if (t.dataset.nfr && t.tagName === 'INPUT') { S.nfr[t.dataset.nfr] = t.value; save(); paintPanelKeepFocus(t); }
       else if (t.dataset.req !== undefined) { S.req = t.value; save(); }
+      else if (t.dataset.name !== undefined && sel?.kind === 'node') { const x = nodeById(sel.id); if (x) { x.name = t.value.trim().slice(0, 40) || undefined; save(); paintCanvas(); } }
+      else if (t.dataset.elabel !== undefined && sel?.kind === 'edge') { const x = S.edges.find(e => e.id === sel.id); if (x) { x.label = t.value.trim().slice(0, 40) || undefined; save(); paintCanvas(); } }
     };
     function paintPanelKeepFocus(t) {                         // redraw the estimates without losing the caret
       const k = t.dataset.scale ? `[data-scale="${t.dataset.scale}"]` : `[data-nfr="${t.dataset.nfr}"]`, at = t.selectionStart;

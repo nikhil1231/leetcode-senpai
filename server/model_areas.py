@@ -61,6 +61,10 @@ AREAS = [
          'chat', lambda: 'anthropic/claude-sonnet-5.5'),
     Area('coding_interview', 'Coding practice interviewer', 'Plays the interviewer you talk a Coding Practice exercise '
          'through with, and writes the debrief at the end.', 'chat', lambda: 'anthropic/claude-sonnet-5.5'),
+    Area('sd_interviewer', 'System design interviewer', 'Plays the interviewer in live system design interviews and writes '
+         'the debrief at the end.', 'chat', lambda: 'anthropic/claude-sonnet-5.5'),
+    Area('sd_board', 'Whiteboard reader', 'Reads your handwriting in a live system design interview, only when it has '
+         'changed, so the interviewer can follow it.', 'vision', lambda: config.WALL_REVIEW_MODEL),
     Area('concurrency_gen', 'Concurrency questions', 'Writes the custom concurrency questions and solves them '
          'independently to check they are fair.', 'chat', lambda: 'anthropic/claude-sonnet-5.5'),
     Area('stt', 'Dictation', 'Transcribes spoken answers before grading.', 'stt', lambda: config.STT_MODEL),
