@@ -7,10 +7,16 @@ started speaking again is dropped (barge-in), a turn you asked for is kept.
 
 The interviewer needs a model: without one the mode is unavailable, and the board still works. Voice and handwriting
 need OpenRouter (transcription, the vision reader) and degrade to typing and an unread sketch.
+
+The cases are the worked designs from the simulators (web/public/walkthrough, read once at start) and the casebook
+cases that have no worked design. A casebook case a worked design replaces is hidden from the list but still serves
+interviews that used it.
 """
 import asyncio
 import base64
+import json
 import logging
+import os
 import secrets
 import time
 from typing import Optional
@@ -27,6 +33,10 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/system-design/live', tags=['sd-live'])
 TRACK, INK = 'sd_live', 'sd_live_ink'
 REPLY_TOKENS = 900
+WALKTHROUGH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'web', 'public', 'walkthrough')
+REPLACED = {'feed': 'news-feed', 'chat': 'whatsapp', 'ratelimiter': 'rate-limiter', 'notifications': 'notification-system',
+            'typeahead': 'search-autocomplete', 'video': 'video-streaming', 'kv': 'kv-store', 'crawler': 'web-crawler',
+            'payments': 'payment-system', 'links': 'url-shortener'}
 _locks: dict[str, asyncio.Lock] = {}
 _busy: set[str] = set()
 
@@ -67,6 +77,25 @@ class TurnBody(BaseModel):
     auto: bool = False
 
 
+def _worked():
+    try:
+        with open(os.path.join(WALKTHROUGH, 'index.json'), encoding='utf-8') as f:
+            ids = [d['id'] for d in json.load(f)['designs']]
+        out = {}
+        for i in ids:
+            with open(os.path.join(WALKTHROUGH, f'{i}.json'), encoding='utf-8') as f:
+                out[i] = L.worked_case(json.load(f))
+        return out
+    except (OSError, ValueError, KeyError) as e:
+        log.warning('Live interview: the worked designs could not be read (%s); only the casebook cases are offered', e)
+        return {}
+
+
+WORKED = _worked()
+ALL_CASES = {**{k: {**c, 'group': 'More cases'} for k, c in CASES.items()}, **WORKED}
+LISTED = [*WORKED, *(k for k in CASES if REPLACED.get(k) not in WORKED)]
+
+
 def available():
     return {'interviewer': model_io.available(), 'voice': llm.enabled(), 'ink': llm.enabled()}
 
@@ -104,7 +133,7 @@ def _view(rec):
 
 
 def _case(rec):
-    return CASES.get(rec.get('case_id') or '')
+    return ALL_CASES.get(rec.get('case_id') or '')
 
 
 def _ask(system, user, check):
@@ -175,9 +204,10 @@ async def _interviewer_move(store, iid, auto, started):
 @router.get('')
 def list_interviews(store=Depends(store_for)):
     recs = sorted(store.list_track_records(TRACK), key=lambda r: r.get('started_at', 0), reverse=True)
-    rows = [{'id': r['id'], 'title': r.get('title', ''), 'started_at': r.get('started_at'), 'status': r.get('status'),
+    rows = [{'id': r['id'], 'case_id': r.get('case_id'), 'title': r.get('title', ''), 'started_at': r.get('started_at'), 'status': r.get('status'),
              'minutes': r.get('minutes'), 'turns': L.yours(r), 'summary': (r.get('debrief') or {}).get('summary', '')} for r in recs]
-    cases = [{'id': k, 'title': c['title'], 'summary': c.get('summary', ''), 'tags': c.get('tags', '')} for k, c in CASES.items()]
+    cases = [{'id': k, 'title': c['title'], 'summary': c.get('summary', ''), 'group': c['group'], 'difficulty': c.get('difficulty', ''),
+              'worked': c.get('worked')} for k, c in ((k, ALL_CASES[k]) for k in LISTED)]
     return {'interviews': rows, 'cases': cases, 'available': available(), 'minutes': L.MINUTES}
 
 
@@ -185,7 +215,7 @@ def list_interviews(store=Depends(store_for)):
 async def start(body: StartBody, store=Depends(store_for)):
     if not model_io.available():
         raise HTTPException(503, 'The interviewer needs a model, and none is configured.')
-    case = CASES.get(body.case_id or '')
+    case = ALL_CASES.get(body.case_id or '')
     if not case and len(body.prompt.strip()) < 8:
         raise HTTPException(422, 'Pick a case or say what you would like to design.')
     iid = secrets.token_hex(6)
@@ -205,7 +235,9 @@ async def start(body: StartBody, store=Depends(store_for)):
 @router.get('/{iid}')
 def get_interview(iid: str, store=Depends(store_for)):
     ink = store.get_track_record(INK, iid) or {}
-    return {'interview': public(_get(store, iid)), 'strokes': ink.get('strokes') or [], 'available': available()}
+    rec = _get(store, iid)
+    return {'interview': public(rec), 'strokes': ink.get('strokes') or [], 'available': available(),
+            'worked': (_case(rec) or {}).get('worked')}
 
 
 @router.put('/{iid}/board')

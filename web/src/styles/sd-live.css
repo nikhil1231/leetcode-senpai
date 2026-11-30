@@ -88,3 +88,7 @@
   .sl-log { max-height:50vh; }
   .sl-board .bd-grid { grid-template-columns:1fr; }
 }
+.sl-group + .sl-group { margin-top:14px; }
+.sl-group h4 { margin:0 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+.sl-chosen h3 { margin:4px 0 6px; font-size:20px; }
+.sl-chosen p { margin:0 0 8px; max-width:80ch; font-size:14px; color:var(--text-2); line-height:1.5; }

@@ -1,9 +1,10 @@
 // Simulators: every interactive widget in one searchable place. Ripple Ops (the builder as a game,
-// sd-game.js), the design builder (a sandbox), 27 worked system designs (sd-walkthrough.js), 32
+// sd-game.js), the design builder (a sandbox), 27 worked system designs, 32
 // internals simulators (storage engines, consensus, transactions, networking...) and the Fundamentals
 // and AI course simulators (fund-sims.js, ai-sims.js; listed in simulators/courses.json). Each opens
 // full width with its notes underneath. Ripple Ops keeps its runs on the server; everything else here
-// is static files.
+// is static files. A worked design's card starts a live interview on it (features/system-design/live), so you build it
+// before you see it; its walkthrough (sd-walkthrough.js) opens from the debrief, or here when no model is configured.
 (function () {
   'use strict';
   const esc = s => String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -12,18 +13,20 @@
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return r.json();
   };
-  let items = null, internals = null, course = null, error = '';
+  let items = null, internals = null, course = null, error = '', live = false;
   let query = '', group = '', current = null, keep = false, inst = null, token = 0, wantLevel = '';
 
   async function load() {
     if (items) return;
-    const [designs, ints, crs] = await Promise.all([getJson('/walkthrough/index.json'), getJson('/simulators/internals.json'), getJson('/simulators/courses.json')]);
+    const [designs, ints, crs, lv] = await Promise.all([getJson('/walkthrough/index.json'), getJson('/simulators/internals.json'), getJson('/simulators/courses.json'),
+      getJson('/api/system-design/live').catch(() => null)]);
+    live = !!lv?.available?.interviewer;
     internals = Object.fromEntries(ints.topics.map(t => [t.id, t]));
     course = Object.fromEntries(crs.items.map(t => [t.id, t]));
     items = [{ kind: 'game', id: 'ripple', title: 'Ripple Ops: the design game', blurb: 'Take Ripple from a garage to a billion users. Every level is a chapter of the course: a budget, targets and a bad day. Draw and size the system, live through the day, and hear from the team how it went.', group: 'build', tag: 'Game' },
       { kind: 'builder', id: 'builder', title: 'Design builder', blurb: 'A blank canvas. Drag in components, size them, set a scale, and run a simulated day against what you drew.', group: 'build', tag: 'Sandbox' },
       ...designs.designs.map(d => ({ kind: 'design', id: d.id, title: d.title, blurb: d.problem, group: 'designs', tag: d.category, difficulty: d.difficulty,
-        meta: `${d.components} components · ${d.flows.length} flows`, text: d.flows.join(' ') })),
+        meta: live ? 'Interview' : `${d.components} components · ${d.flows.length} flows`, text: d.flows.join(' ') })),
       ...ints.topics.map(t => ({ kind: 'internals', id: t.id, title: t.title, blurb: t.blurb, group: t.category, tag: t.categoryLabel, difficulty: t.difficulty,
         meta: `${t.minutes} min`, text: `${t.overview} ${t.pitfalls.join(' ')}` })),
       ...crs.items.map(t => ({ kind: 'course', id: t.id, title: t.title, blurb: t.blurb, group: t.category, tag: t.categoryLabel, meta: t.lessonTitle, text: `${t.notes} ${t.challenges.join(' ')}` }))];
@@ -31,7 +34,8 @@
     const sub = (cats, i) => (cats.find(([id]) => id === i.group) || [i.group, i.tag])[1];
     SECTIONS = [
       { id: 'build', title: 'Build and play', blurb: 'Draw a system yourself and live through its day: the design game, or a blank canvas.', has: i => i.kind === 'game' || i.kind === 'builder', sub: () => '' },
-      { id: 'designs', title: 'Worked system designs', blurb: 'Classic interview designs. Step through each request flow, then stress the design and watch what breaks.', has: i => i.kind === 'design',
+      { id: 'designs', title: 'Worked system designs', blurb: live ? 'Classic interview designs. Design one with the interviewer on the board, then compare yours with the worked design.'
+        : 'Classic interview designs. Step through each request flow, then stress the design and watch what breaks.', has: i => i.kind === 'design',
         sub: i => i.tag, order: ['Foundations', 'Core Services', 'Advanced Systems'] },
       { id: 'internals', title: 'Inside the building blocks', blurb: 'What those designs are made of: storage engines, consensus, transactions and the network, one mechanism at a time.', has: i => i.kind === 'internals',
         sub: i => sub(ints.categories, i), order: ints.categories.map(([, l]) => l) },
@@ -128,6 +132,7 @@
         const c = e.target.closest('[data-sim-open]');
         if (!c) return;
         const [kind, id] = c.dataset.simOpen.split(':');
+        if (kind === 'design' && live) { window.AppSections?.go('/system-design/live?case=' + encodeURIComponent(id)); return; }
         current = items.find(i => i.kind === kind && i.id === id); keep = true;
         window.SystemDesign?.openView('simulators');
       });

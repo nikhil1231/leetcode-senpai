@@ -14,7 +14,8 @@ import { shouldCheckIn } from "./turns";
 // System Design › Live interview. You design on the board and talk; an interviewer follows the conversation, asking,
 // pushing back and changing the scenario. The mic stays on and your words land as you pause; the interviewer gets a
 // chance to speak after a pause (Auto) or when you hand over (Ctrl+Enter). No mark scheme, no score: Finish writes an
-// informal debrief. server/sd_live.py has the logic and the token budget.
+// informal debrief. server/sd_live.py has the logic and the token budget. The cases include every worked design from the
+// simulators (a card there opens this page with ?case=); its worked answer is linked only once you have finished.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -30,24 +31,26 @@ const BASE = "/system-design/live";
 const pref = (k: string, d: boolean) => { try { const v = localStorage.getItem("sd-live:" + k); return v === null ? d : v === "1"; } catch { return d; } };
 const setPref = (k: string, v: boolean) => { try { localStorage.setItem("sd-live:" + k, v ? "1" : "0"); } catch { /* per browser only */ } };
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const workedHref = (id: string) => `/system-design/simulators/design~${encodeURIComponent(id)}`;
 const KIND: Record<string, string> = { question: "Question", pushback: "Pushback", scenario: "Scenario", redirect: "Moving on", wrap: "Wrapping up" };
 
-export function LivePage({ id }: { id?: string }) {
+export function LivePage({ id, caseId }: { id?: string; caseId?: string }) {
   useHeading("Live interview", "System Design");
-  return id ? <Session id={id} /> : <Lobby />;
+  return id ? <Session id={id} /> : <Lobby want={caseId} />;
 }
 
 // ---- choosing what to design -----------------------------------------------------------------------------------------
 
-function Lobby() {
+function Lobby({ want }: { want?: string }) {
   const router = useRouter();
   const toast = useToast();
   const [data, setData] = useState<{ cases: Any[]; interviews: Any[]; available: Available; minutes: number[] } | null>(null);
-  const [caseId, setCaseId] = useState<string>("");
+  const [caseId, setCaseId] = useState<string>(want || "");
   const [prompt, setPrompt] = useState("");
   const [minutes, setMinutes] = useState(45);
   const [starting, setStarting] = useState(false);
   useEffect(() => { api(BASE).then(setData).catch((e) => toast(e.message)); }, [toast]);
+  const [browse, setBrowse] = useState(!want);              // from a simulator card: just that problem, the list one click away
 
   const start = async () => {
     setStarting(true);
@@ -59,6 +62,9 @@ function Lobby() {
   };
   if (!data) return <div className="tr-loading">Loading interviews…</div>;
   const ready = caseId || prompt.trim().length >= 8;
+  const chosen = data.cases.find((c) => c.id === caseId);
+  const going = chosen && data.interviews.find((i) => i.case_id === chosen.id && i.status === "open");
+  const groups = [...new Set<string>(data.cases.map((c) => c.group))];
   return (
     <div className="sl-lobby">
       <div className="sd-page-intro">
@@ -69,28 +75,46 @@ function Lobby() {
           informal debrief.</p>
       </div>
       {!data.available.interviewer ? (
-        <p className="sl-empty">The interviewer needs a model, and none is configured. The board still works in the simulators.</p>
+        <p className="sl-empty">The interviewer needs a model, and none is configured. The board still works in the simulators.
+          {chosen?.worked && <> You can still <Link href={workedHref(chosen.worked)}>read the worked design for {chosen.title}</Link>.</>}</p>
       ) : (
         <section className="sl-setup">
+          {!browse && chosen ? (
+            <div className="sl-chosen">
+              <span className="sd-eyebrow">{chosen.group}{chosen.difficulty ? ` · ${chosen.difficulty}` : ""}</span>
+              <h3>{chosen.title}</h3>
+              <p>{chosen.summary}</p>
+              <button type="button" className="sim-link" onClick={() => setBrowse(true)}>Pick a different problem</button>
+            </div>
+          ) : <>
           <h3>What would you like to design?</h3>
-          <div className="sl-cases" role="radiogroup" aria-label="Case">
-            {data.cases.map((c) => (
-              <button key={c.id} type="button" role="radio" aria-checked={caseId === c.id} className={`sl-case${caseId === c.id ? " is-on" : ""}`}
-                onClick={() => { setCaseId(caseId === c.id ? "" : c.id); setPrompt(""); }}>
-                <strong>{c.title}</strong><small>{c.summary}</small>
-              </button>
-            ))}
-          </div>
+          {groups.map((g) => (
+            <div key={g} className="sl-group">
+              <h4>{g}</h4>
+              <div className="sl-cases" role="radiogroup" aria-label={g}>
+                {data.cases.filter((c) => c.group === g).map((c) => (
+                  <button key={c.id} type="button" role="radio" aria-checked={caseId === c.id} className={`sl-case${caseId === c.id ? " is-on" : ""}`}
+                    onClick={() => { setCaseId(caseId === c.id ? "" : c.id); setPrompt(""); }}>
+                    <strong>{c.title}</strong><small>{c.summary}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
           <label className="sl-own"><span>Or your own problem</span>
             <input className="input" value={prompt} maxLength={600} placeholder="e.g. Design a distributed job scheduler"
               onChange={(e) => { setPrompt(e.target.value); if (e.target.value) setCaseId(""); }} /></label>
+          </>}
           <div className="sl-go">
             <label><span>Length</span>
               <select className="input" value={minutes} onChange={(e) => setMinutes(+e.target.value)}>
                 {data.minutes.map((m) => <option key={m} value={m}>{m} minutes</option>)}
               </select></label>
             <button type="button" className="button is-primary" disabled={!ready || starting} onClick={start}>{starting ? "Starting…" : "Start the interview"}</button>
+            {going && <Link className="button" href={`${BASE}/${going.id}`}>Carry on the one in progress</Link>}
           </div>
+          {chosen?.worked && <p className="sl-fine">You design {chosen.title} yourself first; the worked design is linked from the debrief.
+            If you only want to read it, <Link href={workedHref(chosen.worked)}>open the worked design</Link>.</p>}
           {!data.available.voice && <p className="sl-fine">Voice and handwriting need OpenRouter, which isn&apos;t configured: you can type your answers instead.</p>}
         </section>
       )}
@@ -117,13 +141,14 @@ function Session({ id }: { id: string }) {
   const [rec, setRec] = useState<Interview | null>(null);
   const [strokes, setStrokes] = useState<Stroke[] | null>(null);
   const [available, setAvailable] = useState<Available | null>(null);
-  const load = useCallback(() => api(`${BASE}/${id}`).then((r) => { setRec(r.interview); setStrokes(r.strokes); setAvailable(r.available); })
+  const [worked, setWorked] = useState<string | null>(null);
+  const load = useCallback(() => api(`${BASE}/${id}`).then((r) => { setRec(r.interview); setStrokes(r.strokes); setAvailable(r.available); setWorked(r.worked || null); })
     .catch((e) => toast(e.message)), [id, toast]);
   useEffect(() => { void load(); }, [load]);
   if (!rec || !strokes || !available) return <div className="tr-loading">Loading the interview…</div>;
   return rec.status === "open"
     ? <Live rec={rec} setRec={(r) => (r.status === "open" ? setRec(r) : void load())} strokes={strokes} available={available} />
-    : <Review rec={rec} strokes={strokes} />;
+    : <Review rec={rec} strokes={strokes} worked={worked} />;
 }
 
 function Live({ rec, setRec, strokes, available }: { rec: Interview; setRec: (r: Interview) => void; strokes: Stroke[]; available: Available }) {
@@ -339,7 +364,7 @@ function Live({ rec, setRec, strokes, available }: { rec: Interview; setRec: (r:
 
 // ---- after Finish ----------------------------------------------------------------------------------------------------
 
-function Review({ rec, strokes }: { rec: Interview; strokes: Stroke[] }) {
+function Review({ rec, strokes, worked }: { rec: Interview; strokes: Stroke[]; worked: string | null }) {
   const board = useRef<BoardApi | null>(null);
   const d = rec.debrief;
   const mins = rec.ended_at ? Math.round((rec.ended_at - rec.started_at) / 60) : rec.minutes;
@@ -362,8 +387,10 @@ function Review({ rec, strokes }: { rec: Interview; strokes: Stroke[] }) {
           </div>
           {d.next_time && <p><strong>Next time:</strong> {d.next_time}</p>}
           {d.topics.length > 0 && <p className="sl-topics">{d.topics.map((t) => <span key={t}>{t}</span>)}</p>}
+          {worked && <p><Link className="button is-primary" href={workedHref(worked)}>Compare with the worked design</Link></p>}
         </section>
-      ) : <p className="sl-empty">This interview ended before anything was said, so there is no debrief.</p>}
+      ) : <p className="sl-empty">This interview ended before anything was said, so there is no debrief.
+        {worked && <> <Link href={workedHref(worked)}>Open the worked design</Link>.</>}</p>}
       <div className="sl-main">
         <div className="sl-stage">
           <Board id={`${rec.id}:view`} initial={rec.graph} initialStrokes={strokes} readOnly penAll={false} tool="pen" handle={board} onChange={() => {}} />

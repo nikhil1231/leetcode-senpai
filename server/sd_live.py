@@ -2,8 +2,10 @@
 interviewer follows the conversation wherever it goes. There is no mark scheme and no score; Finish writes an informal
 debrief. Pure: the board as compact text, what changed on it, the bounded prompt, and checking what the model returns.
 
-Token budget. Every call is stateless and small: a fixed system prompt, the case in a few lines, the interviewer's own
-private notes (it rewrites them each turn, so they carry what older turns established), the last RECENT turns verbatim,
+Token budget. Every call is stateless and small: a fixed system prompt, the case in a few lines (for a worked design,
+its requirements, scale and reference too: about 1,100 tokens, the reference private to the interviewer), the
+interviewer's own private notes (it rewrites them each turn, so they carry what older turns established), the last
+RECENT turns verbatim,
 the board as text plus what changed since the interviewer last looked. Handwriting reaches it as a text description
 (made by a vision model only when the ink has changed), never as an image. An automatic check-in with nothing new
 said or drawn skips the model entirely, and the interviewer may answer one with "silent".
@@ -178,16 +180,62 @@ def anything_new(talk, view):
 
 # ---- the prompt -----------------------------------------------------------------------------------------------------
 
-def case_brief(case):
-    """The problem in a few lines. A case's follow-ups are offered as ideas, never a checklist."""
+def worked_case(d):
+    """A worked design (web/public/walkthrough/<id>.json) as an interview case. The candidate hears the problem, and the
+    requirements and scale only when he asks; the reference design is for the interviewer and the debrief alone, so the
+    worked answer is something he compares against after building his own, never something he is shown first."""
+    req, cap, arch = d.get('requirements') or {}, d.get('capacity') or {}, d.get('architecture') or {}
+    strs = lambda xs, n, size: [_clip(x, size) for x in xs or [] if _clip(x, size)][:n]
+    return {'id': d['id'], 'title': _clip(d.get('title'), 120), 'prompt': _clip(d.get('problem'), 400), 'summary': _clip(d.get('problem'), 200),
+            'group': _clip(d.get('category'), 40), 'difficulty': _clip(d.get('difficulty'), 12), 'worked': d['id'],
+            'requirements': strs(req.get('functional'), 8, 220) + strs(req.get('nonFunctional'), 8, 220),
+            'scale': strs(cap.get('assumptions'), 8, 200),
+            'followups': strs([f.get('question') if isinstance(f, dict) else f for f in d.get('interviewFollowUps') or []], 6, 220),
+            'reference': {'components': strs([c.get('name') for c in (arch.get('components') or {}).values() if isinstance(c, dict)], 14, 60),
+                          'decisions': [{'decision': _clip(t.get('decision'), 140), 'chosen': _clip(t.get('chosen'), 160), 'why': _clip(t.get('rationale'), 300)}
+                                        for t in d.get('tradeoffs') or [] if isinstance(t, dict) and t.get('decision')][:6],
+                          'estimates': strs(cap.get('estimates'), 7, 200)}}
+
+
+def reference_text(ref, *, why=False):
+    """The reference design in a few lines; `why` adds each decision's rationale (the debrief has room for it)."""
+    if not ref:
+        return ''
+    lines = []
+    if ref.get('components'):
+        lines.append('Components: ' + '; '.join(ref['components']))
+    for t in ref.get('decisions') or []:
+        lines.append(f"- {t['decision']}: {t['chosen']}" + (f" ({t['why']})" if why and t.get('why') else ''))
+    if ref.get('estimates'):
+        lines.append('Numbers: ' + ' | '.join(ref['estimates']))
+    return '\n'.join(lines)
+
+
+def case_brief(case, *, debrief=False):
+    """The problem in a few lines. A case's follow-ups are offered as ideas, never a checklist. A worked design's
+    reference is private in the interview (where to probe, never something to hint at) and one good answer, not a
+    mark scheme, in the debrief."""
     if not case:
         return ''
     lines = [f"PROBLEM: {case.get('title', '')}. {case.get('prompt', '')}"]
     if case.get('requirements'):
-        lines.append('Known requirements (reveal when asked, or when he assumes otherwise):\n' +
+        lines.append(('Requirements the reference design meets (some name its choices: confirm one when he asks or proposes '
+                      'it, never read the list out):\n' if case.get('reference') and not debrief else
+                      'Known requirements (reveal when asked, or when he assumes otherwise):\n') +
                      '\n'.join('- ' + r for r in case['requirements']))
-    if case.get('followups'):
+    if case.get('scale') and not debrief:
+        lines.append('Scale, if he asks (let him estimate the rest himself):\n' + '\n'.join('- ' + r for r in case['scale']))
+    if case.get('followups') and not debrief:
         lines.append('Ideas you might use if the conversation goes there (optional): ' + ' | '.join(case['followups']))
+    ref = reference_text(case.get('reference'), why=debrief)
+    if ref and debrief:
+        lines.append('REFERENCE DESIGN (one good answer, not a mark scheme). Where the interview reached a part of it and his '
+                     'answer was weaker or missed a key decision, say in work_on what the reference does and why. A different '
+                     'choice he justified well is not a gap, and parts the interview never reached are not gaps:\n' + ref)
+    elif ref:
+        lines.append('REFERENCE DESIGN (private, for you only: use it to choose where to push and to notice what he has not '
+                     'considered. Never describe it, name its components or choices before he does, or lead him to it. A '
+                     'different design he can justify is fine):\n' + ref)
     return '\n'.join(lines)
 
 
@@ -229,7 +277,7 @@ def fold_reply(d, old_notes=''):
 
 
 def debrief_prompt(talk, view, case):
-    return '\n\n'.join(x for x in [case_brief(case) or f"PROBLEM: {_clip(talk.get('prompt'), 600)}",
+    return '\n\n'.join(x for x in [case_brief(case, debrief=True) or f"PROBLEM: {_clip(talk.get('prompt'), 600)}",
                                    f'FINAL BOARD:\n{board_text(view)}',
                                    f'TRANSCRIPT:\n{transcript(turns(talk))[-30_000:]}'] if x)
 

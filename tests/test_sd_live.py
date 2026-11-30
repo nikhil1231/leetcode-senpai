@@ -74,6 +74,40 @@ def test_strokes_are_cleaned_and_capped():
 
 # ---- the API ----
 
+WORKED = {'id': 'url-shortener', 'title': 'URL Shortener', 'category': 'Core Services', 'difficulty': 'easy',
+          'problem': 'Design a URL shortener like TinyURL or bit.ly.', 'summary': 'Settles on base62 over hash and collide.',
+          'requirements': {'functional': ['POST /shorten returns a code'], 'nonFunctional': ['Redirect p99 under 50ms']},
+          'capacity': {'assumptions': ['100M new URLs/day'], 'estimates': ['Writes: about 1.2K QPS']},
+          'architecture': {'components': {'api': {'name': 'Shortener API'}, 'idgen': {'name': 'Unique ID Generator'}}},
+          'tradeoffs': [{'decision': 'Hash vs ID + base62', 'chosen': 'ID + base62', 'rationale': 'No collisions, so no retry loop.'}],
+          'interviewFollowUps': [{'question': 'The ID service goes down. What now?', 'answer': ''}]}
+
+
+def test_a_worked_design_becomes_a_case_whose_reference_is_never_shown_to_the_candidate():
+    c = L.worked_case(WORKED)
+    assert (c['id'], c['group'], c['worked'], c['summary']) == ('url-shortener', 'Core Services', 'url-shortener', WORKED['problem'])
+    assert c['requirements'] == ['POST /shorten returns a code', 'Redirect p99 under 50ms'] and c['scale'] == ['100M new URLs/day']
+    assert c['reference']['components'] == ['Shortener API', 'Unique ID Generator'] and 'base62' not in c['summary']
+    interview = L.case_brief(c)
+    assert 'REFERENCE DESIGN (private' in interview and 'Hash vs ID + base62: ID + base62' in interview
+    assert 'No collisions' not in interview and 'never read the list out' in interview
+    assert '100M new URLs/day' in interview and 'The ID service goes down' in interview
+    debrief = L.debrief_prompt({'turns': [{'role': 'you', 'text': 'hi'}]}, L.board_view({}), c)
+    assert 'one good answer, not a mark scheme' in debrief and '(No collisions, so no retry loop.)' in debrief
+    assert '100M new URLs/day' not in debrief and 'The ID service goes down' not in debrief
+    assert 'REFERENCE' not in L.case_brief({'title': 'Feed', 'prompt': 'Design a feed', 'requirements': ['r']})
+
+
+def test_every_worked_design_is_a_case_and_replaced_casebook_cases_are_hidden_but_still_work():
+    import json, os
+    with open(os.path.join(api.WALKTHROUGH, 'index.json')) as f:
+        ids = [d['id'] for d in json.load(f)['designs']]
+    assert len(ids) >= 27 and list(api.WORKED) == ids
+    assert all(c['reference']['decisions'] and c['requirements'] for c in api.WORKED.values())
+    assert all(v in api.WORKED for v in api.REPLACED.values())
+    assert 'feed' not in api.LISTED and 'rides' in api.LISTED and api.ALL_CASES['feed']['title']
+
+
 @pytest.fixture
 def client(store, monkeypatch):
     monkeypatch.setattr(http, 'get_store', lambda uid: store)
@@ -176,3 +210,15 @@ def test_unavailable_without_a_model(client, monkeypatch):
     monkeypatch.setattr(api.model_io, 'available', lambda: False)
     assert client.post('/api/system-design/live', json={'case_id': 'feed'}).status_code == 503
     assert client.get('/api/system-design/live').json()['available']['interviewer'] is False
+
+
+def test_a_worked_design_interview_links_its_walkthrough_once_it_exists(client, model):
+    lobby = client.get('/api/system-design/live').json()
+    shown = {c['id']: c for c in lobby['cases']}
+    assert shown['stock-exchange']['group'] == 'Advanced Systems' and shown['stock-exchange']['worked'] == 'stock-exchange'
+    assert 'feed' not in shown and shown['seats']['group'] == 'More cases' and shown['seats']['worked'] is None
+    iid = client.post('/api/system-design/live', json={'case_id': 'stock-exchange'}).json()['interview']['id']
+    assert 'REFERENCE DESIGN (private' in model[0][0][2] and 'Matching Engine' in model[0][0][2]
+    got = client.get(f'/api/system-design/live/{iid}').json()
+    assert got['worked'] == 'stock-exchange' and got['interview']['title'].startswith('Stock Exchange')
+    assert client.get('/api/system-design/live').json()['interviews'][0]['case_id'] == 'stock-exchange'
