@@ -138,3 +138,6 @@ chapters:
     platform: Every Ripple team now wants models, and they need one platform to share.
   finance:
     ledgers: 'Ripple''s treasury starts Kestrel, a small crypto trading desk on three exchanges, and you build its books first: a ledger that never loses, double-counts or quietly changes money.'
+    instruments: 'Kestrel starts trading perpetuals, futures and basis trades across its venues, and Ripple''s finance team wants every dollar of profit explained.'
+    margin: Kestrel trades with leverage on every venue. Each one holds collateral against its positions, and will close them without asking if it runs short.
+    custody: After an exchange collapse shakes the industry, Ripple's treasury wants to know where every dollar of Kestrel's money is, and proof that the ledger agrees with each source.

@@ -1,0 +1,120 @@
+# The overview of one area of the Finance course. Format and rules: server/tutor/overviews.py and the system design
+# overviews (server/system_design_lessons/overviews/storage.yaml). Copy follows the Writing rules in CLAUDE.md.
+area: custody
+title: Custody and reconciliation
+minutes: 30
+intro: |
+  This tour covers the four topics in this area, one short step each: a problem at Kestrel, the usual answer, its main drawback, and one fact worth keeping. Each step has something to try and ends with a quick check.
+
+  Kestrel's money sits in several places at once: exchanges, a custodian, its own wallets and the chains between them. This area is about keeping as little as possible where it can be lost, moving it safely, and proving every day that the ledger agrees with every source, and what to do when it doesn't. The full lessons go further, and the page keeps your place if you stop part-way.
+picture:
+  title: The sources Kestrel's ledger is proved against
+  plain: true
+  nodes:
+    - {id: custodian, label: Custodian, kind: db, x: 0, y: 0, note: 'segregated, pledged'}
+    - {id: exchange, label: Exchanges, kind: external, x: 0, y: 2, note: 'REST and WebSocket'}
+    - {id: chain, label: Blockchains, kind: external, x: 1, y: 1, note: 'final blocks'}
+    - {id: ledger, label: Ledger, kind: db, x: 2, y: 1, note: 'what Kestrel believes, and why'}
+    - {id: recon, label: Reconciliation, kind: service, x: 3, y: 1, note: 'soft checks and daily match'}
+  edges:
+    - [custodian, exchange]
+    - [custodian, recon]
+    - [exchange, recon]
+    - [chain, recon]
+    - [ledger, recon]
+  paths:
+    - label: A day under off-exchange settlement
+      steps:
+        - [custodian, exchange, 'Assets stay at the custodian, pledged; the exchange mirrors them as trading credit (step 1).']
+        - [exchange, recon, 'Fills, funding and interest stream from the exchange; soft checks compare balances every few minutes (step 3).']
+        - [chain, recon, 'Transfers are matched by hash at final blocks (step 2).']
+        - [ledger, recon, 'At midnight every item is matched by id, and each break is explained and fixed (step 4).']
+picture_note: |
+  Press the path to follow a day of Kestrel's money. Each source is the authority on part of the picture, and only the ledger brings them together.
+steps:
+  - lesson: custody-oes
+    title: Custody and off-exchange settlement
+    minutes: 8
+    problem: |
+      After an exchange stopped withdrawals in 2022, Ripple's treasury asked Kestrel how much of its money sat on exchanges, and what one failure would cost.
+    answer: |
+      Money deposited on an exchange is a loan to it. **Off-exchange settlement** keeps assets in a segregated account at a **custodian**, **pledged** to the exchange, which **mirrors** them as trading credit. P&L builds up on the exchange and is **settled** with the custodian on a cycle; if the exchange fails, the pledge is released.
+
+      With 50m pledged and 300,000 a day of profit, settled daily, the worst-case loss is about 300,000, not 50m.
+    catch: |
+      The custodian becomes a counterparty, and the ledger must keep the exchange's mirrored credit as a memo, not an asset, or the 50m is counted twice. Unsettled P&L is a receivable or payable per venue.
+    remember: |
+      Under OES, what's at risk is the profit since the last settlement.
+    use: custody-oes/b910
+    check: custody-oes/b1
+    later: [Pledges as ledger entries, Memo balances, Settlement statements, Custodian risk]
+    recap: Exchange deposits are counterparty risk; OES keeps assets at a custodian, mirrored and settled on a cycle.
+
+  - lesson: capital-mobility
+    title: Moving money between venues and chains
+    minutes: 7
+    problem: |
+      Kestrel credited a deposit after one confirmation and spent it. A three-block reorg undid the deposit.
+    answer: |
+      A withdrawal goes through a request, the venue's checks and **queue**, broadcast and **confirmations**, each a ledger state. Own wallets sign with **MPC** under a policy of approvers and whitelists. Bitcoin's finality is probabilistic; Ethereum **finalises** after about 13 minutes.
+
+      A deposit credited below the depth of a possible **reorg** can be undone; the ledger then posts a **reversal** to a receivable, never an edit.
+    catch: |
+      Safety costs time: queues, approvals and confirmations all slow the money, and venues can pause withdrawals exactly when collateral is needed. On-chain protocols add oracle prices and liquidation by anyone.
+    remember: |
+      Treat a deposit as final only when the chain is.
+    use: capital-mobility/b910
+    check: capital-mobility/b1
+    later: [MPC signing policies, Confirmation thresholds per chain, Reversal entries, Lending protocols as venues]
+    recap: Withdrawals pass queues and signing policies; deposits wait for finality; reorgs need reversals.
+
+  - lesson: reconciliation
+    title: Reconciling against every source
+    minutes: 7
+    problem: |
+      Kestrel's balance checker alerted on every difference, forty times a day, and was muted. A real missing funding payment went unnoticed for nine days.
+    answer: |
+      Four sources: the **ledger**, **exchange APIs**, **custodians** and **blockchains**, each the authority on part of the picture. Each sees events at a slightly different time, so snapshots differ briefly.
+
+      **Soft checks** compare balances continuously, subtract what's in flight, and alert only when a difference **persists**. **Hard reconciliation** fixes a cut-off by event time and matches every item by id or hash, then explains each break.
+    catch: |
+      A tolerance large enough to silence timing also hides small real breaks for good. Persistence filters timing; item matching proves the books.
+    remember: |
+      Timing clears by itself; a missing event never does.
+    use: reconciliation/b910
+    check: reconciliation/b1
+    later: [What each source is authoritative for, Cut-off by event time, Item matching, Reading chains at final blocks]
+    recap: Four sources; soft checks with persistence for speed, daily item matching for proof.
+
+  - lesson: breaks
+    title: Triage of a reconciliation break
+    minutes: 8
+    problem: |
+      Kestrel's ledger showed 50,000 USDT more than Venue A at midnight, and the head of treasury asked whether money had been stolen.
+    answer: |
+      Breaks are **timing**, a **missing non-trade event** (funding, interest, rebates, airdrops, liquidation fees), **precision**, or an **external change** (a fee tier, a symbol, a delisting, a stuck withdrawal). The ledger being higher means the venue took money the ledger doesn't know about.
+
+      Triage cheapest first: timing (30,000), the venue's full income history (12,600 funding, 4,320 interest), implied fee rates (3,040), then rounding (40).
+    catch: |
+      An explained break comes back unless the system changes: handlers for every record type, alerts on unknown symbols and implied rates, and posting the venue's reported amounts.
+    remember: |
+      Check timing, then non-trade events, then external changes, then precision.
+    use: breaks/b910
+    check: breaks/b1
+    later: [Reading the sign of a break, The income handler bug, Break logs, When a break stays open]
+    recap: Four kinds of break, triaged in order, each fixed with an entry and a lasting change.
+finish:
+  check:
+    type: predict
+    prompt: |
+      Kestrel's daily reconciliation shows the ledger 1,840 USDT lower than Venue B. Nothing is in flight, and every fill matches. Which is the likeliest cause?
+    choices:
+      - A maker rebate the venue paid that the ledger never posted
+      - Funding the ledger never posted while Kestrel was paying
+      - A withdrawal the venue deducted before the cut-off
+      - A taker fee charged at a higher tier than expected
+    answer: 0
+    reveal: |
+      The ledger is lower, so the venue credited something the ledger doesn't know about. A rebate does that. Unposted funding paid, an early withdrawal and a higher fee would all leave the ledger higher than the venue, not lower. The next step is the venue's income history, filtered to rebates.
+  text: |
+    That's the whole course. You don't need to remember all of it. The full lessons go through each piece properly, and each should feel familiar now.

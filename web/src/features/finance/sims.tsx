@@ -1,48 +1,19 @@
 "use client";
-// The Finance lesson widgets: a journal you post to, a venue balance moving between states, a fill's fee and entry,
-// and rounding dust over a day of fills. Lessons embed them with a ```sim block; they register with the lesson
-// simulator registry (window.SDSims, from legacy/sd-sims.js) like every other course simulator, so lessons, the tutor
-// and the simulator hub mount them the same way. The maths lives in models.ts.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+// The Finance lesson widgets. Lessons embed them with a ```sim block; they register with the lesson simulator registry
+// (window.SDSims, from legacy/sd-sims.js) like every other course simulator, so lessons, the tutor and the simulator
+// hub mount them the same way. Module 1's widgets (a journal you post to, a venue balance moving between states, a
+// fill's fee and entry, rounding dust) are here; Modules 2 to 4 live in markets-sims, risk-sims and custody-sims.
+// The maths lives in models.ts, markets.ts, risk.ts and custody.ts.
+import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BAL_LABEL, DISCOUNT, FEE_RATES, SCENARIOS, TIERS, accepts, act, assetOf, dec, diff, dust, fmt, invariants, priceFill, startBook, toBtc, totals,
   type Account, type BalAction, type DustMode, type FillInput, type Leg, type Side,
 } from "./models";
-
-interface Api { touched(): void; metrics(m: Record<string, number>): void }
-interface Cfg { initial?: Record<string, unknown> }
-type Sim = (p: { api: Api; cfg: Cfg }) => ReactNode;
-
-const usd = (n: number) => (Math.abs(n) >= 100 ? "$" + Math.round(n).toLocaleString("en-GB") : "$" + n.toFixed(2));
-
-function Stats({ items }: { items: { label: string; value: string; tone?: string }[] }) {
-  return <div className="sim-stats">{items.map((s) => <div key={s.label} className={s.tone ? "is-" + s.tone : ""}><b>{s.value}</b><span>{s.label}</span></div>)}</div>;
-}
-function Select<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
-  return (
-    <label className="sim-ctl"><span>{label}</span>
-      <select value={String(value)} onChange={(e) => onChange(options.find(([v]) => String(v) === e.target.value)![0])}>
-        {options.map(([v, l]) => <option key={String(v)} value={String(v)}>{l}</option>)}
-      </select>
-    </label>
-  );
-}
-function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
-  return <label className="sim-ctl sim-toggle"><input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} /><span>{label}</span></label>;
-}
-function Entry({ legs, accounts, caption }: { legs: Leg[]; accounts?: Account[]; caption?: string }) {
-  const asset = (l: Leg) => (accounts ? assetOf(accounts, l.account) : l.account.split(":").find((p) => /^[A-Z]{2,5}$/.test(p)) ?? "");
-  return (
-    <table className="fs-table fin-entry">
-      {caption && <caption>{caption}</caption>}
-      <thead><tr><th>Account</th><th>Asset</th><th className="fin-num">Debit</th><th className="fin-num">Credit</th></tr></thead>
-      <tbody>{legs.map((l, i) => (
-        <tr key={i}><td>{l.account}</td><td>{asset(l)}</td><td className="fin-num">{l.side === "Dr" ? fmt(l.amount) : ""}</td><td className="fin-num">{l.side === "Cr" ? fmt(l.amount) : ""}</td></tr>
-      ))}</tbody>
-    </table>
-  );
-}
+import { Entry, Select, Stats, Toggle, usd, type Api, type Cfg, type Sim } from "./ui";
+import { Basis, CostBasis, Funding, Payoff } from "./markets-sims";
+import { Haircuts, Liquidation, MarginModes, PreTrade } from "./risk-sims";
+import { Breaks, Finality, Oes, Recon } from "./custody-sims";
 
 // ---------- Post the entries yourself ----------
 interface Draft { account: string; side: Side; amount: string }
@@ -234,6 +205,18 @@ reg("journal", Journal);
 reg("balances", Balances);
 reg("fees", Fees);
 reg("dust", Dust);
+reg("payoff", Payoff);
+reg("funding", Funding);
+reg("costbasis", CostBasis);
+reg("basis", Basis);
+reg("marginmodes", MarginModes);
+reg("haircuts", Haircuts);
+reg("liquidation", Liquidation);
+reg("pretrade", PreTrade);
+reg("oes", Oes);
+reg("finality", Finality);
+reg("recon", Recon);
+reg("breaks", Breaks);
 
 /** Adds the Finance widgets to the lesson simulator registry. Called once the legacy modules have loaded. */
 export function registerFinanceSims() {

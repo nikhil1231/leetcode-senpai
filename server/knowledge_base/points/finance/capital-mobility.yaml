@@ -1,0 +1,142 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: capital-mobility
+source_hash: f82890b63d41637f
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.capital-mobility.withdrawal-path
+  subtopic: A withdrawal's path
+  kind: procedure
+  claim: A withdrawal goes through a request to a whitelisted address, the venue's checks and queue, broadcast with a transaction hash, then confirmations at the destination; the ledger moves it from available to pending to in transit to the destination.
+  prompt: What steps does a withdrawal go through, and how does the ledger follow them?
+  objectives:
+  - 0
+  requires:
+  - finance.balance-states.transfer-two-entries
+- id: finance.capital-mobility.withdrawal-queues
+  subtopic: A withdrawal's path
+  kind: principle
+  claim: Venues may hold large withdrawals for review and can queue or pause them in a busy market or crisis, so a desk can't count on moving collateral quickly when it is most needed.
+  prompt: Why can't a desk rely on fast withdrawals in a crisis?
+  objectives:
+  - 0
+  requires:
+  - finance.capital-mobility.withdrawal-path
+- id: finance.capital-mobility.mpc-signing
+  subtopic: A withdrawal's path
+  kind: mechanism
+  claim: MPC custody splits a private key into shares held by different parties or devices; a transaction is signed only when enough shares take part, and the key is never assembled.
+  prompt: How does MPC signing work?
+  objectives:
+  - 0
+- id: finance.capital-mobility.signing-policy
+  subtopic: A withdrawal's path
+  kind: tradeoff
+  claim: A signing policy sets who must approve what, such as two approvers over 5m and whitelisted addresses only; it guards against theft and mistakes but makes large moves wait for people.
+  prompt: What does a wallet signing policy protect against, and what does it cost?
+  objectives:
+  - 0
+  requires:
+  - finance.capital-mobility.mpc-signing
+- id: finance.capital-mobility.confirmations
+  subtopic: Confirmations, finality and reorgs
+  kind: fact
+  claim: Each block added after a transaction's block is one more confirmation, and each makes the transaction harder to undo.
+  prompt: What is a confirmation?
+  objectives:
+  - 1
+- id: finance.capital-mobility.reorg
+  subtopic: Confirmations, finality and reorgs
+  kind: mechanism
+  claim: A reorganisation replaces recent blocks with a competing set; transactions in the dropped blocks disappear unless they are also in the new ones.
+  prompt: What is a chain reorganisation?
+  objectives:
+  - 1
+  requires:
+  - finance.capital-mobility.confirmations
+- id: finance.capital-mobility.bitcoin-probabilistic-finality
+  subtopic: Confirmations, finality and reorgs
+  kind: fact
+  claim: 'Bitcoin''s finality is probabilistic: blocks are about 10 minutes apart and exchanges typically credit after 1 to 6 confirmations.'
+  prompt: How final is a Bitcoin transaction after a few blocks?
+  objectives:
+  - 1
+  requires:
+  - finance.capital-mobility.reorg
+- id: finance.capital-mobility.ethereum-finality
+  subtopic: Confirmations, finality and reorgs
+  kind: fact
+  claim: Ethereum has 12-second slots and finalises checkpoints after about two epochs (64 slots, roughly 13 minutes), after which reverting needs validators to lose a large stake.
+  prompt: When is an Ethereum deposit final?
+  objectives:
+  - 1
+  requires:
+  - finance.capital-mobility.reorg
+- id: finance.capital-mobility.credit-below-reorg-depth
+  subtopic: Confirmations, finality and reorgs
+  kind: principle
+  claim: A deposit credited at fewer confirmations than the depth of a reorg can be undone after the desk has spent it; lower thresholds trade speed for that risk.
+  prompt: What is the risk of crediting deposits at a low confirmation threshold?
+  objectives:
+  - 1
+  requires:
+  - finance.capital-mobility.reorg
+  - finance.capital-mobility.confirmations
+- id: finance.capital-mobility.choose-threshold
+  subtopic: Confirmations, finality and reorgs
+  kind: tradeoff
+  claim: Choose a confirmation threshold per chain and token from its finality and reorg history, the amount and the urgency, and keep it versioned in reference data.
+  prompt: How should a desk choose a confirmation threshold?
+  objectives:
+  - 1
+  requires:
+  - finance.capital-mobility.credit-below-reorg-depth
+  - finance.reference-data.versioned-reference-data
+- id: finance.capital-mobility.reorg-reversal-entry
+  subtopic: Reversals in the ledger
+  kind: procedure
+  claim: A deposit undone by a reorg is fixed with a reversing entry to a receivable (debit Deposits reversed, credit the balance), never an edit; a spent balance goes negative and the invariants flag it.
+  prompt: How does the ledger fix a deposit undone by a reorg?
+  objectives:
+  - 2
+  requires:
+  - finance.capital-mobility.credit-below-reorg-depth
+  - finance.double-entry.reversing-entry
+- id: finance.capital-mobility.lending-protocol-rules
+  subtopic: On-chain venues
+  kind: mechanism
+  claim: In an on-chain lending protocol, collateral is valued by an oracle, each market has a loan-to-value limit, and above it anyone can liquidate the position for a bonus.
+  prompt: How are positions in an on-chain lending protocol valued and liquidated?
+  objectives:
+  - 3
+- id: finance.capital-mobility.protocol-as-venue
+  subtopic: On-chain venues
+  kind: procedure
+  claim: The ledger treats a lending protocol as a venue with supplied, borrowed and accrued-interest accounts, reading its state and per-block interest from a node or indexer at a final block.
+  prompt: How does a ledger track positions in an on-chain lending protocol?
+  objectives:
+  - 3
+  requires:
+  - finance.capital-mobility.lending-protocol-rules
+items:
+  capital-mobility-check-1-v2:
+  - finance.capital-mobility.ethereum-finality
+  capital-mobility-check-2-v2:
+  - finance.capital-mobility.reorg-reversal-entry
+  capital-mobility-check-3-v2:
+  - finance.capital-mobility.signing-policy
+  capital-mobility-fire-1-v2:
+  - finance.capital-mobility.reorg
+  capital-mobility-fire-2-v2:
+  - finance.capital-mobility.mpc-signing
+  capital-mobility-fire-3-v2:
+  - finance.capital-mobility.lending-protocol-rules
+  capital-mobility:b1:
+  - finance.capital-mobility.reorg-reversal-entry
+  - finance.capital-mobility.credit-below-reorg-depth

@@ -1,0 +1,123 @@
+# The overview of one area of the Finance course. Format and rules: server/tutor/overviews.py and the system design
+# overviews (server/system_design_lessons/overviews/storage.yaml). Copy follows the Writing rules in CLAUDE.md.
+area: margin
+title: Collateral, margin and risk
+minutes: 30
+intro: |
+  This tour covers the four topics in this area, one short step each: a problem at Kestrel, the usual answer, its main drawback, and one fact worth keeping. Each step has something to try and ends with a quick check.
+
+  Kestrel trades with leverage on every venue, so each venue holds collateral against its positions and will close them if that collateral runs short. This area is about how venues decide that, and how the desk keeps itself well clear: margin modes, haircuts and borrowing, the margin ratio and what happens at 100%, and the checks that stop a bad order before it's sent. The full lessons go further, and the page keeps your place if you stop part-way.
+picture:
+  title: What decides whether Kestrel's account survives a move
+  plain: true
+  nodes:
+    - {id: prices, label: Market prices, kind: external, x: 0, y: 1, note: 'positions and collateral'}
+    - {id: collateral, label: Collateral, kind: db, x: 1, y: 0, note: 'at haircut value'}
+    - {id: positions, label: Positions, kind: db, x: 1, y: 2, note: 'unrealised P&L at mark'}
+    - {id: ratio, label: Margin ratio, kind: service, x: 2, y: 1, note: 'maintenance over equity'}
+    - {id: venue, label: Venue liquidation, kind: external, x: 3, y: 0, note: 'partial, full, ADL'}
+    - {id: desk, label: Desk controls, kind: service, x: 3, y: 2, note: 'alerts, checks, kill switch'}
+  edges:
+    - [prices, collateral]
+    - [prices, positions]
+    - [collateral, ratio]
+    - [positions, ratio]
+    - [ratio, venue]
+    - [ratio, desk]
+  paths:
+    - label: ETH falls 15%
+      steps:
+        - [prices, collateral, 'ETH collateral is worth less, and counts at its haircut: 100 ETH at 2,550 and 90% is 229,500 (step 2).']
+        - [prices, positions, 'BTC falls with it, and the long BTC position loses at mark (step 3).']
+        - [collateral, ratio, 'Equity is collateral plus unrealised P&L; the ratio rises from 11% to over 50% (step 3).']
+        - [ratio, desk, 'The desk alerts long before 100% and cuts the position or adds collateral (step 4).']
+        - [ratio, venue, 'If it reaches 100%, the venue liquidates, in part first (step 3).']
+picture_note: |
+  Press the path to follow a sell-off through Kestrel's account. Prices reach the margin ratio through both the collateral and the positions, and the desk has to act before the venue does.
+steps:
+  - lesson: margin-modes
+    title: Margin modes and requirements
+    minutes: 8
+    problem: |
+      Kestrel ran a short in isolated margin with 30,000 USDT behind it. A rally liquidated it while the account held another 30,000 USDT and 10 BTC that could have covered the loss.
+    answer: |
+      **Initial margin** opens a position (10% at 10x); **maintenance margin** is the floor where the venue liquidates. The mode decides what backs it: **isolated** gives a position a fixed pot, **cross** shares the account's margin asset, and **portfolio** or unified margin values every asset at a haircut and margins the account's overall risk, so hedges offset.
+
+      10 BTC spot plus a 10 BTC short perp and 60,000 USDT: cross liquidates around +9.5%, isolated sooner, portfolio practically never.
+    catch: |
+      Each mode trades one risk for another: isolated caps losses but liquidates early, cross lets one bad position drain the rest, and portfolio links everything, so a fall in one asset or a change in the venue's parameters affects the whole account.
+    remember: |
+      The margin mode decides what a losing position can draw on.
+    use: margin-modes/b910
+    check: margin-modes/b3
+    later: [Maintenance tiers by size, SPAN-style portfolio margin, Choosing a mode per strategy, Margin as ledger state]
+    recap: Initial and maintenance margin; isolated, cross and portfolio modes; the same hedge with three liquidation prices.
+
+  - lesson: collateral
+    title: Collateral, haircuts and borrowing
+    minutes: 7
+    problem: |
+      Kestrel posted $2m of staked ETH expecting $2m of margin. The venue counted $1.55m, and rejected orders the risk system thought were fine.
+    answer: |
+      Collateral counts at market value times a **collateral ratio**: $100,000 of ETH at 95% is $95,000. Large holdings are **tiered** like tax bands, so more of one asset adds less each time. Staked and tokenised assets get bigger haircuts.
+
+      Spending USDT you don't have in a unified account **auto-borrows** it: a liability with interest every hour, about 2.28 USDT an hour on 200,000 at 10%, each accrual an entry.
+    catch: |
+      Venues change ratios and tiers, sometimes at short notice. The desk's risk system must use the venue's own numbers from its API, or it overstates margin exactly when it matters.
+    remember: |
+      Collateral is worth what the venue counts, slice by slice, not its market value.
+    use: collateral/b910
+    check: collateral/b1
+    later: [A week of borrowing, Yield-bearing collateral, Haircut changes, Interest entries per hour]
+    recap: Haircuts and tiers set collateral value; negative balances are loans with hourly interest.
+
+  - lesson: liquidations
+    title: Margin ratio and liquidation
+    minutes: 8
+    problem: |
+      Kestrel's BTC book was backed by ETH. ETH and BTC fell 15% together and the account's margin ratio went from 11% to over 50% before lunch.
+    answer: |
+      **Margin equity** is collateral at haircut plus unrealised P&L; the **margin ratio** is maintenance over equity, and the venue acts at 100%. With 100 ETH at 3,000 (90%) behind a long 20 BTC at 60,000, an ETH fall of 15% moves BTC's liquidation price from about 47,700 to 49,800 with BTC unchanged. With BTC down 15% too, the ratio is about 52%.
+
+      At 100% the venue liquidates in part, then in full. A deficit goes to the **insurance fund**, and past that to **auto-deleveraging**.
+    catch: |
+      ADL can close Kestrel's own profitable leg without warning, breaking a hedge. Liquidation and ADL fills must be recognised, alerted on and posted with their fees to their own accounts.
+    remember: |
+      A fall in collateral moves every position's liquidation price.
+    use: liquidations/b910
+    check: liquidations/b1
+    later: [Margin calls, Insurance funds, ADL ranking, Posting liquidation fills]
+    recap: The margin ratio combines collateral and positions; venues warn, liquidate, then use the insurance fund and ADL.
+
+  - lesson: risk-controls
+    title: Exposure and risk controls
+    minutes: 7
+    problem: |
+      A trader sent a sell of 10 BTC instead of 1, at a normal price. The venue filled it, and nothing at Kestrel checked.
+    answer: |
+      Measure **gross** exposure (size), **net** and **delta** (direction) and **concentration** per venue (counterparty risk, which a hedge doesn't reduce). Every order passes **pre-trade checks** in the gateway: size, price band, margin headroom, position and venue limits, message rate.
+
+      After the trade, monitoring watches loss limits, positions and margin, and can fire a **kill switch** (cancel and block) or a **circuit breaker** (pause on fast moves).
+    catch: |
+      The checks read positions held in memory. If those lag the fill stream, a bad order passes; and a kill switch must be one action for a person, not a hunt for the right system.
+    remember: |
+      Check every order inside the desk; the venue protects only itself.
+    use: risk-controls/b910
+    check: risk-controls/b1
+    later: [Delta for inverse and options, Venue exposure limits, Circuit breakers, The Knight Capital case]
+    recap: Gross, net, delta and concentration; pre-trade checks on every order; monitoring, kill switches and circuit breakers.
+finish:
+  check:
+    type: predict
+    prompt: |
+      Kestrel's account on Venue C holds only ETH as collateral and a long BTC perp. ETH falls 10% and BTC doesn't move. What happens to the account's margin ratio?
+    choices:
+      - It rises, as the collateral's haircut value falls
+      - It stays the same, as BTC hasn't moved
+      - It falls, as maintenance shrinks with ETH
+      - It rises only under isolated margin
+    answer: 0
+    reveal: |
+      Margin equity includes the collateral at its haircut value, so a fall in ETH lowers equity directly. Maintenance depends on the BTC position, which hasn't changed, so the ratio of maintenance to equity rises, and BTC's liquidation price moves closer.
+  text: |
+    That's the whole area. You don't need to remember all of it. The full lessons go through each piece properly, and each should feel familiar now.

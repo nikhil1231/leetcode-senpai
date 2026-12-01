@@ -1,0 +1,130 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: reconciliation
+source_hash: 806064e4f92c3fd9
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.reconciliation.four-sources
+  subtopic: Four sources
+  kind: fact
+  claim: 'A trading desk reconciles four sources: its internal ledger, exchange APIs (REST and WebSocket), custodian statements and the blockchains.'
+  prompt: Which four sources does a crypto desk reconcile?
+  objectives:
+  - 0
+- id: finance.reconciliation.source-authority
+  subtopic: Four sources
+  kind: principle
+  claim: 'Each source is authoritative for part of the picture: the exchange for what it holds, the custodian for what it holds, the chain for transfers and own wallets, and the ledger for what the desk believes and why.'
+  prompt: Which source is authoritative for what?
+  objectives:
+  - 0
+  requires:
+  - finance.reconciliation.four-sources
+- id: finance.reconciliation.timing-differences
+  subtopic: Why sources disagree when nothing is wrong
+  kind: mechanism
+  claim: Events reach each source at different moments (a fill at the venue before the ledger, a withdrawal at request versus confirmation, a deposit on chain before the venue), so a snapshot can show differences that clear by themselves.
+  prompt: Why do sources disagree briefly when nothing is wrong?
+  objectives:
+  - 1
+  requires:
+  - finance.reconciliation.four-sources
+- id: finance.reconciliation.soft-check
+  subtopic: 'Soft checks: continuous and tolerant'
+  kind: mechanism
+  claim: A soft check compares ledger and venue balances per asset continuously, every minute or few minutes, subtracting what is known to be in flight.
+  prompt: What is a soft reconciliation check?
+  objectives:
+  - 2
+  requires:
+  - finance.reconciliation.timing-differences
+- id: finance.reconciliation.persistence-filters-timing
+  subtopic: 'Soft checks: continuous and tolerant'
+  kind: principle
+  claim: Requiring a difference to persist across several checks filters timing differences, which clear, while keeping missing events, which never do.
+  prompt: How does a soft check ignore timing but catch real breaks?
+  objectives:
+  - 2
+  requires:
+  - finance.reconciliation.soft-check
+- id: finance.reconciliation.tolerance-hides-breaks
+  subtopic: 'Soft checks: continuous and tolerant'
+  kind: principle
+  claim: A tolerance large enough to silence timing also hides small real breaks for good, such as a 480 USDT funding payment under a 1,000 tolerance.
+  prompt: Why is a large tolerance on a soft check a problem?
+  objectives:
+  - 2
+  requires:
+  - finance.reconciliation.soft-check
+- id: finance.reconciliation.noisy-alerts-ignored
+  subtopic: 'Soft checks: continuous and tolerant'
+  kind: principle
+  claim: A checker that alerts on every momentary difference trains people to mute it, so real breaks go unnoticed.
+  prompt: What happens to a reconciliation alert that fires on every timing difference?
+  objectives:
+  - 2
+  requires:
+  - finance.reconciliation.soft-check
+- id: finance.reconciliation.soft-checks-dont-prove
+  subtopic: 'Soft checks: continuous and tolerant'
+  kind: principle
+  claim: Soft checks find problems in minutes but don't prove the books, because two errors can cancel in a balance.
+  prompt: Why aren't soft checks enough on their own?
+  objectives:
+  - 2
+  - 3
+  requires:
+  - finance.reconciliation.soft-check
+- id: finance.reconciliation.hard-reconciliation
+  subtopic: 'Hard reconciliation: line by line'
+  kind: procedure
+  claim: Hard reconciliation fixes a cut-off, takes each source's view at it, matches every item by fill id, funding id or hash, lists breaks, explains and fixes each with an entry, then confirms balances agree.
+  prompt: What are the steps of a daily hard reconciliation?
+  objectives:
+  - 3
+  requires:
+  - finance.reconciliation.source-authority
+- id: finance.reconciliation.match-items-not-balances
+  subtopic: 'Hard reconciliation: line by line'
+  kind: principle
+  claim: Matching items rather than balances means errors can't cancel, and each unmatched item names the exact cause of a break.
+  prompt: Why match items rather than only balances?
+  objectives:
+  - 3
+  requires:
+  - finance.reconciliation.hard-reconciliation
+- id: finance.reconciliation.cutoff-by-event-time
+  subtopic: 'Hard reconciliation: line by line'
+  kind: principle
+  claim: Cut-offs use event time at the source, not when the ledger received the event, so late arrivals land on the right day.
+  prompt: Which timestamp should a reconciliation cut-off use?
+  objectives:
+  - 3
+  requires:
+  - finance.reconciliation.hard-reconciliation
+  - finance.double-entry.effective-and-recorded-time
+items:
+  reconciliation-check-1-v2:
+  - finance.reconciliation.source-authority
+  reconciliation-check-2-v2:
+  - finance.reconciliation.timing-differences
+  reconciliation-check-3-v2:
+  - finance.reconciliation.match-items-not-balances
+  reconciliation-fire-1-v2:
+  - finance.reconciliation.soft-check
+  reconciliation-fire-2-v2:
+  - finance.reconciliation.cutoff-by-event-time
+  reconciliation-fire-3-v2:
+  - finance.reconciliation.tolerance-hides-breaks
+  reconciliation:b1:
+  - finance.reconciliation.persistence-filters-timing
+  - finance.reconciliation.tolerance-hides-breaks
+  reconciliation:b3:
+  - finance.reconciliation.hard-reconciliation
+  - finance.reconciliation.cutoff-by-event-time

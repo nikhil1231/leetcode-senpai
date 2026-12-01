@@ -1,0 +1,167 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: perp-mechanics
+source_hash: 19435cccbb401bbd
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.perp-mechanics.three-perp-prices
+  subtopic: Three prices
+  kind: fact
+  claim: 'A perpetual has three published prices: last (the latest trade on its own book), index (a weighted average of spot on several venues, outliers dropped) and mark (index plus a damped, capped premium).'
+  prompt: What are the three prices a venue publishes for a perpetual?
+  objectives:
+  - 0
+  requires:
+  - finance.instruments.perps-cash-settled
+- id: finance.perp-mechanics.index-price
+  subtopic: Three prices
+  kind: fact
+  claim: The index price is a weighted average of the coin's spot price on several large venues with outliers removed; it anchors both the mark price and funding.
+  prompt: What is a perpetual's index price?
+  objectives:
+  - 0
+  requires:
+  - finance.perp-mechanics.three-perp-prices
+- id: finance.perp-mechanics.last-price-wicks
+  subtopic: Three prices
+  kind: mechanism
+  claim: The last traded price can wick for a moment when one large order clears a thin book, while the index, averaged across venues, barely moves.
+  prompt: Why can a perp's last price spike when the index doesn't?
+  objectives:
+  - 0
+  - 1
+  requires:
+  - finance.perp-mechanics.three-perp-prices
+- id: finance.perp-mechanics.mark-for-liquidation
+  subtopic: Why liquidations use the mark
+  kind: principle
+  claim: Venues use the mark price for unrealised P&L, margin and liquidation so a one-second wick or a deliberate push on one order book can't close positions.
+  prompt: Which price do venues use for liquidation, and why?
+  objectives:
+  - 1
+  requires:
+  - finance.perp-mechanics.last-price-wicks
+  - finance.perp-mechanics.index-price
+- id: finance.perp-mechanics.isolated-long-liq-price
+  subtopic: Why liquidations use the mark
+  kind: procedure
+  claim: 'An isolated long is liquidated where margin + qty × (P − entry) = maintenance rate × qty × P: 10 BTC at 60,000 with 60,000 margin and 0.5% maintenance gives about 54,271.'
+  prompt: How do you find an isolated long's liquidation price?
+  objectives:
+  - 1
+  requires:
+  - finance.instruments.linear-pnl
+- id: finance.perp-mechanics.ledger-values-at-mark
+  subtopic: Why liquidations use the mark
+  kind: principle
+  claim: The ledger values open perp positions at the venue's mark price, so its unrealised P&L and margin agree with what the venue will act on.
+  prompt: At what price should the ledger value an open perp position?
+  objectives:
+  - 1
+  requires:
+  - finance.perp-mechanics.mark-for-liquidation
+- id: finance.perp-mechanics.funding-between-traders
+  subtopic: Funding
+  kind: mechanism
+  claim: Funding is a payment between longs and shorts, every 8 hours on most venues (some use 1 or 4); the venue passes it on and doesn't keep it.
+  prompt: What is funding on a perpetual, and who receives it?
+  objectives:
+  - 2
+  requires:
+  - finance.instruments.perps-cash-settled
+- id: finance.perp-mechanics.funding-sign
+  subtopic: Funding
+  kind: principle
+  claim: A positive funding rate means longs pay shorts (the perp is above the index); a negative rate means shorts pay longs.
+  prompt: Who pays whom when the funding rate is positive?
+  objectives:
+  - 2
+  requires:
+  - finance.perp-mechanics.funding-between-traders
+  - finance.perp-mechanics.index-price
+- id: finance.perp-mechanics.funding-amount
+  subtopic: Funding
+  kind: procedure
+  claim: 'Funding paid = position size × mark price × rate: 10 BTC at a mark of 60,000 and +0.01% is 60 USDT per period, 180 a day.'
+  prompt: How do you calculate a funding payment?
+  objectives:
+  - 2
+  requires:
+  - finance.perp-mechanics.funding-sign
+- id: finance.perp-mechanics.funding-anchors-perp
+  subtopic: Funding
+  kind: mechanism
+  claim: 'Funding keeps a perp near spot: when it trades above the index, paying to be long makes longs less attractive and shorts more, which closes the gap.'
+  prompt: How does funding keep a perp's price near spot?
+  objectives:
+  - 2
+  requires:
+  - finance.perp-mechanics.funding-sign
+- id: finance.perp-mechanics.funding-rate-set
+  subtopic: Funding
+  kind: fact
+  claim: Venues set the funding rate from the perp's premium to the index over the period plus a small interest term, clamped to a cap; the ledger posts the rate and amount the venue reports.
+  prompt: How is a perp's funding rate set?
+  objectives:
+  - 2
+  requires:
+  - finance.perp-mechanics.funding-anchors-perp
+- id: finance.perp-mechanics.funding-no-fill
+  subtopic: Funding in the ledger
+  kind: principle
+  claim: Funding moves cash with no fill behind it, so a ledger that only listens for fills misses it and the venue balance drifts away from the ledger.
+  prompt: Why does a fill-only ledger miss funding?
+  objectives:
+  - 3
+  requires:
+  - finance.perp-mechanics.funding-between-traders
+  - finance.trade-lifecycle.fill-is-the-unit
+- id: finance.perp-mechanics.funding-entry
+  subtopic: Funding in the ledger
+  kind: procedure
+  claim: Post a funding payment as debit Funding expense, credit the venue balance (a receipt is the mirror, to Funding income), keyed on the funding id or instrument and time so replays don't double-post.
+  prompt: What entry records a funding payment?
+  objectives:
+  - 3
+  requires:
+  - finance.perp-mechanics.funding-no-fill
+  - finance.double-entry.source-reference-idempotency
+  - finance.double-entry.desk-account-examples
+- id: finance.perp-mechanics.funding-own-accounts
+  subtopic: Funding in the ledger
+  kind: principle
+  claim: Keep funding in its own income and expense accounts, apart from trading P&L, so attribution can show a strategy that profits on price but loses on funding.
+  prompt: Why keep funding out of trading P&L?
+  objectives:
+  - 3
+  requires:
+  - finance.perp-mechanics.funding-entry
+items:
+  perp-mechanics-check-1-v2:
+  - finance.perp-mechanics.mark-for-liquidation
+  perp-mechanics-check-2-v2:
+  - finance.perp-mechanics.funding-sign
+  - finance.perp-mechanics.funding-amount
+  perp-mechanics-check-3-v2:
+  - finance.perp-mechanics.funding-no-fill
+  perp-mechanics-fire-1-v2:
+  - finance.perp-mechanics.index-price
+  perp-mechanics-fire-2-v2:
+  - finance.perp-mechanics.funding-sign
+  - finance.perp-mechanics.funding-anchors-perp
+  perp-mechanics-fire-3-v2:
+  - finance.perp-mechanics.ledger-values-at-mark
+  perp-mechanics:b1:
+  - finance.perp-mechanics.mark-for-liquidation
+  - finance.perp-mechanics.last-price-wicks
+  perp-mechanics:b3:
+  - finance.perp-mechanics.funding-amount
+  perp-mechanics:b5:
+  - finance.perp-mechanics.funding-no-fill
+  - finance.perp-mechanics.funding-entry

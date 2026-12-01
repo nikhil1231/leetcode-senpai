@@ -1,0 +1,161 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: risk-controls
+source_hash: e389d2829dc9a779
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.risk-controls.gross-exposure
+  subtopic: Measuring exposure
+  kind: fact
+  claim: 'Gross exposure is the total value of all positions ignoring sign: 10 BTC long and 10 BTC short at 60,000 is 1.2m; leverage limits use it.'
+  prompt: What is gross exposure?
+  objectives:
+  - 0
+- id: finance.risk-controls.net-exposure
+  subtopic: Measuring exposure
+  kind: fact
+  claim: Net exposure is longs minus shorts in one asset; it measures direction, where gross measures size.
+  prompt: What is net exposure?
+  objectives:
+  - 0
+  requires:
+  - finance.risk-controls.gross-exposure
+- id: finance.risk-controls.delta-exposure
+  subtopic: Measuring exposure
+  kind: fact
+  claim: Delta is how much the desk's value changes for a small move in each price, summed across instruments; spot and linear perps have a delta of their size, inverse perps and options a changing one.
+  prompt: What does a desk's delta measure?
+  objectives:
+  - 0
+  requires:
+  - finance.strategies.delta-neutral
+- id: finance.risk-controls.venue-concentration
+  subtopic: Measuring exposure
+  kind: principle
+  claim: 'Venue concentration is counterparty risk that a hedge doesn''t reduce: a delta-neutral book with all its money on one venue loses it all if that venue freezes withdrawals, as FTX''s did in 2022.'
+  prompt: Why does a fully hedged book still need a venue concentration limit?
+  objectives:
+  - 1
+  requires:
+  - finance.risk-controls.gross-exposure
+- id: finance.risk-controls.venue-exposure-limit
+  subtopic: Measuring exposure
+  kind: procedure
+  claim: Limit venue exposure, assets held there plus unsettled profit as a share of capital, per venue.
+  prompt: How is a venue exposure limit measured?
+  objectives:
+  - 1
+  requires:
+  - finance.risk-controls.venue-concentration
+- id: finance.risk-controls.pre-trade-checks-list
+  subtopic: Pre-trade checks
+  kind: fact
+  claim: Typical pre-trade checks are maximum order size and value, a price band around mark, margin headroom, position limit after the fill, venue exposure and message rate.
+  prompt: Which pre-trade checks should every order pass?
+  objectives:
+  - 2
+- id: finance.risk-controls.size-check-catches
+  subtopic: Pre-trade checks
+  kind: principle
+  claim: Only a size limit inside the desk catches a correct price at ten times the intended size; the venue sees a valid order.
+  prompt: Which check catches 10 BTC sent instead of 1 at a normal price?
+  objectives:
+  - 2
+  requires:
+  - finance.risk-controls.pre-trade-checks-list
+- id: finance.risk-controls.price-band-catches
+  subtopic: Pre-trade checks
+  kind: principle
+  claim: A price band rejects orders more than a set percentage from mark, catching a missing zero or a stale price.
+  prompt: What does a price band check catch?
+  objectives:
+  - 2
+  requires:
+  - finance.risk-controls.pre-trade-checks-list
+- id: finance.risk-controls.pre-trade-in-gateway
+  subtopic: Pre-trade checks
+  kind: mechanism
+  claim: Pre-trade checks run in the desk's order gateway on every order, in microseconds, reading in-memory limits and positions updated from the same fill stream as the ledger; a stale position lets a bad order through.
+  prompt: Where do pre-trade checks run, and what must they read?
+  objectives:
+  - 2
+  requires:
+  - finance.risk-controls.pre-trade-checks-list
+- id: finance.risk-controls.venue-checks-protect-venue
+  subtopic: Pre-trade checks
+  kind: principle
+  claim: Venues' own checks protect the venue, not the desk, so a desk can't rely on them.
+  prompt: Why can't a desk rely on the venue's order checks?
+  objectives:
+  - 2
+  requires:
+  - finance.risk-controls.size-check-catches
+- id: finance.risk-controls.post-trade-monitoring
+  subtopic: After the trade
+  kind: fact
+  claim: Post-trade monitoring watches P&L per strategy against loss limits, positions and delta from the ledger, fill, reject and message rates, and margin ratios per venue.
+  prompt: What does post-trade monitoring watch?
+  objectives:
+  - 3
+  requires:
+  - finance.risk-controls.pre-trade-checks-list
+- id: finance.risk-controls.kill-switch
+  subtopic: After the trade
+  kind: mechanism
+  claim: A kill switch cancels every open order and blocks new ones until a person turns it back on; it must be one action for a person and triggerable by monitoring.
+  prompt: What does a kill switch do?
+  objectives:
+  - 3
+  requires:
+  - finance.risk-controls.post-trade-monitoring
+- id: finance.risk-controls.circuit-breaker
+  subtopic: After the trade
+  kind: mechanism
+  claim: A circuit breaker pauses trading when a measure moves too far too fast, such as 5% in a minute, and resumes after a cooling-off period or a human check.
+  prompt: What is a circuit breaker?
+  objectives:
+  - 3
+  requires:
+  - finance.risk-controls.post-trade-monitoring
+- id: finance.risk-controls.kill-then-decide
+  subtopic: After the trade
+  kind: procedure
+  claim: 'After a limit breach: block new orders, cancel resting ones, report the remaining position and delta, then let a person decide whether to close or hedge it.'
+  prompt: In what order should an automated stop respond to a runaway strategy?
+  objectives:
+  - 3
+  requires:
+  - finance.risk-controls.kill-switch
+- id: finance.risk-controls.knight-capital
+  subtopic: After the trade
+  kind: fact
+  claim: In 2012 Knight Capital lost $440m in 45 minutes when an old code path sent orders and it had no automated kill switch for that case.
+  prompt: What happened to Knight Capital in 2012?
+  objectives:
+  - 3
+items:
+  risk-controls-check-1-v2:
+  - finance.risk-controls.gross-exposure
+  - finance.risk-controls.net-exposure
+  risk-controls-check-2-v2:
+  - finance.risk-controls.size-check-catches
+  risk-controls-check-3-v2:
+  - finance.risk-controls.venue-concentration
+  risk-controls-fire-1-v2:
+  - finance.risk-controls.kill-switch
+  risk-controls-fire-2-v2:
+  - finance.risk-controls.pre-trade-in-gateway
+  risk-controls-fire-3-v2:
+  - finance.risk-controls.net-exposure
+  risk-controls:b1:
+  - finance.risk-controls.venue-concentration
+  - finance.risk-controls.venue-exposure-limit
+  risk-controls:b3:
+  - finance.risk-controls.kill-then-decide
+  - finance.risk-controls.kill-switch

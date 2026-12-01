@@ -1,0 +1,152 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: collateral
+source_hash: b6d3c2020410ecbc
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.collateral.haircut-definition
+  subtopic: Haircuts
+  kind: fact
+  claim: A haircut is the discount a venue applies to collateral; the collateral ratio is the other side, so $100,000 of ETH at a 95% ratio counts as $95,000.
+  prompt: What is a collateral haircut?
+  objectives:
+  - 0
+  requires:
+  - finance.margin-modes.margin-definition
+- id: finance.collateral.collateral-value-formula
+  subtopic: Haircuts
+  kind: procedure
+  claim: Collateral value = market value × collateral ratio, summed across assets.
+  prompt: How is an account's collateral value computed?
+  objectives:
+  - 0
+  requires:
+  - finance.collateral.haircut-definition
+- id: finance.collateral.haircut-drivers
+  subtopic: Haircuts
+  kind: principle
+  claim: 'Haircuts reflect how far an asset could fall and how hard it is to sell before the venue could close the account: stablecoins near 100%, BTC and ETH 90 to 95%, smaller and staked assets less.'
+  prompt: What decides the size of an asset's haircut?
+  objectives:
+  - 0
+  - 3
+  requires:
+  - finance.collateral.haircut-definition
+- id: finance.collateral.tiered-haircuts
+  subtopic: Tiered haircuts
+  kind: mechanism
+  claim: 'Large holdings are haircut in tiers like tax bands, each slice at its own ratio, because selling a large amount moves the price: $2m of ETH at 95% for the first $1m and 90% after counts as $1.85m.'
+  prompt: How do tiered haircuts value a large holding?
+  objectives:
+  - 1
+  requires:
+  - finance.collateral.collateral-value-formula
+- id: finance.collateral.tier-diminishing-margin
+  subtopic: Tiered haircuts
+  kind: principle
+  claim: Because of tiers, moving more of one asset to a venue adds less margin each time, which can make spreading collateral across assets worthwhile.
+  prompt: Why does adding more of one asset add less margin each time?
+  objectives:
+  - 1
+  requires:
+  - finance.collateral.tiered-haircuts
+- id: finance.collateral.auto-borrow
+  subtopic: Auto-borrowing and interest
+  kind: mechanism
+  claim: In a unified account, spending more of an asset than you hold makes the venue lend the difference automatically; the negative balance is a loan, a liability in the ledger.
+  prompt: What happens in a unified account when you spend USDT you don't have?
+  objectives:
+  - 2
+  requires:
+  - finance.balance-states.borrow-is-liability
+  - finance.margin-modes.portfolio-margin
+- id: finance.collateral.hourly-interest
+  subtopic: Auto-borrowing and interest
+  kind: fact
+  claim: 'Venues charge interest on borrowed balances hourly: 200,000 USDT at 10% a year costs about 2.28 USDT an hour, about 55 a day.'
+  prompt: How often, and roughly how much, do venues charge on a borrowed balance?
+  objectives:
+  - 2
+  requires:
+  - finance.collateral.auto-borrow
+- id: finance.collateral.interest-entry
+  subtopic: Auto-borrowing and interest
+  kind: procedure
+  claim: Each hourly accrual is an entry, debit Borrow interest, credit the Borrowed liability, posted from the venue's interest history and keyed on asset and hour.
+  prompt: What entry records an hourly interest accrual?
+  objectives:
+  - 2
+  requires:
+  - finance.collateral.hourly-interest
+  - finance.double-entry.normal-sides
+- id: finance.collateral.missed-interest-breaks
+  subtopic: Auto-borrowing and interest
+  kind: principle
+  claim: There are 8,760 interest accruals a year per asset and venue at a rate that changes with utilisation, so a ledger that misses them drifts by a growing amount.
+  prompt: What happens if the ledger doesn't post interest accruals?
+  objectives:
+  - 2
+  requires:
+  - finance.collateral.interest-entry
+- id: finance.collateral.staked-asset-haircut
+  subtopic: Choosing collateral
+  kind: principle
+  claim: Staked tokens such as stETH get bigger haircuts than the coin itself because they can trade at a discount in a crisis and take time to redeem.
+  prompt: Why does staked ETH get a bigger haircut than ETH?
+  objectives:
+  - 3
+  requires:
+  - finance.collateral.haircut-drivers
+- id: finance.collateral.collateral-choice-tradeoff
+  subtopic: Choosing collateral
+  kind: tradeoff
+  claim: Stablecoins count fully but earn little and carry issuer risk; BTC and ETH count at 90 to 95%; yield-bearing assets earn while posted but have bigger haircuts and redeem slowly.
+  prompt: What are the trade-offs between stablecoins, BTC or ETH, and yield-bearing collateral?
+  objectives:
+  - 3
+  requires:
+  - finance.collateral.haircut-drivers
+- id: finance.collateral.use-venue-parameters
+  subtopic: Choosing collateral
+  kind: principle
+  claim: The desk's risk system must value collateral exactly as the venue does, with its tiers, prices and current ratios read from its API; one flat ratio overstates margin.
+  prompt: Why should a desk's risk system use the venue's own haircuts?
+  objectives:
+  - 0
+  - 1
+  requires:
+  - finance.collateral.tiered-haircuts
+- id: finance.collateral.haircut-change-risk
+  subtopic: Choosing collateral
+  kind: principle
+  claim: If a venue cuts a collateral ratio, collateral value falls at once with no price move, raising the margin ratio without any trade.
+  prompt: What happens to an account when a venue cuts a haircut ratio?
+  objectives:
+  - 0
+  requires:
+  - finance.collateral.collateral-value-formula
+items:
+  collateral-check-1-v2:
+  - finance.collateral.tiered-haircuts
+  collateral-check-2-v2:
+  - finance.collateral.auto-borrow
+  - finance.collateral.interest-entry
+  collateral-check-3-v2:
+  - finance.collateral.staked-asset-haircut
+  collateral-fire-1-v2:
+  - finance.collateral.haircut-definition
+  collateral-fire-2-v2:
+  - finance.collateral.hourly-interest
+  collateral-fire-3-v2:
+  - finance.collateral.use-venue-parameters
+  collateral:b1:
+  - finance.collateral.tiered-haircuts
+  - finance.collateral.use-venue-parameters
+  collateral:b3:
+  - finance.collateral.hourly-interest

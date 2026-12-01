@@ -776,6 +776,175 @@
     "Get the ledger to match the venue to the satoshi",
     "Store amounts as binary floats and catch the error it adds"
    ]
+  },
+  {
+   "id": "payoff",
+   "title": "Linear and inverse payoffs",
+   "blurb": "One $60,000 position on a linear or inverse BTC perpetual. Move the exit price and see the P&L in the asset it is paid in, and the account value when you also hold 1 BTC.",
+   "notes": "Linear perps pay quantity times price change, in USDT. Inverse perps have a fixed dollar size and pay in the coin, so their coin P&L curves: you gain less coin on a rise than you lose on a fall of the same size. With coin collateral, a short inverse of the same dollar size holds its dollar value, which is why it's a common hedge.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "instruments",
+   "lessonTitle": "Spot, margin, perpetuals and futures",
+   "challenges": [
+    "On the inverse contract, move the price well above and well below 60,000",
+    "Make a short inverse position with 1 BTC of collateral hold its dollar value through a 10% move"
+   ]
+  },
+  {
+   "id": "funding",
+   "title": "Mark price and funding through a day",
+   "blurb": "A 10 BTC position at 10x on a BTCUSDT perp. Drag through 24 hours: the last price wicks at hour 5, and funding is paid every 8 hours. Switch what the venue liquidates on and the funding rate.",
+   "notes": "The last price can spike on one trade; the index averages several spot venues; the mark follows the index with a damped premium. Venues use the mark for unrealised P&L and liquidations so a wick can't close positions. Funding is paid between longs and shorts every few hours on the position's value at mark, and it's a ledger entry with no fill behind it.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "perp-mechanics",
+   "lessonTitle": "Mark price and funding",
+   "challenges": [
+    "Get the long liquidated by the wick by liquidating on last price",
+    "Get through the wick on mark price",
+    "Find a setting where Kestrel receives funding instead of paying it"
+   ]
+  },
+  {
+   "id": "costbasis",
+   "title": "Average cost against FIFO",
+   "blurb": "Start from the lesson's three trades, then buy and sell more at any price and move the mark. Both methods are shown side by side.",
+   "notes": "Realised P&L comes from closed positions; unrealised from what's held, at mark. Average cost and FIFO split the same total differently between them. Once the position is flat, the methods agree, because every lot has been sold.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "positions-pnl",
+   "lessonTitle": "Positions and P&L",
+   "challenges": [
+    "See the two methods give different realised P&L",
+    "Sell everything and see the two methods agree"
+   ]
+  },
+  {
+   "id": "basis",
+   "title": "A delta-neutral trade on two venues",
+   "blurb": "Long 10 BTC spot on Venue A, short 10 BTC perp on Venue B with 60,000 USDT of margin. BTC rallies, 10 minutes at a time. A transfer from A to B takes 20 minutes to arrive.",
+   "notes": "A delta-neutral desk can still be liquidated, because each venue only sees its own account. The leg that loses has to post real cash on its own venue, and the leg that gains can't help until money moves, which takes time. Size margin per venue for the move you need to survive, and rebalance before it's urgent.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "strategies",
+   "lessonTitle": "Strategies and the collateral they need",
+   "challenges": [
+    "Let the rally run and see Venue B liquidate the short while the desk is flat",
+    "Get to the end of the rally with the hedge intact"
+   ]
+  },
+  {
+   "id": "marginmodes",
+   "title": "One hedge under three margin modes",
+   "blurb": "An account holds 10 BTC spot and 60,000 USDT and is short 10 BTC on the perp. Move BTC and compare isolated, cross and portfolio margin.",
+   "notes": "Isolated margin fences a position off with a fixed amount; cross lets it draw on the account's balance in the margin asset; portfolio margin values the whole account, so spot can back a short and hedges need little margin. The same position has three different liquidation prices.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "margin-modes",
+   "lessonTitle": "Margin modes and requirements",
+   "challenges": [
+    "Find a move that liquidates isolated but not cross",
+    "Find a move that liquidates cross but leaves portfolio open"
+   ]
+  },
+  {
+   "id": "haircuts",
+   "title": "Collateral value and borrowing",
+   "blurb": "Choose how much of each asset an account holds and see what it counts for as collateral. Add a USDT loan and let the hours pass to see interest accrue.",
+   "notes": "Collateral counts at market value times the venue's ratio, slice by slice for large holdings, so more of one asset adds less each time. A negative balance is a loan that accrues interest every hour, and every accrual is an entry in the ledger.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "collateral",
+   "lessonTitle": "Collateral, haircuts and borrowing",
+   "challenges": [
+    "Hold $100,000 of ETH and see what it counts for",
+    "Hold enough of one asset to reach its second tier",
+    "Let at least a day of interest accrue on the loan"
+   ]
+  },
+  {
+   "id": "liquidation",
+   "title": "Margin ratio as ETH collateral falls",
+   "blurb": "Kestrel's account: 100 ETH of collateral at 90% and a long 20 BTC perp at 60,000. Lower ETH and BTC, together or apart, and follow the margin ratio through warnings, partial liquidation, the insurance fund and ADL.",
+   "notes": "The margin ratio is maintenance over margin equity, and equity includes collateral at its haircut value. A fall in the collateral raises the ratio and moves every position's liquidation price, even with no change in that position's own market. Venues warn, then liquidate in part, then in full; a bankrupt account's deficit goes to the insurance fund, and past that to ADL.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "liquidations",
+   "lessonTitle": "Margin ratio and liquidation",
+   "challenges": [
+    "Trace the interview case: ETH falls 15%",
+    "Find a fall that triggers a partial liquidation",
+    "Push it far enough that the venue auto-deleverages"
+   ]
+  },
+  {
+   "id": "pretrade",
+   "title": "An order's pre-trade checks",
+   "blurb": "An order ticket with Kestrel's pre-trade checks. Send a normal order, then the mistakes from the story, and try the kill switch.",
+   "notes": "Pre-trade checks run on every order inside the desk, before anything reaches the venue: size, price band, margin headroom, position and venue limits. They catch mistakes the venue won't. The kill switch stops everything at once.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "risk-controls",
+   "lessonTitle": "Exposure and risk controls",
+   "challenges": [
+    "Send the order with the missing zero and see which check stops it",
+    "Send an order that fails only the margin headroom check",
+    "Turn on the kill switch and try to send anything"
+   ]
+  },
+  {
+   "id": "oes",
+   "title": "What an exchange failure would cost",
+   "blurb": "Kestrel has 50m of capital and makes about 300,000 a day on one exchange. Choose how much goes through off-exchange settlement and how often it settles, then fail the exchange.",
+   "notes": "Assets deposited on an exchange are a loan to it. With off-exchange settlement the assets stay at a custodian and are mirrored as trading credit; what's left at risk is direct deposits and the profit made since the last settlement, so the settlement cycle sets the size of the exposure.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "custody-oes",
+   "lessonTitle": "Custody and off-exchange settlement",
+   "challenges": [
+    "Fail the exchange with at least 90% through OES and settlement every 8 hours or more often"
+   ]
+  },
+  {
+   "id": "finality",
+   "title": "Credited before final",
+   "blurb": "Pick a chain and the number of confirmations before a deposit is credited, then reorganise the chain by some number of blocks.",
+   "notes": "Each confirmation makes a deposit harder to undo. Crediting below the depth of a possible reorg is fast and occasionally expensive. Chains with finality, like Ethereum after about 13 minutes, make deeper reorgs effectively impossible, so venues credit at that point.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "capital-mobility",
+   "lessonTitle": "Moving money between venues and chains",
+   "challenges": [
+    "Credit a deposit too early and see a reorg undo it",
+    "Survive a reorg with a higher threshold"
+   ]
+  },
+  {
+   "id": "recon",
+   "title": "A soft check over an hour",
+   "blurb": "An hour of events on Venue A: two fills, a withdrawal, a deposit and one funding payment the ledger never received. Tune the checker so it alerts on the real break and nothing else.",
+   "notes": "Sources see each event at slightly different times, so a snapshot can show a difference that clears by itself. A missing event never clears. Requiring a difference to persist filters timing; a tolerance only hides small real breaks.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "reconciliation",
+   "lessonTitle": "Reconciling against every source",
+   "challenges": [
+    "Catch the missing funding payment with no false alarms"
+   ]
+  },
+  {
+   "id": "breaks",
+   "title": "Explain a 50,000 USDT break",
+   "blurb": "The ledger is 50,000 USDT above Venue A at midnight. Classify each finding; a correct one shows its fix and comes off what's left to explain.",
+   "notes": "Most breaks are timing, a missing non-trade event, precision or an external change. Work from timing to non-trade events to external changes to precision, take each explained amount off the break, and fix each with an entry and a change that stops it happening again.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "breaks",
+   "lessonTitle": "Triage of a reconciliation break",
+   "challenges": [
+    "Explain the whole 50,000"
+   ]
   }
  ]
 }

@@ -1,0 +1,145 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: custody-oes
+source_hash: adbf00f4bafeb201
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.custody-oes.exchange-deposit-is-loan
+  subtopic: Money on an exchange is a loan to it
+  kind: principle
+  claim: 'Assets deposited at a centralised exchange are held in its wallets and owed back as a balance, so they are an unsecured loan to the exchange: counterparty risk.'
+  prompt: Why are assets deposited on an exchange counterparty risk?
+  objectives:
+  - 0
+- id: finance.custody-oes.ftx-lesson
+  subtopic: Money on an exchange is a loan to it
+  kind: fact
+  claim: When FTX stopped withdrawals in November 2022, customers with hedged, profitable positions still lost access to their deposits, because the exchange didn't have the assets.
+  prompt: What did FTX's collapse show about exchange deposits?
+  objectives:
+  - 0
+  requires:
+  - finance.custody-oes.exchange-deposit-is-loan
+- id: finance.custody-oes.three-part-custody-answer
+  subtopic: Money on an exchange is a loan to it
+  kind: procedure
+  claim: Keep as little on any exchange as trading needs with a per-venue limit, hold the rest with a qualified custodian in segregated accounts, and trade through off-exchange settlement where possible.
+  prompt: What is a desk's three-part answer to exchange counterparty risk?
+  objectives:
+  - 0
+  - 1
+  requires:
+  - finance.custody-oes.exchange-deposit-is-loan
+  - finance.risk-controls.venue-exposure-limit
+- id: finance.custody-oes.oes-mechanism
+  subtopic: Off-exchange settlement
+  kind: mechanism
+  claim: Under off-exchange settlement, assets stay in a segregated custodian account, pledged and locked, and the exchange mirrors them as trading credit; Copper ClearLoop and Ceffu MirrorX work this way.
+  prompt: How does off-exchange settlement let a desk trade without depositing on the exchange?
+  objectives:
+  - 1
+  requires:
+  - finance.custody-oes.exchange-deposit-is-loan
+- id: finance.custody-oes.oes-settlement-cycle
+  subtopic: Off-exchange settlement
+  kind: mechanism
+  claim: 'P&L builds up on the exchange and is settled with the custodian on a cycle, daily or more often: profit is paid into custody, losses paid from the pledged assets.'
+  prompt: How is P&L settled under OES?
+  objectives:
+  - 1
+  requires:
+  - finance.custody-oes.oes-mechanism
+- id: finance.custody-oes.oes-failure-release
+  subtopic: Off-exchange settlement
+  kind: mechanism
+  claim: If the exchange fails, the custodian releases the pledged assets back to the desk; if the desk defaults, it releases what is owed to the exchange.
+  prompt: What happens to pledged assets if the exchange fails?
+  objectives:
+  - 1
+  requires:
+  - finance.custody-oes.oes-mechanism
+- id: finance.custody-oes.oes-remaining-exposure
+  subtopic: Off-exchange settlement
+  kind: principle
+  claim: 'Under OES, the exposure left to an exchange is direct deposits plus profit since the last settlement: with 50m pledged and 300,000 a day, settled daily, about 300,000 worst case.'
+  prompt: What remains at risk to an exchange under off-exchange settlement?
+  objectives:
+  - 2
+  requires:
+  - finance.custody-oes.oes-settlement-cycle
+  - finance.custody-oes.oes-failure-release
+- id: finance.custody-oes.shorter-cycle-less-risk
+  subtopic: Off-exchange settlement
+  kind: principle
+  claim: Unsettled profit at risk scales with the settlement cycle, so moving from weekly to every 8 hours cuts it about 21-fold.
+  prompt: How does the settlement cycle change exposure under OES?
+  objectives:
+  - 2
+  requires:
+  - finance.custody-oes.oes-remaining-exposure
+- id: finance.custody-oes.oes-custodian-risk
+  subtopic: Off-exchange settlement
+  kind: tradeoff
+  claim: OES adds custodian risk and operational dependence on the custodian and its link to each exchange, so the custodian should be regulated and segregate client assets, with clear legal terms for each failure.
+  prompt: What risk does off-exchange settlement add?
+  objectives:
+  - 1
+  - 2
+  requires:
+  - finance.custody-oes.oes-mechanism
+- id: finance.custody-oes.pledge-entry
+  subtopic: In the ledger
+  kind: procedure
+  claim: A pledge moves assets from custodian available to custodian pledged for that venue, an entry between two of the desk's own asset accounts.
+  prompt: How does the ledger record pledging assets to a venue?
+  objectives:
+  - 3
+  requires:
+  - finance.custody-oes.oes-mechanism
+  - finance.balance-states.order-locks-funds
+- id: finance.custody-oes.mirrored-credit-memo
+  subtopic: In the ledger
+  kind: principle
+  claim: The exchange's mirrored trading credit is a memo balance, not an asset; adding it to assets counts the pledged amount twice.
+  prompt: How should the ledger record an exchange's mirrored credit under OES?
+  objectives:
+  - 3
+  requires:
+  - finance.custody-oes.pledge-entry
+- id: finance.custody-oes.unsettled-pnl-receivable
+  subtopic: In the ledger
+  kind: procedure
+  claim: Trading P&L on an OES venue goes to an unsettled P&L account per venue, a receivable or payable, which settlement clears into the custodian balance.
+  prompt: Where does unsettled P&L on an OES venue go in the ledger?
+  objectives:
+  - 3
+  requires:
+  - finance.custody-oes.oes-settlement-cycle
+  - finance.double-entry.five-account-types
+items:
+  custody-oes-check-1-v2:
+  - finance.custody-oes.oes-mechanism
+  custody-oes-check-2-v2:
+  - finance.custody-oes.shorter-cycle-less-risk
+  custody-oes-check-3-v2:
+  - finance.custody-oes.mirrored-credit-memo
+  custody-oes-fire-1-v2:
+  - finance.custody-oes.oes-remaining-exposure
+  custody-oes-fire-2-v2:
+  - finance.custody-oes.oes-mechanism
+  - finance.custody-oes.pledge-entry
+  custody-oes-fire-3-v2:
+  - finance.custody-oes.unsettled-pnl-receivable
+  custody-oes:b1:
+  - finance.custody-oes.oes-remaining-exposure
+  - finance.custody-oes.oes-failure-release
+  custody-oes:b3:
+  - finance.custody-oes.mirrored-credit-memo
+  - finance.custody-oes.pledge-entry
+  - finance.custody-oes.unsettled-pnl-receivable

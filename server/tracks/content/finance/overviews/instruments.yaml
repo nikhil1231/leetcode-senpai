@@ -1,0 +1,121 @@
+# The overview of one area of the Finance course. Format and rules: server/tutor/overviews.py and the system design
+# overviews (server/system_design_lessons/overviews/storage.yaml). Copy follows the Writing rules in CLAUDE.md.
+area: instruments
+title: Instruments, positions and P&L
+minutes: 30
+intro: |
+  This tour covers the four topics in this area, one short step each: a problem at Kestrel, the usual answer, its main drawback, and one fact worth keeping. Each step has something to try and ends with a quick check.
+
+  Kestrel's ledger from the first area records money exactly. This area is about what the desk does with it: the instruments it trades, the prices those are valued at, how profit is measured and explained, and how its strategies stretch collateral across venues. The full lessons go further, and the page keeps your place if you stop part-way.
+picture:
+  title: How a position becomes P&L at Kestrel
+  plain: true
+  nodes:
+    - {id: venue, label: Venue, kind: external, x: 0, y: 1, note: 'fills, funding, marks'}
+    - {id: positions, label: Positions, kind: service, x: 1, y: 0, note: 'quantity and cost basis'}
+    - {id: marks, label: Mark prices, kind: cache, x: 1, y: 2, note: 'index plus premium'}
+    - {id: journal, label: Journal, kind: db, x: 2, y: 1, note: 'fees, funding, interest'}
+    - {id: pnl, label: P&L attribution, kind: service, x: 3, y: 1, note: 'trading, fees, funding, FX'}
+  edges:
+    - [venue, positions]
+    - [venue, marks]
+    - [venue, journal]
+    - [positions, pnl]
+    - [marks, pnl]
+    - [journal, pnl]
+  paths:
+    - label: A day on a perp
+      steps:
+        - [venue, positions, 'Fills change the position and its average cost (step 3).']
+        - [venue, marks, 'The venue publishes a mark price from the index, not from its own last trade (step 2).']
+        - [venue, journal, 'Every 8 hours a funding payment arrives with no fill behind it, and gets its own entry (step 2).']
+        - [marks, pnl, 'Open positions are valued at mark for unrealised P&L, and each cost line comes from its own accounts (step 3).']
+picture_note: |
+  Press the path to follow a perp position through a day. Positions, marks and the journal each feed one part of the P&L, which is why each cost is kept in its own accounts.
+steps:
+  - lesson: instruments
+    title: Spot, margin, perpetuals and futures
+    minutes: 8
+    problem: |
+      Kestrel hedged 20 BTC with a short inverse perp and booked its P&L in USDT. The contract paid in BTC, so every report valued the hedge wrongly for weeks.
+    answer: |
+      **Spot** delivers the asset; **margin spot** adds a loan and interest. **Perpetuals** and **futures** are positions settled in cash. A **linear** perp pays quantity times price change in USDT. An **inverse** perp has a fixed dollar size per contract and pays in the coin: contracts × $100 × (1/entry − 1/exit).
+
+      Long $60,000 inverse from 60,000 gains 0.2 BTC at 75,000 but loses 0.333 BTC at 45,000. With coin collateral, a short inverse of the same dollar size holds its dollar value.
+    catch: |
+      Each P&L has to be recorded in the asset it's paid in. Delivery futures add expiry and a basis that converges to zero; short options add margin that grows as the market moves against them.
+    remember: |
+      Linear pays in the quote asset; inverse pays in the coin, on a curve.
+    use: instruments/b910
+    check: instruments/b1
+    later: [Margin spot and its loans, The annualised basis, Options and margin, What the ledger holds for each]
+    recap: Spot holds the asset; perps and futures are cash-settled positions, linear in USDT or inverse in the coin.
+
+  - lesson: perp-mechanics
+    title: Mark price and funding
+    minutes: 8
+    problem: |
+      Kestrel's venue balance fell a few thousand USDT a day with no fills to explain it. It was funding, and nothing in the ledger listened for it.
+    answer: |
+      A perp has three prices: **last** (its own latest trade), **index** (an average of spot on several venues) and **mark** (index plus a damped premium). Venues use the mark for unrealised P&L and liquidation, so a one-second wick can't close positions.
+
+      **Funding** is paid between longs and shorts every 8 hours on most venues: position × mark × rate. Positive means longs pay. Long 10 BTC at 60,000 and +0.01% costs 60 USDT a period.
+    catch: |
+      Funding moves cash with no trade, so the ledger needs a funding handler keyed on the funding id and its own expense and income accounts, or the balance drifts and the P&L hides a cost.
+    remember: |
+      Liquidation and valuation use the mark; funding is cash with no fill.
+    use: perp-mechanics/b910
+    check: perp-mechanics/b1
+    later: [How the funding rate is set, A day of funding, The handler that ignored funding, Valuing open positions]
+    recap: Last, index and mark prices; mark for valuation and liquidation; funding every few hours with its own entries.
+
+  - lesson: positions-pnl
+    title: Positions and P&L
+    minutes: 7
+    problem: |
+      Kestrel's arbitrage showed $400,000 profit for a quarter. Fees, funding and interest took a lot of it, and $55,000 came from USDT trading above a dollar.
+    answer: |
+      **Realised** P&L comes from closed positions; **unrealised** is what's held, at mark, minus its cost. **Weighted average cost** pools purchases; **FIFO** sells the oldest lot first. Buy at 60,000 and 64,000, sell one at 66,000, mark 63,000: WAC realises 4,000 with +1,000 unrealised, FIFO 6,000 with −1,000. Same total.
+
+      **Attribution** splits the total into trading, fees, funding, borrow interest and **currency translation** into dollars.
+    catch: |
+      Attribution only works if each cost was posted to its own accounts, and the lines must add up to the change in total equity, or something is missing.
+    remember: |
+      The cost-basis method changes the split, never the total.
+    use: positions-pnl/b910
+    check: positions-pnl/b1
+    later: [Mark-to-market entries, Translation on stablecoins, Producing the daily P&L, Valuing fees in other assets]
+    recap: Realised and unrealised, WAC and FIFO, and P&L explained line by line in the reporting currency.
+
+  - lesson: strategies
+    title: Strategies and the collateral they need
+    minutes: 7
+    problem: |
+      Kestrel's basis trade was long 10 BTC spot on Venue A and short 10 BTC perp on Venue B. BTC rose 10%, the desk was flat, and Venue B liquidated the short anyway.
+    answer: |
+      **Market making** earns the spread and rebates and manages **inventory** by skewing quotes. **Arbitrage** is flat in total but drains one venue and fills another, so the desk must **rebalance** through transfers. A **basis trade** is long spot and short a perp, **delta-neutral** in total.
+
+      But each venue margins only its own account. With 60,000 USDT on B against a 10 BTC short at 60,000, B liquidates at about 65,700, while A holds the matching gain.
+    catch: |
+      Moving A's profit to B takes time, so a transfer started late arrives after the liquidation. Size margin per venue, rebalance early, and reduce both legs together when time is short.
+    remember: |
+      Delta-neutral is a property of the desk; liquidation is a property of each venue account.
+    use: strategies/b910
+    check: strategies/b1
+    later: [Inventory skew, Rebalancing between venues, Unified accounts for hedges, The Sunday afternoon incident]
+    recap: Market making, arbitrage and basis trades each stress collateral differently, and venues margin accounts separately.
+finish:
+  check:
+    type: predict
+    prompt: |
+      Kestrel is long 5 BTC spot on Venue A and short 5 BTC perp on Venue B, and the desk's P&L for the day is zero. Venue B's balance has still fallen by 90 USDT with no fills. What is the likeliest reason?
+    choices:
+      - Funding on the short, paid while the rate was negative
+      - The perp's last price wicked down during the day
+      - A cost-basis change from average cost to FIFO
+      - Currency translation on B's USDT balance
+    answer: 0
+    reveal: |
+      When funding is negative, shorts pay longs, and the payment leaves B's balance without a fill. A wick on last price doesn't move cash, a cost-basis method changes the split of P&L but not the balance, and translation changes the dollar value of a balance, not the number of USDT in it.
+  text: |
+    That's the whole area. You don't need to remember all of it. The full lessons go through each piece properly, and each should feel familiar now.

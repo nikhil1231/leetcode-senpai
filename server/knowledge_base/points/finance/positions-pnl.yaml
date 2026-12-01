@@ -1,0 +1,165 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: positions-pnl
+source_hash: df8b1df3b7fee91e
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.positions-pnl.realised-pnl
+  subtopic: Realised and unrealised
+  kind: fact
+  claim: Realised P&L comes from positions you have closed; it is final and in cash, posted when the closing fill is posted.
+  prompt: What is realised P&L?
+  objectives:
+  - 0
+- id: finance.positions-pnl.unrealised-pnl
+  subtopic: Realised and unrealised
+  kind: fact
+  claim: Unrealised P&L is open positions valued at the current mark price minus their cost basis; it changes with every mark and isn't cash yet.
+  prompt: What is unrealised P&L?
+  objectives:
+  - 0
+  requires:
+  - finance.perp-mechanics.ledger-values-at-mark
+- id: finance.positions-pnl.mark-to-market-entry
+  subtopic: Realised and unrealised
+  kind: mechanism
+  claim: A ledger either posts mark-to-market entries at each valuation time against a revaluation account, or computes unrealised P&L from positions and marks; either way it is reported apart from realised.
+  prompt: How does a ledger handle unrealised P&L?
+  objectives:
+  - 0
+  requires:
+  - finance.positions-pnl.unrealised-pnl
+  - finance.double-entry.conversion-holds-unrealised-pnl
+- id: finance.positions-pnl.weighted-average-cost
+  subtopic: 'Cost basis: average or first in, first out'
+  kind: procedure
+  claim: 'Weighted average cost pools purchases: buying 1 BTC at 60,000 and 1 at 64,000 gives a basis of 62,000, so selling 1 at 66,000 realises 4,000.'
+  prompt: How does weighted average cost work out the cost of what you sell?
+  objectives:
+  - 1
+  requires:
+  - finance.positions-pnl.realised-pnl
+- id: finance.positions-pnl.fifo-cost-basis
+  subtopic: 'Cost basis: average or first in, first out'
+  kind: procedure
+  claim: 'FIFO sells the oldest lot first: after buying at 60,000 and 64,000, selling 1 BTC at 66,000 realises 6,000 and leaves the 64,000 lot held.'
+  prompt: How does FIFO work out the cost of what you sell?
+  objectives:
+  - 1
+  requires:
+  - finance.positions-pnl.realised-pnl
+- id: finance.positions-pnl.basis-method-same-total
+  subtopic: 'Cost basis: average or first in, first out'
+  kind: principle
+  claim: WAC and FIFO give the same total P&L; the method only moves P&L between realised and unrealised, and once the position is flat they agree.
+  prompt: Does the cost-basis method change total P&L?
+  objectives:
+  - 1
+  requires:
+  - finance.positions-pnl.weighted-average-cost
+  - finance.positions-pnl.fifo-cost-basis
+  - finance.positions-pnl.unrealised-pnl
+- id: finance.positions-pnl.desks-prefer-wac
+  subtopic: 'Cost basis: average or first in, first out'
+  kind: tradeoff
+  claim: Trading desks usually use average cost for positions because it is one number per position and cheap to update on every fill; FIFO needs a queue of lots, and may be needed separately for tax.
+  prompt: Why do many desks use average cost for positions?
+  objectives:
+  - 1
+  requires:
+  - finance.positions-pnl.weighted-average-cost
+  - finance.positions-pnl.fifo-cost-basis
+- id: finance.positions-pnl.pnl-attribution-lines
+  subtopic: 'Explaining P&L: attribution'
+  kind: fact
+  claim: A crypto desk's P&L attribution splits the total into trading, fees and rebates, funding, borrow interest and currency translation into the reporting currency.
+  prompt: What lines does a crypto desk's P&L attribution report?
+  objectives:
+  - 2
+  requires:
+  - finance.positions-pnl.realised-pnl
+  - finance.positions-pnl.unrealised-pnl
+- id: finance.positions-pnl.attribution-from-accounts
+  subtopic: 'Explaining P&L: attribution'
+  kind: principle
+  claim: Attribution is mostly a report over the ledger's accounts for the period, which only works if fees, funding and interest were posted to their own accounts.
+  prompt: Why should fees, funding and interest each have their own accounts?
+  objectives:
+  - 2
+  requires:
+  - finance.positions-pnl.pnl-attribution-lines
+  - finance.perp-mechanics.funding-own-accounts
+- id: finance.positions-pnl.attribution-sums-to-equity
+  subtopic: 'Explaining P&L: attribution'
+  kind: procedure
+  claim: The attribution lines must add up to the change in the desk's total equity in the reporting currency; a difference means something was missed or misposted.
+  prompt: How do you check that P&L attribution is complete?
+  objectives:
+  - 2
+  requires:
+  - finance.positions-pnl.pnl-attribution-lines
+- id: finance.positions-pnl.pnl-single-cutoff
+  subtopic: 'Explaining P&L: attribution'
+  kind: procedure
+  claim: 'Daily P&L is computed at one cut-off: fix the marks and prices, take positions and balances from the ledger, value positions at mark, sum fees, funding and interest, then translate into dollars.'
+  prompt: What comes first when producing a daily P&L?
+  objectives:
+  - 2
+  requires:
+  - finance.positions-pnl.pnl-attribution-lines
+- id: finance.positions-pnl.currency-translation
+  subtopic: The reporting currency
+  kind: mechanism
+  claim: 'Currency translation is the change in value of non-reporting-currency balances: 30m USDT moving from 0.9996 to 1.0003 dollars is $21,000 of P&L with no trades.'
+  prompt: What is currency translation in a desk's P&L?
+  objectives:
+  - 3
+  requires:
+  - finance.positions-pnl.pnl-attribution-lines
+- id: finance.positions-pnl.usdt-not-exactly-dollar
+  subtopic: The reporting currency
+  kind: principle
+  claim: USDT is close to a dollar but not exactly, so valuing it at 1.0000 hides translation P&L inside trading P&L.
+  prompt: Why value USDT at a market price rather than exactly one dollar?
+  objectives:
+  - 3
+  requires:
+  - finance.positions-pnl.currency-translation
+- id: finance.positions-pnl.fee-valued-at-charge-time
+  subtopic: The reporting currency
+  kind: principle
+  claim: A fee paid in BTC or a venue token is recorded in the asset charged and valued in dollars at the price when it was charged.
+  prompt: How is a fee paid in BTC valued in the reporting currency?
+  objectives:
+  - 2
+  - 3
+  requires:
+  - finance.trade-lifecycle.fee-valued-at-fill-time
+items:
+  positions-pnl-check-1-v2:
+  - finance.positions-pnl.weighted-average-cost
+  positions-pnl-check-2-v2:
+  - finance.positions-pnl.basis-method-same-total
+  positions-pnl-check-3-v2:
+  - finance.positions-pnl.currency-translation
+  positions-pnl-fire-1-v2:
+  - finance.positions-pnl.unrealised-pnl
+  positions-pnl-fire-2-v2:
+  - finance.positions-pnl.attribution-sums-to-equity
+  positions-pnl-fire-3-v2:
+  - finance.positions-pnl.desks-prefer-wac
+  positions-pnl:b1:
+  - finance.positions-pnl.fifo-cost-basis
+  - finance.positions-pnl.weighted-average-cost
+  positions-pnl:b3:
+  - finance.positions-pnl.currency-translation
+  - finance.positions-pnl.usdt-not-exactly-dollar
+  positions-pnl:b4:
+  - finance.positions-pnl.pnl-single-cutoff
+  - finance.positions-pnl.attribution-sums-to-equity

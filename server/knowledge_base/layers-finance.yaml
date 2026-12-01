@@ -12,3 +12,39 @@ trade-lifecycle:
 reference-data:
   map: [instrument-vs-asset, canonical-instrument-ids, no-binary-floats, asset-decimal-places, dust-accumulates]
   depth: [versioned-reference-data, network-variants, rounding-account, exact-representations]
+instruments:
+  map: [spot-holds-asset, perps-cash-settled, linear-pnl, inverse-pays-in-coin, inverse-pnl-nonlinear]
+  depth: [annualised-basis, book-pnl-in-settlement-asset, long-inverse-doubly-long, delivery-future-expiry]
+perp-mechanics:
+  map: [three-perp-prices, mark-for-liquidation, funding-between-traders, funding-sign, funding-no-fill]
+  depth: [funding-rate-set, isolated-long-liq-price, funding-anchors-perp, last-price-wicks]
+positions-pnl:
+  map: [realised-pnl, unrealised-pnl, basis-method-same-total, pnl-attribution-lines, currency-translation]
+  depth: [mark-to-market-entry, pnl-single-cutoff, desks-prefer-wac, fee-valued-at-charge-time]
+strategies:
+  map: [market-making-spread, cross-venue-arbitrage, arbitrage-drains-venues, basis-trade, venues-margin-own-account]
+  depth: [inventory-skew, market-making-ledger-load, unified-account-hedge, short-leg-liq-price]
+margin-modes:
+  map: [initial-margin, maintenance-margin, isolated-margin, cross-margin, portfolio-margin]
+  depth: [maintenance-tiers, margin-ledger-per-mode, compute-ratio-yourself, im-at-leverage]
+collateral:
+  map: [haircut-definition, collateral-value-formula, tiered-haircuts, auto-borrow, hourly-interest]
+  depth: [missed-interest-breaks, haircut-change-risk, collateral-choice-tradeoff, tier-diminishing-margin]
+liquidations:
+  map: [margin-equity, margin-ratio, collateral-fall-moves-liq, partial-liquidation, insurance-fund, auto-deleveraging]
+  depth: [bankrupt-deficit-not-receivable, liq-price-from-equity, worked-margin-ratio, liquidation-fills]
+risk-controls:
+  map: [gross-exposure, net-exposure, venue-concentration, pre-trade-checks-list, kill-switch]
+  depth: [knight-capital, circuit-breaker, venue-exposure-limit, pre-trade-in-gateway]
+custody-oes:
+  map: [exchange-deposit-is-loan, oes-mechanism, oes-settlement-cycle, oes-remaining-exposure]
+  depth: [oes-custodian-risk, pledge-entry, unsettled-pnl-receivable, ftx-lesson]
+capital-mobility:
+  map: [withdrawal-path, confirmations, reorg, ethereum-finality, credit-below-reorg-depth]
+  depth: [protocol-as-venue, choose-threshold, signing-policy, lending-protocol-rules]
+reconciliation:
+  map: [four-sources, timing-differences, soft-check, persistence-filters-timing, hard-reconciliation]
+  depth: [noisy-alerts-ignored, soft-checks-dont-prove, source-authority]
+breaks:
+  map: [four-break-kinds, timing-break, missing-non-trade-events, break-sign, triage-order]
+  depth: [break-log, open-break-handling, pull-full-income-history, unknown-records-alert]

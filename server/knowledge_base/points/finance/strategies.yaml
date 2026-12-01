@@ -1,0 +1,175 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: strategies
+source_hash: 1dd5a0b592852e20
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.strategies.market-making-spread
+  subtopic: Market making
+  kind: mechanism
+  claim: A market maker rests buy and sell orders on both sides of the book and earns the spread between them, plus maker rebates where the venue pays them, without wanting a view on price.
+  prompt: How does a market maker make money?
+  objectives:
+  - 0
+  - 1
+  requires:
+  - finance.trade-lifecycle.maker-rebate
+- id: finance.strategies.inventory
+  subtopic: Market making
+  kind: fact
+  claim: A market maker's inventory is the net position left when its buys and sells don't balance, for example after a run of sells into its bids.
+  prompt: What is a market maker's inventory?
+  objectives:
+  - 1
+  requires:
+  - finance.strategies.market-making-spread
+- id: finance.strategies.inventory-skew
+  subtopic: Market making
+  kind: mechanism
+  claim: 'To reduce inventory a market maker skews its quotes: when long it lowers both prices a little so its sells fill more than its buys.'
+  prompt: What does skewing quotes mean for a market maker that is long?
+  objectives:
+  - 1
+  requires:
+  - finance.strategies.inventory
+- id: finance.strategies.market-making-ledger-load
+  subtopic: Market making
+  kind: principle
+  claim: Market making produces a huge number of small fills with fees or rebates, so fee accounting and rounding matter most, and on perps it pays funding on whatever inventory it holds.
+  prompt: What does market making demand of the ledger?
+  objectives:
+  - 1
+  requires:
+  - finance.strategies.inventory
+  - finance.reference-data.dust-accumulates
+  - finance.perp-mechanics.funding-amount
+- id: finance.strategies.cross-venue-arbitrage
+  subtopic: Cross-venue arbitrage
+  kind: mechanism
+  claim: Cross-venue arbitrage buys where a price is lower and sells where it is higher at the same moment, keeping the difference less fees.
+  prompt: What does cross-venue arbitrage do?
+  objectives:
+  - 0
+- id: finance.strategies.arbitrage-drains-venues
+  subtopic: Cross-venue arbitrage
+  kind: principle
+  claim: Repeated one-way arbitrage is flat in total but drains one venue of the quote asset and the other of the base asset until the strategy has to stop.
+  prompt: What does repeated one-way arbitrage do to venue balances?
+  objectives:
+  - 2
+  requires:
+  - finance.strategies.cross-venue-arbitrage
+- id: finance.strategies.rebalancing-in-transit
+  subtopic: Cross-venue arbitrage
+  kind: procedure
+  claim: Rebalancing moves assets back between venues by withdrawals that sit in transit for minutes to hours and cost network fees, so the ledger must show per-venue balances, in-transit items and drain rates in time to plan it.
+  prompt: What does the ledger need to show to plan arbitrage rebalancing?
+  objectives:
+  - 2
+  requires:
+  - finance.strategies.arbitrage-drains-venues
+  - finance.balance-states.transfer-two-entries
+- id: finance.strategies.basis-trade
+  subtopic: Basis trading and delta neutrality
+  kind: fact
+  claim: A basis (cash-and-carry) trade is long spot and short a perp or future of the same size, earning the basis or positive funding with no net price exposure.
+  prompt: What does a basis trade hold?
+  objectives:
+  - 0
+  requires:
+  - finance.instruments.basis-converges
+  - finance.perp-mechanics.funding-sign
+- id: finance.strategies.delta-neutral
+  subtopic: Basis trading and delta neutrality
+  kind: fact
+  claim: Delta is the desk's price sensitivity; long 10 BTC spot and short 10 BTC perp has zero delta, because a 1,000 move gains and loses 10,000 on the two legs.
+  prompt: What does delta-neutral mean?
+  objectives:
+  - 0
+  - 3
+  requires:
+  - finance.strategies.basis-trade
+- id: finance.strategies.venues-margin-own-account
+  subtopic: Basis trading and delta neutrality
+  kind: principle
+  claim: Delta neutrality is a property of the desk, but each venue margins only its own account, so the losing leg must post real cash on its own venue while the winning leg's gain sits elsewhere.
+  prompt: Why can a delta-neutral desk be liquidated?
+  objectives:
+  - 3
+  requires:
+  - finance.strategies.delta-neutral
+- id: finance.strategies.short-leg-liq-price
+  subtopic: Basis trading and delta neutrality
+  kind: procedure
+  claim: A 10 BTC short at 60,000 with 60,000 USDT margin and 0.5% maintenance is liquidated where 60,000 − 10 × (P − 60,000) = 0.05 × P, about 65,672, a rally under 10%.
+  prompt: Where is a 10 BTC short at 60,000 with 60,000 USDT margin liquidated?
+  objectives:
+  - 3
+  requires:
+  - finance.strategies.venues-margin-own-account
+  - finance.perp-mechanics.isolated-long-liq-price
+- id: finance.strategies.liquidation-leaves-unhedged
+  subtopic: Basis trading and delta neutrality
+  kind: principle
+  claim: Once one venue liquidates the short leg, the desk is left with an unhedged long on the other venue, exposed to the next move.
+  prompt: What is the desk left with after the short leg of a basis trade is liquidated?
+  objectives:
+  - 3
+  requires:
+  - finance.strategies.venues-margin-own-account
+- id: finance.strategies.size-margin-per-venue
+  subtopic: What keeps the hedge alive
+  kind: procedure
+  claim: Size each venue's collateral for the move it must survive alone, including the time to move money in, and rebalance as its margin ratio rises, not near 100%.
+  prompt: How should a desk size margin for a hedge split across venues?
+  objectives:
+  - 3
+  requires:
+  - finance.strategies.venues-margin-own-account
+  - finance.balance-states.transfer-time-estimate
+- id: finance.strategies.reduce-both-legs
+  subtopic: What keeps the hedge alive
+  kind: procedure
+  claim: 'When time is short, reduce both legs by the same amount: it keeps the desk neutral and cuts the losing venue''s margin requirement at once, while a transfer is still in transit.'
+  prompt: What helps immediately when the short leg nears liquidation and a transfer takes 20 minutes?
+  objectives:
+  - 3
+  requires:
+  - finance.strategies.venues-margin-own-account
+  - finance.strategies.delta-neutral
+- id: finance.strategies.unified-account-hedge
+  subtopic: What keeps the hedge alive
+  kind: tradeoff
+  claim: Holding both legs in one unified account under portfolio margin lets the venue count the spot against the short, at the cost of concentrating the money on one venue.
+  prompt: How does a unified account help a basis trade?
+  objectives:
+  - 3
+  requires:
+  - finance.strategies.venues-margin-own-account
+items:
+  strategies-check-1-v2:
+  - finance.strategies.venues-margin-own-account
+  strategies-check-2-v2:
+  - finance.strategies.rebalancing-in-transit
+  - finance.strategies.arbitrage-drains-venues
+  strategies-check-3-v2:
+  - finance.strategies.inventory-skew
+  strategies-fire-1-v2:
+  - finance.strategies.basis-trade
+  strategies-fire-2-v2:
+  - finance.strategies.inventory
+  strategies-fire-3-v2:
+  - finance.strategies.reduce-both-legs
+  strategies:b1:
+  - finance.strategies.arbitrage-drains-venues
+  - finance.strategies.rebalancing-in-transit
+  strategies:b3:
+  - finance.strategies.reduce-both-legs
+  - finance.strategies.venues-margin-own-account
+  - finance.strategies.size-margin-per-venue

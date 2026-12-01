@@ -1,0 +1,175 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: margin-modes
+source_hash: d8ee2ffccb6134f1
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.margin-modes.margin-definition
+  subtopic: Introduction
+  kind: fact
+  claim: Margin is the collateral a venue holds against positions that can lose more than was paid to open them.
+  prompt: What is margin?
+  objectives:
+  - 0
+- id: finance.margin-modes.initial-margin
+  subtopic: Initial and maintenance margin
+  kind: fact
+  claim: 'Initial margin is what you need to open a position, set by leverage: at 10x it is 10% of the position''s value, 60,000 USDT for $600,000.'
+  prompt: What is initial margin?
+  objectives:
+  - 0
+  requires:
+  - finance.margin-modes.margin-definition
+- id: finance.margin-modes.maintenance-margin
+  subtopic: Initial and maintenance margin
+  kind: fact
+  claim: Maintenance margin is the minimum an account must keep while a position is open, often 0.5% to a few percent of its value; falling to it triggers liquidation.
+  prompt: What is maintenance margin?
+  objectives:
+  - 0
+  requires:
+  - finance.margin-modes.margin-definition
+- id: finance.margin-modes.maintenance-tiers
+  subtopic: Initial and maintenance margin
+  kind: principle
+  claim: Maintenance rates rise in tiers for larger positions, because a large position takes longer to close without moving the price.
+  prompt: Why do maintenance margin rates rise for large positions?
+  objectives:
+  - 0
+  requires:
+  - finance.margin-modes.maintenance-margin
+- id: finance.margin-modes.margin-backing-sets-liq
+  subtopic: Initial and maintenance margin
+  kind: principle
+  claim: Leverage alone doesn't set the liquidation price; the margin actually backing the position does, and that depends on the margin mode.
+  prompt: What decides a position's liquidation price besides its entry?
+  objectives:
+  - 0
+  - 1
+  requires:
+  - finance.margin-modes.maintenance-margin
+  - finance.perp-mechanics.isolated-long-liq-price
+- id: finance.margin-modes.isolated-margin
+  subtopic: Three modes
+  kind: mechanism
+  claim: 'Isolated margin backs a position with a fixed amount set aside for it alone: its loss is capped there, but it can be liquidated while the account holds money elsewhere.'
+  prompt: What backs a position under isolated margin?
+  objectives:
+  - 1
+  requires:
+  - finance.margin-modes.margin-backing-sets-liq
+- id: finance.margin-modes.cross-margin
+  subtopic: Three modes
+  kind: mechanism
+  claim: Cross margin lets positions share the account's whole balance in the margin asset, so each survives larger moves, but one bad position can drain the margin the others need.
+  prompt: What can a losing position draw on under cross margin?
+  objectives:
+  - 1
+  requires:
+  - finance.margin-modes.margin-backing-sets-liq
+- id: finance.margin-modes.portfolio-margin
+  subtopic: Three modes
+  kind: mechanism
+  claim: Portfolio or unified margin values every asset in the account at a haircut and margins the account's overall risk, often by testing it under a set of price moves (SPAN-style), so hedges offset.
+  prompt: How does portfolio margin compute the requirement?
+  objectives:
+  - 1
+  - 2
+  requires:
+  - finance.margin-modes.cross-margin
+- id: finance.margin-modes.hedge-under-three-modes
+  subtopic: Three modes
+  kind: principle
+  claim: For 10 BTC spot, 60,000 USDT and a 10 BTC short perp at 60,000, cross liquidates around +9.5% (about 65,672), isolated with 30,000 sooner, and portfolio margin practically never, because it counts the spot.
+  prompt: How does one spot-and-perp hedge fare under isolated, cross and portfolio margin?
+  objectives:
+  - 2
+  requires:
+  - finance.margin-modes.isolated-margin
+  - finance.margin-modes.cross-margin
+  - finance.margin-modes.portfolio-margin
+- id: finance.margin-modes.choose-isolated
+  subtopic: Choosing a mode
+  kind: tradeoff
+  claim: Isolated suits a new or experimental strategy whose loss must be capped, at the cost of liquidations more capital would have prevented.
+  prompt: When is isolated margin the right choice?
+  objectives:
+  - 3
+  requires:
+  - finance.margin-modes.isolated-margin
+- id: finance.margin-modes.choose-cross
+  subtopic: Choosing a mode
+  kind: tradeoff
+  claim: Cross suits a set of positions that should share one buffer, such as a market maker's perps.
+  prompt: When is cross margin the right choice?
+  objectives:
+  - 3
+  requires:
+  - finance.margin-modes.cross-margin
+- id: finance.margin-modes.choose-portfolio
+  subtopic: Choosing a mode
+  kind: tradeoff
+  claim: 'Portfolio margin suits hedged books such as basis trades and options, but links everything: a fall in one asset or a change in the venue''s parameters moves the whole account''s requirement.'
+  prompt: What are the benefit and the risk of portfolio margin?
+  objectives:
+  - 3
+  requires:
+  - finance.margin-modes.portfolio-margin
+- id: finance.margin-modes.margin-ledger-per-mode
+  subtopic: What the ledger tracks
+  kind: procedure
+  claim: 'The ledger keeps margin as state per mode: an account per isolated position, the cross margin balance with unrealised P&L at mark, or under portfolio margin every asset, its haircut value and the venue''s requirement read from its API.'
+  prompt: What must the ledger track about margin for each mode?
+  objectives:
+  - 3
+  requires:
+  - finance.margin-modes.isolated-margin
+  - finance.margin-modes.cross-margin
+  - finance.balance-states.states-as-subaccounts
+- id: finance.margin-modes.compute-ratio-yourself
+  subtopic: What the ledger tracks
+  kind: principle
+  claim: The desk should compute the margin ratio itself as well as reading the venue's, to check it and to alert well before 100%.
+  prompt: Why compute the margin ratio yourself as well as reading it from the venue?
+  objectives:
+  - 3
+  requires:
+  - finance.margin-modes.maintenance-margin
+- id: finance.margin-modes.im-at-leverage
+  subtopic: Initial and maintenance margin
+  kind: procedure
+  claim: 'Initial margin is position value divided by leverage: 25 BTC at 60,000 at 20x needs 1,500,000 / 20 = 75,000 USDT.'
+  prompt: How do you compute initial margin at a given leverage?
+  objectives:
+  - 0
+  requires:
+  - finance.margin-modes.initial-margin
+items:
+  margin-modes-check-1-v2:
+  - finance.margin-modes.initial-margin
+  margin-modes-check-2-v2:
+  - finance.margin-modes.isolated-margin
+  margin-modes-check-3-v2:
+  - finance.margin-modes.portfolio-margin
+  margin-modes-fire-1-v2:
+  - finance.margin-modes.maintenance-margin
+  margin-modes-fire-2-v2:
+  - finance.margin-modes.isolated-margin
+  margin-modes-fire-3-v2:
+  - finance.margin-modes.cross-margin
+  margin-modes:b1:
+  - finance.margin-modes.im-at-leverage
+  - finance.margin-modes.initial-margin
+  margin-modes:b3:
+  - finance.margin-modes.hedge-under-three-modes
+  - finance.margin-modes.portfolio-margin
+  margin-modes:b5:
+  - finance.margin-modes.choose-isolated
+  - finance.margin-modes.choose-cross
+  - finance.margin-modes.choose-portfolio

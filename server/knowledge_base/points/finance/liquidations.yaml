@@ -1,0 +1,164 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: liquidations
+source_hash: f6be88ba861ef22a
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.liquidations.margin-equity
+  subtopic: Margin equity and the margin ratio
+  kind: fact
+  claim: Margin equity is collateral at its haircut value plus unrealised P&L at mark, minus anything borrowed.
+  prompt: What is margin equity?
+  objectives:
+  - 0
+  requires:
+  - finance.collateral.collateral-value-formula
+  - finance.positions-pnl.unrealised-pnl
+- id: finance.liquidations.margin-ratio
+  subtopic: Margin equity and the margin ratio
+  kind: fact
+  claim: The margin ratio is maintenance margin divided by margin equity, and the venue liquidates at 100%; some venues invert it (equity over maintenance, liquidating at 1), so store each venue's definition.
+  prompt: What is the margin ratio, and when does the venue liquidate?
+  objectives:
+  - 0
+  requires:
+  - finance.liquidations.margin-equity
+  - finance.margin-modes.maintenance-margin
+- id: finance.liquidations.worked-margin-ratio
+  subtopic: Margin equity and the margin ratio
+  kind: procedure
+  claim: 100 ETH at 3,000 counted at 90% is 270,000 of collateral; a long 20 BTC at 60,000 with 2.5% maintenance needs 30,000, a margin ratio of 11.1%.
+  prompt: What is the margin ratio of 100 ETH at 90% backing a long 20 BTC at 60,000 with 2.5% maintenance?
+  objectives:
+  - 0
+  requires:
+  - finance.liquidations.margin-ratio
+- id: finance.liquidations.liq-price-from-equity
+  subtopic: Margin equity and the margin ratio
+  kind: procedure
+  claim: 'The liquidation price solves collateral + qty × (P − entry) = maintenance rate × qty × P: 270,000 behind 20 BTC long at 60,000 and 2.5% gives about 47,692.'
+  prompt: How do you find a long's liquidation price in a multi-asset account?
+  objectives:
+  - 0
+  - 1
+  requires:
+  - finance.liquidations.margin-equity
+  - finance.margin-modes.margin-backing-sets-liq
+- id: finance.liquidations.collateral-fall-moves-liq
+  subtopic: When the collateral falls
+  kind: principle
+  claim: 'A fall in collateral raises the margin ratio and moves every position''s liquidation price closer, even with no move in that position''s market: ETH down 15% moves the BTC liquidation price from about 47,700 to 49,800.'
+  prompt: How does a fall in ETH collateral affect a BTC position's liquidation price?
+  objectives:
+  - 1
+  requires:
+  - finance.liquidations.liq-price-from-equity
+- id: finance.liquidations.stress-correlated
+  subtopic: When the collateral falls
+  kind: principle
+  claim: Collateral and positions often fall together; with ETH and BTC both down 15%, the example account's ratio rises to about 52%, 2.4% from liquidation, so stress them together.
+  prompt: Why stress collateral and positions together?
+  objectives:
+  - 1
+  requires:
+  - finance.liquidations.collateral-fall-moves-liq
+- id: finance.liquidations.margin-call
+  subtopic: What the venue does at 100%
+  kind: fact
+  claim: Many venues warn at a margin call level below 100%, such as 70% or 80%, the desk's last chance to add collateral or cut the position.
+  prompt: What is a margin call?
+  objectives:
+  - 2
+  requires:
+  - finance.liquidations.margin-ratio
+- id: finance.liquidations.partial-liquidation
+  subtopic: What the venue does at 100%
+  kind: mechanism
+  claim: At 100% the venue cancels open orders and closes just enough of the position, charging a liquidation fee, to bring the ratio back under 100%; closing part cuts maintenance in proportion.
+  prompt: What does a partial liquidation do?
+  objectives:
+  - 2
+  requires:
+  - finance.liquidations.margin-ratio
+- id: finance.liquidations.full-liquidation
+  subtopic: What the venue does at 100%
+  kind: mechanism
+  claim: If closing part of a position isn't enough to restore the ratio, the venue takes over and closes all of it.
+  prompt: When does a venue fully liquidate a position?
+  objectives:
+  - 2
+  requires:
+  - finance.liquidations.partial-liquidation
+- id: finance.liquidations.insurance-fund
+  subtopic: What the venue does at 100%
+  kind: mechanism
+  claim: If an account's equity is below zero after its position is closed, it is bankrupt, and the venue's insurance fund, built from past liquidation fees, pays the deficit to the traders on the other side.
+  prompt: What pays a bankrupt account's deficit first?
+  objectives:
+  - 2
+  requires:
+  - finance.liquidations.full-liquidation
+- id: finance.liquidations.auto-deleveraging
+  subtopic: What the venue does at 100%
+  kind: mechanism
+  claim: 'When the insurance fund can''t cover a deficit, the venue auto-deleverages: it closes opposing profitable positions, most profitable and leveraged first, at the bankruptcy price.'
+  prompt: What is auto-deleveraging?
+  objectives:
+  - 2
+  requires:
+  - finance.liquidations.insurance-fund
+- id: finance.liquidations.adl-breaks-hedges
+  subtopic: What the venue does at 100%
+  kind: principle
+  claim: ADL can close a desk's profitable leg without warning on a crash day, leaving the other leg of a hedge unhedged, so ADL fills need an immediate alert.
+  prompt: Why is ADL a risk to a hedged desk?
+  objectives:
+  - 2
+  - 3
+  requires:
+  - finance.liquidations.auto-deleveraging
+  - finance.strategies.delta-neutral
+- id: finance.liquidations.liquidation-fills
+  subtopic: In the ledger
+  kind: procedure
+  claim: Liquidation fills are made by the venue and must be recognised and posted with their realised P&L; the liquidation fee goes to its own expense account so attribution shows it.
+  prompt: How should liquidation fills and fees be posted?
+  objectives:
+  - 3
+  requires:
+  - finance.liquidations.partial-liquidation
+  - finance.positions-pnl.attribution-from-accounts
+- id: finance.liquidations.bankrupt-deficit-not-receivable
+  subtopic: In the ledger
+  kind: fact
+  claim: A bankruptcy leaves the account at zero; any deficit is the venue's, not a receivable in the desk's ledger.
+  prompt: How does a desk record a deficit left by a bankrupt account?
+  objectives:
+  - 3
+  requires:
+  - finance.liquidations.insurance-fund
+items:
+  liquidations-check-1-v2:
+  - finance.liquidations.margin-ratio
+  liquidations-check-2-v2:
+  - finance.liquidations.collateral-fall-moves-liq
+  liquidations-check-3-v2:
+  - finance.liquidations.auto-deleveraging
+  - finance.liquidations.insurance-fund
+  liquidations-fire-1-v2:
+  - finance.liquidations.margin-equity
+  liquidations-fire-2-v2:
+  - finance.liquidations.insurance-fund
+  liquidations-fire-3-v2:
+  - finance.liquidations.liquidation-fills
+  liquidations:b1:
+  - finance.liquidations.collateral-fall-moves-liq
+  - finance.liquidations.liq-price-from-equity
+  liquidations:b3:
+  - finance.liquidations.liq-price-from-equity

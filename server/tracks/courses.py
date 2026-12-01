@@ -91,9 +91,15 @@ COURSES = {
     'finance': {
         'categories': [
             ('ledgers', 'Ledgers and financial state', 'How a desk records money so none is lost, counted twice or quietly changed.'),
+            ('instruments', 'Instruments, positions and P&L', 'What a desk trades, how each instrument pays, and how profit is measured and explained.'),
+            ('margin', 'Collateral, margin and risk', 'How venues lend against collateral, when they liquidate, and how a desk stays clear of it.'),
+            ('custody', 'Custody and reconciliation', 'Where the money actually sits, how it moves, and how the ledger is proved against every source.'),
         ],
         'order': {
             'ledgers': ['double-entry', 'balance-states', 'trade-lifecycle', 'reference-data'],
+            'instruments': ['instruments', 'perp-mechanics', 'positions-pnl', 'strategies'],
+            'margin': ['margin-modes', 'collateral', 'liquidations', 'risk-controls'],
+            'custody': ['custody-oes', 'capital-mobility', 'reconciliation', 'breaks'],
         },
     },
 }

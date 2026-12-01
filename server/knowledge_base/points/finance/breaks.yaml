@@ -1,0 +1,166 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: breaks
+source_hash: 53ece83859fe438a
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.breaks.four-break-kinds
+  subtopic: Four kinds of break
+  kind: fact
+  claim: Reconciliation breaks are almost always timing, a missing non-trade event, precision, or an external change made by the venue.
+  prompt: What are the four kinds of reconciliation break?
+  objectives:
+  - 0
+  requires:
+  - finance.reconciliation.hard-reconciliation
+- id: finance.breaks.timing-break
+  subtopic: Four kinds of break
+  kind: fact
+  claim: A timing break is an item on one side only, near the cut-off or in flight, that clears by itself once both sides are cut by event time; it needs no entry.
+  prompt: What is a timing break and how is it fixed?
+  objectives:
+  - 0
+  - 2
+  requires:
+  - finance.breaks.four-break-kinds
+  - finance.reconciliation.cutoff-by-event-time
+- id: finance.breaks.missing-non-trade-events
+  subtopic: Four kinds of break
+  kind: fact
+  claim: 'Missing non-trade events are venue cash movements with no ledger entry: funding, borrow interest, VIP rebates, airdrops, liquidation or ADL fees.'
+  prompt: Which events are typical missing non-trade events?
+  objectives:
+  - 0
+  requires:
+  - finance.breaks.four-break-kinds
+  - finance.perp-mechanics.funding-no-fill
+- id: finance.breaks.precision-break
+  subtopic: Four kinds of break
+  kind: fact
+  claim: A precision break is many tiny differences in the same direction from rounding or floats, fixed by posting the venue's reported amounts and booking remainders to a rounding account.
+  prompt: What does a precision break look like?
+  objectives:
+  - 0
+  - 2
+  requires:
+  - finance.breaks.four-break-kinds
+  - finance.reference-data.post-venue-amounts
+- id: finance.breaks.external-change-break
+  subtopic: Four kinds of break
+  kind: fact
+  claim: 'An external change is something the venue changed without the desk''s systems knowing: a fee tier, a symbol, a delisting, a stuck or returned withdrawal.'
+  prompt: What is an external-change break?
+  objectives:
+  - 0
+  requires:
+  - finance.breaks.four-break-kinds
+- id: finance.breaks.break-sign
+  subtopic: Four kinds of break
+  kind: principle
+  claim: If the ledger is higher than the venue, the venue took money the ledger doesn't know about (fees, funding, interest, withdrawals); if lower, the venue credited something (rebates, airdrops, deposits, funding received).
+  prompt: What does the sign of a break tell you?
+  objectives:
+  - 1
+  requires:
+  - finance.breaks.four-break-kinds
+- id: finance.breaks.triage-order
+  subtopic: Triage order
+  kind: procedure
+  claim: 'Triage cheapest first: timing and items in flight, then the venue''s full income history for non-trade events, then external changes such as implied fee rates and symbol changes, then precision.'
+  prompt: In what order should a large break be triaged?
+  objectives:
+  - 1
+  requires:
+  - finance.breaks.four-break-kinds
+  - finance.breaks.break-sign
+- id: finance.breaks.pull-full-income-history
+  subtopic: Triage order
+  kind: procedure
+  claim: To find missing non-trade events, pull the venue's full income or transaction history for the period, not just fills, and match it by type.
+  prompt: Where do you look for missing non-trade events?
+  objectives:
+  - 1
+  requires:
+  - finance.breaks.missing-non-trade-events
+- id: finance.breaks.implied-fee-rate
+  subtopic: Triage order
+  kind: procedure
+  claim: Compare each fill's implied fee rate with the expected tier to find a silent tier change.
+  prompt: How do you detect a silent fee-tier change?
+  objectives:
+  - 1
+  - 2
+  requires:
+  - finance.breaks.external-change-break
+  - finance.trade-lifecycle.vip-tiers
+- id: finance.breaks.fix-is-an-entry
+  subtopic: Working the 50,000
+  kind: principle
+  claim: Every explained break is fixed with a correcting entry, never an edit, and the explained amount comes off the break.
+  prompt: How is an explained break fixed in the ledger?
+  objectives:
+  - 2
+  requires:
+  - finance.double-entry.never-edit-history
+- id: finance.breaks.fifty-k-worked
+  subtopic: Working the 50,000
+  kind: procedure
+  claim: A 50,000 USDT ledger-high break was explained as a 30,000 withdrawal across the cut-off, 12,600 of funding lost to a symbol rename, 4,320 of unposted hourly interest, 3,040 of fees from a silent tier drop and 40 of rounding.
+  prompt: How might a 50,000 USDT break between a ledger and a venue be explained?
+  objectives:
+  - 3
+  requires:
+  - finance.breaks.triage-order
+- id: finance.breaks.unknown-records-alert
+  subtopic: Closing the loop
+  kind: procedure
+  claim: Handlers must park and alert on records with an unknown symbol or type instead of dropping them, and have a handler for every record type the venue publishes.
+  prompt: What stops non-trade events from being silently dropped?
+  objectives:
+  - 2
+  requires:
+  - finance.breaks.missing-non-trade-events
+- id: finance.breaks.break-log
+  subtopic: Closing the loop
+  kind: procedure
+  claim: Keep a break log with each break's kind, amount, time to find and owner; a rising count of one kind shows where the system is weak.
+  prompt: Why keep a break log?
+  objectives:
+  - 2
+  requires:
+  - finance.breaks.four-break-kinds
+- id: finance.breaks.open-break-handling
+  subtopic: Closing the loop
+  kind: procedure
+  claim: A break that stays unexplained remains open with an owner and is raised with the venue using the item-level comparison, not written off until explained or accepted as a loss.
+  prompt: What do you do with a break you can't explain?
+  objectives:
+  - 2
+  - 3
+  requires:
+  - finance.breaks.fix-is-an-entry
+items:
+  breaks-check-1-v2:
+  - finance.breaks.break-sign
+  breaks-check-2-v2:
+  - finance.breaks.precision-break
+  breaks-check-3-v2:
+  - finance.breaks.unknown-records-alert
+  breaks-fire-1-v2:
+  - finance.breaks.timing-break
+  breaks-fire-2-v2:
+  - finance.breaks.triage-order
+  breaks-fire-3-v2:
+  - finance.breaks.missing-non-trade-events
+  breaks:b1:
+  - finance.breaks.timing-break
+  - finance.breaks.triage-order
+  breaks:b3:
+  - finance.breaks.unknown-records-alert
+  - finance.breaks.implied-fee-rate

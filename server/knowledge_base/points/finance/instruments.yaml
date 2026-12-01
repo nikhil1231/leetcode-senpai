@@ -1,0 +1,159 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: instruments
+source_hash: f127d47d4678e2a8
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.instruments.spot-holds-asset
+  subtopic: Spot and margin spot
+  kind: fact
+  claim: A spot trade exchanges one asset for another and delivers the bought asset to your venue balance, so the ledger records the asset itself through conversion accounts.
+  prompt: What does a spot trade put in your balance?
+  objectives:
+  - 0
+  requires:
+  - finance.double-entry.conversion-accounts
+- id: finance.instruments.margin-spot-is-loan
+  subtopic: Spot and margin spot
+  kind: mechanism
+  claim: 'Margin spot is a spot trade made with money borrowed from the venue: you hold the asset plus a liability to the venue that accrues interest, usually hourly.'
+  prompt: What does margin spot add to a spot trade in the ledger?
+  objectives:
+  - 0
+  requires:
+  - finance.instruments.spot-holds-asset
+  - finance.balance-states.borrow-is-liability
+- id: finance.instruments.perps-cash-settled
+  subtopic: Perpetual swaps
+  kind: fact
+  claim: 'A perpetual swap tracks a coin''s price, never expires and delivers nothing: you hold a long or short position whose profit and loss the venue settles in cash, with funding keeping it near spot.'
+  prompt: What does holding a perpetual swap give you instead of the coin?
+  objectives:
+  - 0
+- id: finance.instruments.linear-pnl
+  subtopic: Perpetual swaps
+  kind: procedure
+  claim: 'A linear (USDT-margined) perp pays quantity × (exit − entry) in USDT, a straight line in price: long 1 BTC from 60,000 to 75,000 makes 15,000 USDT.'
+  prompt: How do you compute P&L on a linear BTCUSDT perp?
+  objectives:
+  - 1
+  requires:
+  - finance.instruments.perps-cash-settled
+- id: finance.instruments.inverse-pays-in-coin
+  subtopic: Perpetual swaps
+  kind: fact
+  claim: An inverse (coin-margined) perp has a fixed dollar size per contract, often $100, and pays its P&L in the coin, not in dollars or USDT.
+  prompt: In which asset is the P&L of an inverse BTCUSD perp paid?
+  objectives:
+  - 1
+  requires:
+  - finance.instruments.perps-cash-settled
+- id: finance.instruments.inverse-pnl-formula
+  subtopic: Perpetual swaps
+  kind: procedure
+  claim: 'Inverse P&L in BTC is contracts × face value × (1/entry − 1/exit): 600 contracts of $100 long from 60,000 to 75,000 make 0.2 BTC.'
+  prompt: What is the formula for an inverse perp's P&L in BTC?
+  objectives:
+  - 1
+  requires:
+  - finance.instruments.inverse-pays-in-coin
+- id: finance.instruments.inverse-pnl-nonlinear
+  subtopic: Perpetual swaps
+  kind: principle
+  claim: 'Inverse P&L is non-linear in coin terms: a $60,000 long from 60,000 gains 0.2 BTC at 75,000 but loses 0.333 BTC at 45,000, while its dollar P&L matches a linear position.'
+  prompt: Why is an inverse perp's P&L called non-linear?
+  objectives:
+  - 1
+  requires:
+  - finance.instruments.inverse-pnl-formula
+  - finance.instruments.linear-pnl
+- id: finance.instruments.long-inverse-doubly-long
+  subtopic: 'Why the curve matters: collateral in the same coin'
+  kind: principle
+  claim: 'A long inverse position margined with the same coin is long twice: both the collateral and the position lose value when the coin falls.'
+  prompt: What is the exposure of a long inverse perp backed by coin collateral?
+  objectives:
+  - 2
+  requires:
+  - finance.instruments.inverse-pnl-nonlinear
+- id: finance.instruments.short-inverse-dollar-hedge
+  subtopic: 'Why the curve matters: collateral in the same coin'
+  kind: mechanism
+  claim: Holding 1 BTC and shorting $60,000 of the inverse perp at 60,000 keeps the account worth about $60,000 at any price, because the BTC gained or lost offsets the collateral's price change; miners and funds use it as a dollar hedge.
+  prompt: Which inverse position against 1 BTC of collateral holds its dollar value?
+  objectives:
+  - 2
+  requires:
+  - finance.instruments.inverse-pnl-nonlinear
+- id: finance.instruments.book-pnl-in-settlement-asset
+  subtopic: 'Why the curve matters: collateral in the same coin'
+  kind: principle
+  claim: The ledger must record each position's P&L in the asset it is actually paid in (BTC for inverse, USDT for linear) and value it in the reporting currency separately.
+  prompt: In which asset should the ledger record an inverse perp's P&L?
+  objectives:
+  - 2
+  requires:
+  - finance.instruments.inverse-pays-in-coin
+  - finance.double-entry.balance-per-asset
+- id: finance.instruments.delivery-future-expiry
+  subtopic: Delivery futures
+  kind: mechanism
+  claim: A delivery future expires on a set date and settles every open position at a settlement price, usually an index average over the last 30 minutes; it has no funding.
+  prompt: How does a delivery future end?
+  objectives:
+  - 3
+- id: finance.instruments.basis-converges
+  subtopic: Delivery futures
+  kind: principle
+  claim: A future trades at a basis to spot that shrinks to zero at expiry, because it settles at the spot index; that convergence is what a cash-and-carry trade earns.
+  prompt: What happens to a future's basis by expiry?
+  objectives:
+  - 3
+  requires:
+  - finance.instruments.delivery-future-expiry
+- id: finance.instruments.annualised-basis
+  subtopic: Delivery futures
+  kind: procedure
+  claim: 'The simple annualised basis is (future − spot) / spot × 365 / days to expiry: 61,500 against 60,000 with 91 days left is 2.5%, about 10% a year.'
+  prompt: How do you annualise a future's basis?
+  objectives:
+  - 3
+  requires:
+  - finance.instruments.basis-converges
+- id: finance.instruments.short-options-need-margin
+  subtopic: Options, briefly
+  kind: principle
+  claim: A bought option risks only its premium and needs no further margin; a sold option can lose far more than its premium, so the venue holds margin against it and raises it as the market moves against the seller.
+  prompt: Why does a venue hold margin against a sold option but not a bought one?
+  objectives:
+  - 3
+items:
+  instruments-check-1-v2:
+  - finance.instruments.linear-pnl
+  instruments-check-2-v2:
+  - finance.instruments.short-inverse-dollar-hedge
+  - finance.instruments.long-inverse-doubly-long
+  instruments-check-3-v2:
+  - finance.instruments.basis-converges
+  instruments-fire-1-v2:
+  - finance.instruments.inverse-pays-in-coin
+  instruments-fire-2-v2:
+  - finance.instruments.margin-spot-is-loan
+  instruments-fire-3-v2:
+  - finance.instruments.short-options-need-margin
+  instruments:b1:
+  - finance.instruments.inverse-pnl-formula
+  - finance.instruments.inverse-pnl-nonlinear
+  instruments:b3:
+  - finance.instruments.annualised-basis
+  - finance.instruments.basis-converges
+  instruments:b5:
+  - finance.instruments.spot-holds-asset
+  - finance.instruments.perps-cash-settled
+  - finance.instruments.inverse-pays-in-coin
