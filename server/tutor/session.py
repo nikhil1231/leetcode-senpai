@@ -471,7 +471,16 @@ def prompt(session, lesson, views, misconceptions, memory, story_state, career=N
     text = voice.live(_role(session, lesson)) + '\n\n' + fixed
     if session['mode'] in ('teach', 'review'):
         text += BEFORE_REPLY
+        if any(t['role'] == 'tutor' for t in session.get('turns') or []):
+            now += TONE
     return text + llm.SPOKEN_ANSWER, now
+
+
+# A model copies the tone of its own earlier messages over its instructions, so in a chat that's under way (perhaps
+# begun under an older, blunter voice) the voice rides on his latest message too, where it weighs most.
+TONE = """
+
+Tone for this reply: warm and enthusiastic, the way the voice above describes, whatever your earlier messages in this conversation sounded like (don't copy their tone). If he's right, open with real energy ("Yes, exactly!") and name what was good. Bring anything missing in as the next step together ("The other half is..."), never as "You haven't said..." or "One detail:"."""
 
 
 NOW_HEADER = "[Where things stand now. This is for you; he doesn't see it.]"
