@@ -89,6 +89,7 @@ def test_a_composed_card_is_parsed_and_a_broken_option_set_is_dropped():
 class FakeTelegram:
     def __init__(self):
         self.sent, self.updates, self.files, self.n = [], [], {}, 0
+        self.taps, self.stale = [], False
 
     def call(self, method, **p):
         if method == 'getUpdates':
@@ -98,6 +99,10 @@ class FakeTelegram:
             self.n += 1
             self.sent.append(p)
             return {'message_id': self.n}
+        if method == 'answerCallbackQuery' and self.stale:
+            raise RuntimeError('Telegram answerCallbackQuery failed: Bad Request: query is too old')
+        if method in ('answerCallbackQuery', 'editMessageReplyMarkup'):
+            self.taps.append((method, p))
         return True
 
     def download(self, file_id):
@@ -163,7 +168,7 @@ def msg(text, chat=42):
 
 
 def press(data, chat=42):
-    return {'update_id': next(uid), 'callback_query': {'id': 'q', 'data': data, 'message': {'chat': {'id': chat}}}}
+    return {'update_id': next(uid), 'callback_query': {'id': 'q', 'data': data, 'message': {'chat': {'id': chat}, 'message_id': 7}}}
 
 
 def events(store):
@@ -231,6 +236,39 @@ def test_skip_and_reveal_buttons(env):
     tg.updates = [press('reveal:2'), press('self:2:0')]
     b.step(poll=0)
     assert events(store)[-1]['clean'] is False and tg.last() == cards.moment_text(b.point(store.get_knowledge('drip', 'card-2')), 'missed')
+
+
+def test_a_tap_on_a_closed_card_gets_a_toast_and_loses_its_buttons(env):
+    b, store, tg, clock, _ = env
+    c = _choice_card(b, clock)
+    tg.updates = [press('pick:1:0')]
+    b.step(poll=0)
+    assert tg.taps == [('answerCallbackQuery', {'callback_query_id': 'q'})]   # a live tap just clears the spinner
+    sent = len(tg.sent)
+    for data in ('pick:1:1', 'skip:1', 'reveal:1', 'self:1:1', 'skip:99', 'pick:1:9', 'junk'):   # answered, unknown, malformed
+        tg.taps.clear()
+        tg.updates = [press(data)]
+        b.step(poll=0)
+        assert tg.taps[0] == ('answerCallbackQuery', {'callback_query_id': 'q', 'text': drip.CLOSED}), data
+        assert tg.taps[1][0] == 'editMessageReplyMarkup' and tg.taps[1][1]['message_id'] == 7
+    assert len(tg.sent) == sent and b.state['answered'] == 1   # nothing was recorded or said
+    c = _choice_card(b, clock)
+    clock.t += cards.EXPIRE + 60
+    b.tick()   # the card expires
+    assert store.get_knowledge('drip', 'card-2')['status'] == 'expired'
+    tg.taps.clear()
+    tg.updates = [press('reveal:2')]
+    b.step(poll=0)
+    assert tg.taps[0][1].get('text') == drip.CLOSED
+
+
+def test_a_tap_is_handled_even_when_telegram_refuses_to_acknowledge_it(env):
+    b, store, tg, clock, _ = env
+    c = _choice_card(b, clock)
+    tg.stale = True   # the poll was late, so the query is too old to answer
+    tg.updates = [press(f'pick:1:{c["answer"]}')]
+    b.step(poll=0)
+    assert tg.last().startswith('✅ <b>Correct.</b>') and store.get_knowledge('drip', 'card-1')['status'] == 'answered'
 
 
 def test_voice_notes_are_transcribed_then_graded(env, monkeypatch):

@@ -27,6 +27,7 @@ RUNNING = None   # the bot the app's background task runs, for /api/drip/opened
 SLEEP_RECHECK = 30 * 60
 COLL = 'drip'
 SOURCE = 'telegram'
+CLOSED = 'That card has closed, /next for a new one'   # the toast for a tap on a card that no longer takes one
 
 
 def configured():
@@ -88,6 +89,10 @@ class Bot:
         self.roll_day(self.clock())
         for u in updates:
             self.state['offset'] = u['update_id'] + 1
+            q = u.get('callback_query') or {}
+            # one person, a handful of updates a day, and the app's logs only show warnings: keep a trace of each
+            log.warning('Drip update %s: %s', u['update_id'], f'tap {q.get("data")!r}' if q else
+                        ','.join(k for k in u if k != 'update_id'))
             try:
                 self.handle(u)
             except Exception:
@@ -169,8 +174,15 @@ class Bot:
             q = u['callback_query']
             if str(q['message']['chat']['id']) != self.chat:
                 return
-            self.tg.call('answerCallbackQuery', callback_query_id=q['id'])
-            return self.button(q.get('data', ''))
+            data = q.get('data', '')
+            toast = None
+            try:
+                toast = self.button(data)
+            finally:   # always answer, or the tap's spinner hangs; a stale query id must not drop the tap
+                self.answer_tap(q, toast)
+            if toast:
+                log.warning('Drip tap %r ignored: %s', data, toast)
+            return
         m = u.get('message') or {}
         chat = str((m.get('chat') or {}).get('id', ''))
         text = (m.get('text') or '').strip()
@@ -189,6 +201,19 @@ class Bot:
                 return
         if text:
             self.answer(text)
+
+    def answer_tap(self, q, toast=None):
+        """Acknowledge a button tap (with a short toast when it did nothing). Telegram refuses a query older
+        than about 15 seconds; that is logged and ignored, since the tap itself has been handled."""
+        try:
+            params = {'text': toast} if toast else {}
+            self.tg.call('answerCallbackQuery', callback_query_id=q['id'], **params)
+            msg = q.get('message') or {}
+            if toast and msg.get('message_id'):   # a closed card keeps no buttons to tap
+                self.tg.call('editMessageReplyMarkup', chat_id=self.chat, message_id=msg['message_id'],
+                             reply_markup={'inline_keyboard': []})
+        except Exception:
+            log.warning('Drip could not answer a tap', exc_info=True)
 
     def usual_per_day(self):
         return cards.clamp_per_day(self.state.get('per_day') or config.DRIP_PER_DAY)
@@ -273,10 +298,10 @@ class Bot:
     def button(self, data):
         parts = data.split(':')
         if len(parts) < 2 or not parts[1].isdigit():
-            return
+            return CLOSED
         c, now = self.card(int(parts[1])), self.clock()
         if not c:
-            return
+            return CLOSED
         point = self.point(c)
         if parts[0] == 'skip' and c['status'] == 'pending':
             self.close(c, 'skipped', now)
@@ -284,7 +309,7 @@ class Bot:
         elif parts[0] == 'pick' and len(parts) == 3 and parts[2].isdigit() and c['status'] == 'pending' and point and c.get('options'):
             pick = int(parts[2])
             if pick >= len(c['options']):
-                return
+                return CLOSED
             right = pick == c['answer']
             self.record(c, point, right, 'recognise', f'tapped {cards.LETTERS[pick]}: {c["options"][pick]}', now)
             if right and c.get('gap'):
@@ -312,6 +337,8 @@ class Bot:
             self.state['right'] += knew
             self.save()
             self.say(cards.moment_text(point, 'knew' if knew else 'missed', c['n']))
+        else:
+            return CLOSED
 
     def transcribe(self, voice):
         if not llm.enabled(self.store.get_settings()):
