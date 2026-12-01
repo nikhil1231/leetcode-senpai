@@ -25,7 +25,7 @@ from ..system_design_curriculum import CATEGORIES as SD_CATEGORIES, LESSONS as S
 from ..tracks import courses
 from . import overviews
 
-SECTIONS = ('system-design', 'fundamentals', 'ai')
+SECTIONS = ('system-design', 'fundamentals', 'ai', 'finance')
 NOTES_LIMIT = 32000
 MAP_PREFIX = 'map-'
 DESIGN_AREAS = ('designs', 'casebook', 'design')     # whole designs (AI's is 'design'): practised once their areas are mapped, not mapped themselves

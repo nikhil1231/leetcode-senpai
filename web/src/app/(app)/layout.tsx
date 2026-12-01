@@ -15,6 +15,7 @@ import "@/styles/sd-game.css";
 import "@/styles/sd-live.css";
 import "@/styles/sd-outage.css";
 import "@/styles/course-sims.css";
+import "@/styles/finance-sims.css";
 import "@/styles/dist-sims.css";
 import "@/styles/nightshift.css";
 import "@/styles/tracks.css";

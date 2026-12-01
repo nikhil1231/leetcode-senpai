@@ -1,4 +1,4 @@
-// Learning tracks (Fundamentals, AI Engineering, Experience, Practical Coding): one shell, shared
+// Learning tracks (Fundamentals, AI Engineering, Finance, Experience, Practical Coding): one shell, shared
 // knowledge and mistakes views, a question widget, and the course views. experience.js and
 // practical.js register their own views. Lessons reuse the system-design block renderer.
 (function () {
@@ -7,8 +7,8 @@
   const B = () => window.SDBlocks;
   const md = t => (B() ? B().md(t) : `<p>${esc(t)}</p>`);
   const inline = t => (B() ? B().inline(t) : esc(t));
-  const KIND = { fundamentals: 'course', ai: 'course', experience: 'experience', practical: 'practical', readiness: 'readiness' };
-  const TITLES = { fundamentals: 'Fundamentals', ai: 'AI Engineering', experience: 'Experience', practical: 'Practical Coding', readiness: 'Overview' };
+  const KIND = { fundamentals: 'course', ai: 'course', finance: 'course', experience: 'experience', practical: 'practical', readiness: 'readiness' };
+  const TITLES = { fundamentals: 'Fundamentals', ai: 'AI Engineering', finance: 'Finance', experience: 'Experience', practical: 'Practical Coding', readiness: 'Overview' };
   const NAV = {
     course: [['home', 'Home', 'i-today'], ['lessons', 'Learn', 'i-topics'], ['practise', 'Practise', 'i-drill'], ['progress', 'What you know', 'i-insights']],
     experience: [['home', 'Home', 'i-today'], ['stories', 'Story bank', 'i-playbook'], ['drill', 'Timed answers', 'i-drill'], ['dives', 'Deep dives', 'i-topics'], ['mistakes', 'Mistakes book', 'i-insights']],

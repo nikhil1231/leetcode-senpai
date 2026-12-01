@@ -1,0 +1,19 @@
+/* Finance lesson widgets (src/features/finance/sims.tsx). They reuse the simulator classes (.sim-body, .sim-ctl,
+   .sim-stats, .fs-table); this file adds the journal editor, the state table and the verdict lines. */
+.fin-brief { font-size:13.5px; line-height:1.55; color:var(--text); margin:0 0 10px; }
+.fin-entry caption, .fin-legs caption { caption-side:top; text-align:left; font:600 11.5px var(--font); color:var(--muted); padding:0 0 6px; }
+.fin-num { text-align:right!important; font-variant-numeric:tabular-nums; }
+.fin-legs td { padding:4px 6px; }
+.fin-legs select, .fin-legs input { width:100%; min-width:0; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px; font:12px var(--font-mono); }
+.fin-legs td:nth-child(1) { width:48%; } .fin-legs td:nth-child(2) { width:96px; } .fin-legs td:nth-child(4) { width:32px; }
+.fin-legs input { text-align:right; }
+.fin-legs input:focus-visible, .fin-legs select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.fin-x { background:none; border:1px solid var(--line); color:var(--muted); border-radius:6px; width:28px; height:28px; font-size:15px; cursor:pointer; }
+.fin-x:hover:not(:disabled) { color:var(--text); border-color:var(--line-hi); }
+.fin-x:disabled { opacity:.35; cursor:default; }
+.fin-verdict { font-size:13px; line-height:1.55; color:var(--text-2); background:var(--panel2); border:1px solid var(--line); border-left:3px solid var(--line-hi); border-radius:8px; padding:9px 12px; margin:4px 0 10px; }
+.fin-verdict.is-ok { border-left-color:#35d39a; } .fin-verdict.is-warn { border-left-color:#f5b544; } .fin-verdict.is-bad { border-left-color:#fb7185; }
+.fin-states tr.fin-hot td { color:var(--accent); }
+.fin-checks { display:grid; gap:4px; margin:4px 0 8px; }
+.fin-checks p { margin:0; font-size:12.5px; } .fin-checks p span { color:var(--muted); font-family:var(--font-mono); margin-left:6px; }
+.fin-checks .is-ok { color:#35d39a; } .fin-checks .is-bad { color:#fb7185; }

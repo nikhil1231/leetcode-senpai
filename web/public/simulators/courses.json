@@ -7,6 +7,10 @@
   [
    "ai",
    "AI engineering"
+  ],
+  [
+   "finance",
+   "Finance"
   ]
  ],
  "items": [
@@ -711,6 +715,66 @@
    "challenges": [
     "Keep precision at 70% or more",
     "Catch half the real issues with precision still at 70%+"
+   ]
+  },
+  {
+   "id": "journal",
+   "title": "Post the entries yourself",
+   "blurb": "Build journal entries line by line from a chart of accounts. The ledger refuses anything that does not balance in each asset, and checks your entry against the books.",
+   "notes": "An entry is a set of legs that sums to zero in every asset. A trade goes through conversion accounts so each asset balances, a fee is an expense debit, and a transfer between venues parks the money in an in-transit account until it arrives. A mistake is never edited: you post a reversing or adjusting entry, and the journal keeps both.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "double-entry",
+   "lessonTitle": "Double-entry accounting for engineers",
+   "challenges": [
+    "Post the first step of the 100,000 USDT transfer, including its network fee",
+    "Post the buy of 1 BTC with its fee paid in the venue token",
+    "Fix the mistyped fee without editing the original entry"
+   ]
+  },
+  {
+   "id": "balances",
+   "title": "Move money between states",
+   "blurb": "One venue account with USDT and BTC. Place and cancel orders, fill them, send a transfer to another venue and borrow. Every action shows the entry it posts.",
+   "notes": "Available, locked, in transit and borrowed are separate accounts, and every move between them is a balanced entry. Locks change what you can spend, not what you own. A transfer sits in transit between its two entries, so money is never shown at both venues or at neither without a record. Invariants, such as available plus locked matching the venue's total, catch bugs the moment they happen.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "balance-states",
+   "lessonTitle": "The balance state machine",
+   "challenges": [
+    "Lock funds behind an order, then cancel it and get them back",
+    "Send a withdrawal and see where the money is while it travels",
+    "Turn on the stale-lock bug and catch it with the invariant check"
+   ]
+  },
+  {
+   "id": "fees",
+   "title": "Price a fill",
+   "blurb": "Choose the side, maker or taker, the VIP tier and the fee asset, and see the fee, what you actually receive, and the journal entry the fill posts.",
+   "notes": "The fee rate depends on whether the fill was maker or taker and on the tier, and at high tiers a maker fee can be a rebate. The fee asset decides which balances move: base and quote fees change what you receive or pay, and a third-asset fee adds a leg in a third asset. Record what each fill actually charged.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "trade-lifecycle",
+   "lessonTitle": "Trade lifecycle, cashflows and fees",
+   "challenges": [
+    "Find a tier where a maker fill earns a rebate",
+    "Buy as taker with the fee in the venue token, and read the three-asset entry",
+    "Buy with the fee in the base asset and see how much BTC you really receive"
+   ]
+  },
+  {
+   "id": "dust",
+   "title": "Where the dust comes from",
+   "blurb": "A day of small fills. Choose how the ledger computes and stores each fee, and compare it with what the venue charged.",
+   "notes": "The venue rounds every fill, usually by truncating. A ledger that computes at full precision or rounds differently drifts by a fraction of a unit per fill, which becomes real money at millions of fills. Take the venue's reported amounts, round as the venue does when you must compute, store amounts as exact integers or decimals, and post any remainder to a rounding account.",
+   "category": "finance",
+   "categoryLabel": "Finance",
+   "lesson": "reference-data",
+   "lessonTitle": "Reference data and precision",
+   "challenges": [
+    "Make the ledger disagree with the venue by more than $100 in a day",
+    "Get the ledger to match the venue to the satoshi",
+    "Store amounts as binary floats and catch the error it adds"
    ]
   }
  ]

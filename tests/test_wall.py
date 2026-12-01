@@ -200,7 +200,7 @@ def test_fading_map_scores_what_you_have_met():
     cache = parts[c['points'][pid]['category']]
     assert cache['met'] == 1 and cache['strength'] > 50 and cache['coverage'] >= 1
     assert parts['queues']['met'] == 0 and parts['queues']['strength'] == 0
-    assert [r['id'] for r in m['rooms']] == ['fundamentals', 'ai']
+    assert [r['id'] for r in m['rooms']] == ['fundamentals', 'ai', 'finance']
     assert all(a in parts and b in parts for a, b in m['edges'])
 
 

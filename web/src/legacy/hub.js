@@ -7,7 +7,7 @@
   'use strict';
   const {api, escapeHtml: esc, toast} = window.H;
   const SD = 'system-design';
-  const NAMES = {[SD]: 'System design', fundamentals: 'Fundamentals', ai: 'AI engineering'};
+  const NAMES = {[SD]: 'System design', fundamentals: 'Fundamentals', ai: 'AI engineering', finance: 'Finance'};
   const LEVEL = {untested: 'Not tested', early: 'Too early to say', weak: 'Weak', patchy: 'Patchy', good: 'Good', strong: 'Strong'};
   const DEPTH = {recognise: 'recognise', recall: 'recall', explain: 'explain', apply: 'apply'};
   const btn = (label, act, attrs = '', primary = false) => `<button type="button" class="button ${primary ? 'is-primary' : ''}" data-hub="${act}" ${attrs}>${esc(label)}</button>`;

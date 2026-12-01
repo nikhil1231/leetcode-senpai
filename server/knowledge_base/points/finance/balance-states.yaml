@@ -1,0 +1,164 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: balance-states
+source_hash: d5629f0248dd337f
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.balance-states.four-balance-states
+  subtopic: Four states of one balance
+  kind: fact
+  claim: A venue balance splits into available (free), locked (reserved behind open orders), in transit (between venues) and borrowed (owed to the venue).
+  prompt: What four states does a trading desk track for a venue balance?
+  objectives:
+  - 0
+- id: finance.balance-states.total-and-equity
+  subtopic: Four states of one balance
+  kind: fact
+  claim: A venue's total for an asset is available plus locked, and the desk's equity in it is total minus borrowed.
+  prompt: How are a venue total and equity computed from the balance states?
+  objectives:
+  - 0
+  requires:
+  - finance.balance-states.four-balance-states
+- id: finance.balance-states.states-as-subaccounts
+  subtopic: Each state is an account
+  kind: mechanism
+  claim: Each state is its own sub-account, so every state change, such as locking funds for an order, is an ordinary balanced entry.
+  prompt: How do you model balance states so that every move is a balanced entry?
+  objectives:
+  - 1
+  requires:
+  - finance.balance-states.four-balance-states
+  - finance.double-entry.legs-sum-to-zero
+- id: finance.balance-states.order-locks-funds
+  subtopic: Each state is an account
+  kind: mechanism
+  claim: Placing an order moves funds from available to locked without changing the venue total; a fill consumes the lock and a cancel releases the unfilled part.
+  prompt: What do placing, filling and cancelling an order do to available and locked?
+  objectives:
+  - 0
+  - 1
+  requires:
+  - finance.balance-states.states-as-subaccounts
+- id: finance.balance-states.partial-fill-lock
+  subtopic: Each state is an account
+  kind: mechanism
+  claim: After a partial fill, the filled part's lock is consumed and the rest stays locked until the order fills or is cancelled.
+  prompt: What happens to the lock after half an order fills?
+  objectives:
+  - 0
+  requires:
+  - finance.balance-states.order-locks-funds
+- id: finance.balance-states.suspense-account
+  subtopic: 'In transit: the suspense account'
+  kind: fact
+  claim: A suspense account holds money whose final home is not settled yet; for transfers between venues it is the in-transit account.
+  prompt: What is a suspense account used for on a trading desk?
+  objectives:
+  - 1
+  requires:
+  - finance.balance-states.states-as-subaccounts
+- id: finance.balance-states.transfer-two-entries
+  subtopic: 'In transit: the suspense account'
+  kind: procedure
+  claim: 'A cross-venue transfer is two entries: when sent, debit in transit and network fees and credit the source venue; when credited, debit the destination venue and credit in transit.'
+  prompt: What are the two journal entries for moving USDT from one exchange to another?
+  objectives:
+  - 2
+  requires:
+  - finance.balance-states.suspense-account
+  - finance.double-entry.fee-is-expense-debit
+- id: finance.balance-states.transfer-fee-on-top-or-deducted
+  subtopic: 'In transit: the suspense account'
+  kind: procedure
+  claim: If the fee is charged on top, 100,000 goes into transit and 100,001 leaves the venue; if it is deducted, 99,999 goes into transit; either way the fee is an expense leg.
+  prompt: How does the transfer entry change if the network fee is deducted from the amount instead of charged on top?
+  objectives:
+  - 2
+  requires:
+  - finance.balance-states.transfer-two-entries
+- id: finance.balance-states.in-transit-not-spendable
+  subtopic: 'In transit: the suspense account'
+  kind: principle
+  claim: Money in transit is in neither venue's available balance, so risk and trading cannot spend it twice or spend it before it arrives.
+  prompt: Why not book a transfer to the destination venue as soon as it is sent?
+  objectives:
+  - 2
+  requires:
+  - finance.balance-states.transfer-two-entries
+- id: finance.balance-states.transfer-time-estimate
+  subtopic: 'In transit: the suspense account'
+  kind: procedure
+  claim: Time in transit is roughly the source venue's processing time plus confirmations times block time, for example 5 minutes plus 64 × 12 s, about 18 minutes.
+  prompt: How do you estimate how long a transfer spends in transit?
+  objectives:
+  - 2
+  requires:
+  - finance.balance-states.transfer-two-entries
+- id: finance.balance-states.borrow-is-liability
+  subtopic: Borrowed balances
+  kind: mechanism
+  claim: Borrowing on margin raises available balance and a matching liability, so equity is unchanged; interest accrues as separate entries against the liability.
+  prompt: How is a margin loan recorded, and what does it do to equity?
+  objectives:
+  - 0
+  - 1
+  requires:
+  - finance.balance-states.total-and-equity
+  - finance.double-entry.normal-sides
+- id: finance.balance-states.available-plus-locked-matches-venue
+  subtopic: Invariants worth checking
+  kind: procedure
+  claim: Ledger available plus locked for each venue and asset should equal the venue's reported total, allowing for fills in flight.
+  prompt: Which invariant compares the ledger with a venue's reported balance?
+  objectives:
+  - 3
+  requires:
+  - finance.balance-states.total-and-equity
+- id: finance.balance-states.locked-matches-open-orders
+  subtopic: Invariants worth checking
+  kind: procedure
+  claim: Locked balance should equal what open orders reserve; a gap means a missed cancel or fill (a stale lock) or an unknown order.
+  prompt: What does it mean when locked balance exceeds what open orders reserve?
+  objectives:
+  - 3
+  requires:
+  - finance.balance-states.order-locks-funds
+- id: finance.balance-states.in-transit-age-alert
+  subtopic: Invariants worth checking
+  kind: procedure
+  claim: Every open in-transit item should close within its expected arrival time; an age alert catches stuck withdrawals, wrong addresses and uncredited deposits.
+  prompt: Which check catches a stuck withdrawal?
+  objectives:
+  - 3
+  requires:
+  - finance.balance-states.transfer-two-entries
+items:
+  balance-states-check-1-v2:
+  - finance.balance-states.transfer-two-entries
+  balance-states-check-2-v2:
+  - finance.balance-states.locked-matches-open-orders
+  balance-states-check-3-v2:
+  - finance.balance-states.borrow-is-liability
+  - finance.balance-states.total-and-equity
+  balance-states-fire-1-v2:
+  - finance.balance-states.order-locks-funds
+  balance-states-fire-2-v2:
+  - finance.balance-states.suspense-account
+  balance-states-fire-3-v2:
+  - finance.balance-states.in-transit-age-alert
+  balance-states:b1:
+  - finance.balance-states.partial-fill-lock
+  - finance.balance-states.order-locks-funds
+  balance-states:b3:
+  - finance.balance-states.transfer-time-estimate
+  balance-states:b5:
+  - finance.balance-states.four-balance-states
+  - finance.balance-states.order-locks-funds
+  - finance.balance-states.suspense-account

@@ -1,0 +1,129 @@
+# The overview of one area of the Finance course. Format and rules: server/tutor/overviews.py and the system design
+# overviews (server/system_design_lessons/overviews/storage.yaml). Copy follows the Writing rules in CLAUDE.md.
+area: ledgers
+title: Ledgers and financial state
+minutes: 30
+intro: |
+  This tour covers the four topics in this area, one short step each. Every step follows the same pattern: a problem at Kestrel, the usual answer, its main drawback, and one fact worth keeping. Each step has something to try and ends with a quick check.
+
+  Kestrel is a small trading desk that runs market making and arbitrage on three exchanges. Everything it does, every fill, fee, transfer and loan, has to land in a ledger that never loses money, never counts it twice and never changes a number without leaving a record. This area is about how that ledger is built. The full lessons go further, and the page keeps your place if you stop part-way.
+picture:
+  title: Where Kestrel's ledger gets its entries
+  plain: true
+  nodes:
+    - {id: venues, label: 'Exchanges A, B and C', kind: external, x: 0, y: 0, note: 'fills, fees, transfers'}
+    - {id: chain, label: Blockchains, kind: external, x: 0, y: 2, note: 'deposits and withdrawals'}
+    - {id: refdata, label: Reference data, kind: db, x: 1, y: 2, note: 'symbols, precision'}
+    - {id: handler, label: Event handlers, kind: service, x: 1, y: 1, note: 'one entry per event'}
+    - {id: journal, label: Journal, kind: db, x: 2, y: 1, note: 'append-only legs'}
+    - {id: balances, label: Balances, kind: cache, x: 3, y: 0, note: 'available, locked, in transit'}
+    - {id: risk, label: Risk and trading, kind: service, x: 3, y: 2, note: 'what can be spent'}
+  edges:
+    - [venues, handler]
+    - [chain, handler]
+    - [handler, refdata]
+    - [handler, journal]
+    - [journal, balances]
+    - [balances, risk]
+  paths:
+    - label: A fill on Exchange A
+      steps:
+        - [venues, handler, 'The venue reports a fill: its id, price, quantity, maker or taker, and the fee with the asset it was charged in (step 3).']
+        - [handler, refdata, 'The handler maps the venue symbol to Kestrel''s own instrument and learns its base, quote and precision (step 4).']
+        - [handler, journal, 'It posts one entry whose legs balance in every asset, keyed on the fill id so a replay can''t post it twice (step 1).']
+        - [journal, balances, 'The balances move in the same transaction: the lock behind the order is consumed and the bought asset becomes available (step 2).']
+    - label: Moving USDT from A to B
+      steps:
+        - [venues, handler, 'Exchange A confirms the withdrawal and gives a transaction hash.']
+        - [handler, journal, 'The money leaves A''s balance and goes into an in-transit account, with the network fee as an expense (step 2).']
+        - [chain, handler, 'Once the chain has confirmed it and B has credited the deposit, a second entry closes the in-transit item into B''s balance.']
+        - [balances, risk, 'Only now can trading spend it on B. In between, it was in neither balance.']
+picture_note: |
+  Press one of the paths under the diagram to follow an event into the books. Everything enters through a handler that writes one balanced entry; balances are derived from the journal, and risk reads the balances.
+steps:
+  - lesson: double-entry
+    title: Double-entry accounting
+    minutes: 8
+    problem: |
+      Kestrel's first ledger was a table of balances updated in place. A retried withdrawal subtracted 40,000 USDT twice, and nothing recorded how the number got there.
+    answer: |
+      Record every movement as a **journal entry** with at least two **legs**: where the money came from and where it went. Debits are positive, credits negative, and an entry is only accepted if it sums to zero **in each asset**, so a trade goes through a conversion account for each asset.
+
+      Accounts come from a **chart of accounts** in five types: assets and expenses grow on the debit side, liabilities, equity and revenue on the credit side. The journal is **append-only** and carries the venue's reference (fill id, transaction hash) under a unique rule, so a retry can't post twice. Balances are snapshots derived from it.
+    catch: |
+      You can never fix a mistake by editing a row. Reports, balances and reconciliations were built from it. A correction is a new entry, either a full reversal followed by the right entry, or an adjustment for the difference, linked to the original.
+    remember: |
+      Every entry sums to zero in every asset, and nothing in the journal is ever edited.
+    use: double-entry/b910
+    check: double-entry/b1
+    later: [Conversion accounts and unrealised P&L, Effective and recorded times, Reversing versus adjusting entries, Making posting fast]
+    recap: Balanced legs per asset, an append-only journal keyed on the source event, and corrections as new entries.
+
+  - lesson: balance-states
+    title: The balance state machine
+    minutes: 8
+    problem: |
+      Kestrel moved 100,000 USDT from Venue A to Venue B and booked it at B straight away. For forty minutes traders could spend money on B that hadn't arrived.
+    answer: |
+      Split each venue balance into states, each its own account: **available** (free), **locked** (behind open orders), **in transit** (between venues) and **borrowed** (owed to the venue). Moving between them is an ordinary entry. An order locks funds, a fill consumes the lock, a cancel releases it.
+
+      A transfer takes two entries. When it's sent: debit in transit 100,000, debit network fees 1, credit Venue A 100,001. When it's credited at B: debit Venue B 100,000, credit in transit 100,000. In between, it's in neither balance.
+    catch: |
+      The states only help if you check them. Available plus locked must match the venue's total, locked must match open orders, and every in-transit item needs an age alert, or a stuck withdrawal sits there unnoticed.
+    remember: |
+      A transfer lives in an in-transit account between its two entries.
+    use: balance-states/b910
+    check: balance-states/b1
+    later: [Partial fills and locks, Borrowed balances and interest, Deposit holds, Invariants worth checking]
+    recap: Available, locked, in transit and borrowed are accounts; transfers pass through in transit; invariants catch drift.
+
+  - lesson: trade-lifecycle
+    title: Trades and fees
+    minutes: 8
+    problem: |
+      Kestrel turned on "pay fees in the venue token" for a discount. Its fill handler only knew base and quote fees, so it posted nothing, and the token balance drifted for three weeks.
+    answer: |
+      On a centralised exchange, **execution, clearing and settlement** happen together at the fill, in the exchange's own books, where stock markets take a day. The **fill** is the unit to record, with its own **maker** or **taker** flag: makers pay less, and at high **VIP tiers** may earn a **rebate**.
+
+      The fee can be charged in the asset you receive (you get 0.999 BTC), the asset you pay (you pay 60,060 USDT), or a third asset. Buying 1 BTC at 60,000 with a 0.1% fee paid in a token at 600 USDT, with a 25% discount, costs 0.075 tokens, and the entry balances in BTC, USDT and the token separately.
+    catch: |
+      The fee asset and rate can change without notice: the token balance runs out, or your tier drops. Read both from every fill, check the implied rate, and alert on anything unexpected instead of guessing.
+    remember: |
+      Record the fee in the asset actually charged, per fill.
+    use: trade-lifecycle/b910
+    check: trade-lifecycle/b1
+    later: [Clearing and netting in traditional markets, Rebates at scale, What a fill handler must record, Spotting a silent tier change]
+    recap: Crypto venues settle at the fill; fees depend on maker or taker and tier, and can be in base, quote or a third asset.
+
+  - lesson: reference-data
+    title: Reference data and precision
+    minutes: 6
+    problem: |
+      Kestrel's new venue called bitcoin XBT. The risk report showed the desk long 12 BTC and short 12 XBT, unhedged, when the two were one hedged position.
+    answer: |
+      **Reference data** maps each venue's symbol to one internal instrument with its **base** and **quote** assets, **contract multiplier**, **tick size**, **lot size** and minimum order value, versioned with effective dates. Aliases (XBT, BTC) map to one asset; wrapped and staked tokens are separate assets.
+
+      Amounts are stored **exactly**, as integers in the smallest unit or fixed-point decimals: 8 places for BTC, 18 for ETH, 6 for USDT. Never binary floats.
+    catch: |
+      Venues round every fill, usually by truncating. A ledger that recomputes at full precision drifts by half a unit per fill: at a million fills a day, that's about $300 a day of permanent mismatch. Post the venue's reported amounts, and book any remainder to a rounding account.
+    remember: |
+      Post what the venue reported, in exact amounts, under canonical ids.
+    use: reference-data/b910
+    check: reference-data/b1
+    later: [Network variants of stablecoins, Contract terms that change, Dust per day, Allocating one fill across strategies]
+    recap: Canonical instruments and assets, exact amounts with a scale per asset, and the venue's own rounding.
+finish:
+  check:
+    type: predict
+    prompt: |
+      Kestrel's ledger shows 2,000 USDT less on Venue B than the venue reports. Which of these is the likeliest explanation?
+    choices:
+      - A deposit B has credited but whose in-transit item the ledger hasn't closed yet
+      - A limit order on B that locked 2,000 USDT, which the venue counts as spent
+      - A USDT fee the venue charged on B that the ledger hasn't posted yet
+      - An entry that doesn't balance in USDT, which the ledger posted anyway
+    answer: 0
+    reveal: |
+      A credited deposit the ledger hasn't caught up with shows exactly this: the venue has the money, and the ledger still has it in transit. Locked funds are still in the venue's total, a fee the ledger missed would leave the ledger higher, not lower, and an unbalanced entry is rejected before it's written. The first thing to check is the open in-transit items for B.
+  text: |
+    That's the whole area. You don't need to remember all of it. The full lessons go through each piece properly, and each should feel familiar now.

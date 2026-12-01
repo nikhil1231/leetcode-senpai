@@ -1,0 +1,14 @@
+# Layers for the finance knowledge points (see layers.yaml for what each layer means).
+# Keyed by lesson, then point slug. Every point not listed is layer 2 (interview-ready). Hand-tagged.
+double-entry:
+  map: [legs-sum-to-zero, five-account-types, normal-sides, balance-per-asset, append-only-journal, never-edit-history]
+  depth: [conversion-holds-unrealised-pnl, hierarchical-account-keys, effective-and-recorded-time, single-entry-loses-reason]
+balance-states:
+  map: [four-balance-states, order-locks-funds, suspense-account, transfer-two-entries, in-transit-not-spendable]
+  depth: [transfer-time-estimate, partial-fill-lock, transfer-fee-on-top-or-deducted]
+trade-lifecycle:
+  map: [three-stages, cex-settles-at-fill, maker-vs-taker, maker-rebate, fee-asset-options]
+  depth: [tradfi-settlement-cycle, rebate-arithmetic, fee-valued-at-fill-time, fill-record-fields]
+reference-data:
+  map: [instrument-vs-asset, canonical-instrument-ids, no-binary-floats, asset-decimal-places, dust-accumulates]
+  depth: [versioned-reference-data, network-variants, rounding-account, exact-representations]

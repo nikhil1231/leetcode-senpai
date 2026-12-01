@@ -1,0 +1,161 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: trade-lifecycle
+source_hash: 88d317f7764af507
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.trade-lifecycle.three-stages
+  subtopic: Execution, clearing, settlement
+  kind: fact
+  claim: A trade is executed (matched), cleared (obligations worked out and netted, often through a central counterparty) and settled (assets actually change hands).
+  prompt: What happens at execution, clearing and settlement?
+  objectives:
+  - 0
+- id: finance.trade-lifecycle.tradfi-settlement-cycle
+  subtopic: Execution, clearing, settlement
+  kind: fact
+  claim: US equities settle T+1 since May 2024; Europe and the UK are moving from T+2 to T+1, and each side is exposed to the other until settlement.
+  prompt: How long does settlement take for equities in the US and Europe?
+  objectives:
+  - 0
+  requires:
+  - finance.trade-lifecycle.three-stages
+- id: finance.trade-lifecycle.cex-settles-at-fill
+  subtopic: Execution, clearing, settlement
+  kind: mechanism
+  claim: A centralised crypto exchange holds both sides' assets, so execution, clearing and settlement happen together in one update of its own books at the fill.
+  prompt: Why does a fill on a centralised crypto exchange settle immediately?
+  objectives:
+  - 0
+  requires:
+  - finance.trade-lifecycle.three-stages
+- id: finance.trade-lifecycle.risk-moves-to-venue
+  subtopic: Execution, clearing, settlement
+  kind: principle
+  claim: Instant settlement inside an exchange moves the risk from the other trader to the exchange itself, until the desk withdraws on-chain.
+  prompt: What risk does a desk carry after a fill settles on a centralised exchange?
+  objectives:
+  - 0
+  requires:
+  - finance.trade-lifecycle.cex-settles-at-fill
+- id: finance.trade-lifecycle.maker-vs-taker
+  subtopic: Maker and taker
+  kind: fact
+  claim: The maker's order was resting on the book and provided liquidity; the taker's order matched against it, and takers pay more.
+  prompt: What is the difference between a maker and a taker?
+  objectives:
+  - 1
+- id: finance.trade-lifecycle.maker-rebate
+  subtopic: Maker and taker
+  kind: fact
+  claim: 'At high tiers or on market-maker programmes the maker fee can be negative: a rebate the venue pays for providing liquidity.'
+  prompt: What is a maker rebate?
+  objectives:
+  - 1
+  requires:
+  - finance.trade-lifecycle.maker-vs-taker
+- id: finance.trade-lifecycle.vip-tiers
+  subtopic: Maker and taker
+  kind: fact
+  claim: Fee tiers are usually set by 30-day trading volume, sometimes with holdings of the venue's token, and are recalculated daily, so the rate charged can change.
+  prompt: What decides a venue's VIP fee tier?
+  objectives:
+  - 1
+  requires:
+  - finance.trade-lifecycle.maker-vs-taker
+- id: finance.trade-lifecycle.fill-is-the-unit
+  subtopic: Maker and taker
+  kind: principle
+  claim: 'The fill, not the order, is the unit the ledger records: one order can have several fills at different prices, some maker and some taker.'
+  prompt: Why does the ledger record fees per fill rather than per order?
+  objectives:
+  - 3
+  requires:
+  - finance.trade-lifecycle.maker-vs-taker
+- id: finance.trade-lifecycle.rebate-arithmetic
+  subtopic: Maker and taker
+  kind: procedure
+  claim: Net fee income is maker volume times the rebate minus taker volume times the taker fee, for example $360M × 0.005% − $40M × 0.03% = $6,000 a day.
+  prompt: How do you compute a market maker's net daily fee income?
+  objectives:
+  - 1
+  requires:
+  - finance.trade-lifecycle.maker-rebate
+- id: finance.trade-lifecycle.fee-asset-options
+  subtopic: Which asset the fee is charged in
+  kind: fact
+  claim: A spot fee is charged in the asset you receive (you get 0.999 BTC), the asset you pay with (you pay 60,060 USDT), or a third asset such as the venue's token.
+  prompt: In which assets can a spot trading fee be charged?
+  objectives:
+  - 2
+- id: finance.trade-lifecycle.third-asset-fee-entry
+  subtopic: Which asset the fee is charged in
+  kind: procedure
+  claim: Buying 1 BTC at 60,000 USDT with a 0.1% fee paid in a token at 600 USDT with a 25% discount costs 0.075 tokens, and the entry balances BTC and USDT through conversion accounts and posts the fee as a token expense.
+  prompt: What is the journal entry for a buy whose fee is paid in the venue's token?
+  objectives:
+  - 2
+  requires:
+  - finance.trade-lifecycle.fee-asset-options
+  - finance.double-entry.conversion-accounts
+  - finance.balance-states.order-locks-funds
+- id: finance.trade-lifecycle.fee-valued-at-fill-time
+  subtopic: Which asset the fee is charged in
+  kind: procedure
+  claim: A fee in another asset is valued in the reporting currency at the time of the fill and that value is stored with the fill, not recomputed later.
+  prompt: How is a fee paid in a third asset valued for P&L?
+  objectives:
+  - 2
+  requires:
+  - finance.trade-lifecycle.fee-asset-options
+- id: finance.trade-lifecycle.fill-record-fields
+  subtopic: What a fill handler must record
+  kind: fact
+  claim: A fill record needs the venue fill id, order id, instrument, side, price, quantity, maker or taker flag, fee amount, fee asset and trade time.
+  prompt: What must a fill handler record from every fill?
+  objectives:
+  - 3
+  requires:
+  - finance.trade-lifecycle.fill-is-the-unit
+  - finance.double-entry.source-reference-idempotency
+- id: finance.trade-lifecycle.alert-on-unknown-fee-asset
+  subtopic: What a fill handler must record
+  kind: principle
+  claim: An unknown fee asset or an implied fee rate that differs from the expected tier should raise an alert, never be skipped or guessed.
+  prompt: What should a fill handler do with a fee in an asset it does not recognise?
+  objectives:
+  - 2
+  - 3
+  requires:
+  - finance.trade-lifecycle.fill-record-fields
+items:
+  trade-lifecycle-check-1-v2:
+  - finance.trade-lifecycle.third-asset-fee-entry
+  trade-lifecycle-check-2-v2:
+  - finance.trade-lifecycle.fill-is-the-unit
+  - finance.trade-lifecycle.maker-vs-taker
+  trade-lifecycle-check-3-v2:
+  - finance.trade-lifecycle.cex-settles-at-fill
+  - finance.trade-lifecycle.risk-moves-to-venue
+  trade-lifecycle-fire-1-v2:
+  - finance.trade-lifecycle.maker-rebate
+  trade-lifecycle-fire-2-v2:
+  - finance.trade-lifecycle.fee-asset-options
+  trade-lifecycle-fire-3-v2:
+  - finance.trade-lifecycle.vip-tiers
+  trade-lifecycle-fire-4-v2:
+  - finance.trade-lifecycle.alert-on-unknown-fee-asset
+  trade-lifecycle:b1:
+  - finance.trade-lifecycle.cex-settles-at-fill
+  trade-lifecycle:b3:
+  - finance.trade-lifecycle.rebate-arithmetic
+  - finance.trade-lifecycle.maker-rebate
+  trade-lifecycle:b5:
+  - finance.trade-lifecycle.alert-on-unknown-fee-asset
+  - finance.trade-lifecycle.fill-record-fields

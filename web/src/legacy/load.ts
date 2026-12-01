@@ -16,6 +16,7 @@ export function loadLegacy(): Promise<void> {
   loading ||= (async () => {
     installBridge();
     for (const name of ORDER) await import(`./${name}.js`);
+    (await import("@/features/finance/sims")).registerFinanceSims();   // React widgets in the same simulator registry
     // A lesson started from elsewhere (Do this next) asks the tutor to take it; hand over what was queued before it loaded.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const w = window as any;

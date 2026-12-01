@@ -121,7 +121,7 @@ def candidates(capabilities, queue, sd_summary, quickfire_topics, focus_ids, obj
     return list(unique.values())
 
 
-TRACK_TITLES = {'fundamentals': 'Fundamentals', 'ai': 'AI Engineering'}
+TRACK_TITLES = {'fundamentals': 'Fundamentals', 'ai': 'AI Engineering', 'finance': 'Finance'}
 FRESH = ('untested', 'stale')
 
 

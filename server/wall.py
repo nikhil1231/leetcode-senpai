@@ -278,7 +278,7 @@ def fading_map(summary):
     return {'parts': parts, 'edges': [e for e in EDGES if e[0] in ids and e[1] in ids], 'rooms': rooms}
 
 
-SECTION_HINT = {'system-design': 'system design', 'fundamentals': '', 'ai': 'LLM'}
+SECTION_HINT = {'system-design': 'system design', 'fundamentals': '', 'ai': 'LLM', 'finance': 'crypto trading'}
 
 
 def search_query(lesson_title, section):

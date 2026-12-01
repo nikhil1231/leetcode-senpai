@@ -86,6 +86,16 @@ COURSES = {
              ['ai-workflow'], []),
         ],
     },
+    # Finance for a crypto trading-infrastructure role (ledger, collateral and risk engineering). The examples
+    # follow Kestrel, a fictional desk that trades on several exchanges; venues are generic.
+    'finance': {
+        'categories': [
+            ('ledgers', 'Ledgers and financial state', 'How a desk records money so none is lost, counted twice or quietly changed.'),
+        ],
+        'order': {
+            'ledgers': ['double-entry', 'balance-states', 'trade-lifecycle', 'reference-data'],
+        },
+    },
 }
 
 

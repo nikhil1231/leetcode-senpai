@@ -262,7 +262,7 @@ def test_course_lesson_quickfire_round_trip(client):
     o = ok(client.get('/api/tracks/ai'))
     assert o['knowledge'] > 0 and o['track']['title'] == 'AI Engineering'
     summary = ok(client.get('/api/tracks'))
-    assert {t['id'] for t in summary} == {'fundamentals', 'ai', 'experience', 'practical'}
+    assert {t['id'] for t in summary} == {'fundamentals', 'ai', 'experience', 'practical', 'finance'}
 
 
 def test_recall_without_model_is_saved_and_self_checked(client):

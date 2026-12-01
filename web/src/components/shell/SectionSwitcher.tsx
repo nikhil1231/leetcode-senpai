@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { SECTION_BLURB, SECTION_ICON } from "@/lib/icons";
-import { SECTIONS, SIX, type SectionId } from "@/lib/sections";
+import { SECTIONS, SPACES, type SectionId } from "@/lib/sections";
 import { pctText, useReadiness } from "@/lib/queries";
 import { useLastLeetcodeTab } from "@/lib/nav";
 
-const ORDER: SectionId[] = ["readiness", ...SIX];
+const ORDER: SectionId[] = ["readiness", ...SPACES];
 
 export function SectionSwitcher({ section }: { section: SectionId }) {
   const [open, setOpen] = useState(false);

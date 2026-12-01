@@ -1,0 +1,171 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: reference-data
+source_hash: 603bce93176440dc
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.reference-data.instrument-vs-asset
+  subtopic: Instruments and assets
+  kind: fact
+  claim: An asset is something you hold (BTC, USDT); an instrument is something you trade (a spot pair or perpetual on a venue), and a spot pair has a base asset and a quote asset, priced in quote per base.
+  prompt: What is the difference between an asset and an instrument, and between base and quote?
+  objectives:
+  - 0
+- id: finance.reference-data.canonical-instrument-ids
+  subtopic: Instruments and assets
+  kind: procedure
+  claim: Reference data maps each venue, product type and symbol to a canonical internal instrument id, because venues name the same instrument differently and may reuse one symbol for different products.
+  prompt: Why does the ledger use canonical instrument ids instead of venue symbols?
+  objectives:
+  - 0
+  requires:
+  - finance.reference-data.instrument-vs-asset
+- id: finance.reference-data.asset-aliases
+  subtopic: Instruments and assets
+  kind: fact
+  claim: Some tickers are aliases for one asset, such as XBT and BTC.
+  prompt: How should XBT on one venue and BTC on another be treated?
+  objectives:
+  - 0
+- id: finance.reference-data.network-variants
+  subtopic: Instruments and assets
+  kind: tradeoff
+  claim: A stablecoin on several blockchains is one asset at a venue, but the network matters for deposit addresses and wallets, so it is recorded on wallets and transfers.
+  prompt: How should USDT deposited over different blockchain networks be recorded?
+  objectives:
+  - 0
+- id: finance.reference-data.wrapped-are-different-assets
+  subtopic: Instruments and assets
+  kind: principle
+  claim: Wrapped, bridged and staked tokens such as WBTC or stETH are separate assets with their own custody and price risk, not aliases.
+  prompt: Why are WBTC and BTC separate assets in a ledger?
+  objectives:
+  - 0
+- id: finance.reference-data.versioned-reference-data
+  subtopic: Instruments and assets
+  kind: principle
+  claim: Reference data is versioned with effective dates so historical fills are interpreted with the terms that applied when they happened.
+  prompt: Why is reference data versioned with effective dates?
+  objectives:
+  - 0
+  - 1
+  requires:
+  - finance.reference-data.canonical-instrument-ids
+- id: finance.reference-data.tick-lot-notional
+  subtopic: Size, price and contract terms
+  kind: fact
+  claim: Tick size is the smallest price step, lot (step) size the smallest quantity step and minimum notional the smallest order value; orders that break them are rejected.
+  prompt: What are tick size, lot size and minimum notional?
+  objectives:
+  - 1
+  requires:
+  - finance.reference-data.instrument-vs-asset
+- id: finance.reference-data.round-quantity-down
+  subtopic: Size, price and contract terms
+  kind: procedure
+  claim: Order quantities are rounded down to the lot size, so you never trade more than intended or need more balance than you have; the remainder carries to the next order.
+  prompt: Which way do you round an order quantity to the lot size?
+  objectives:
+  - 1
+  requires:
+  - finance.reference-data.tick-lot-notional
+- id: finance.reference-data.contract-multiplier
+  subtopic: Size, price and contract terms
+  kind: mechanism
+  claim: 'Derivative positions are in contracts and must be multiplied by the contract multiplier: 250 linear contracts of 0.001 BTC is 0.25 BTC, while inverse contracts are worth a fixed dollar amount each.'
+  prompt: How do you turn a derivative position in contracts into an exposure?
+  objectives:
+  - 1
+  requires:
+  - finance.reference-data.instrument-vs-asset
+- id: finance.reference-data.no-binary-floats
+  subtopic: Store amounts exactly
+  kind: principle
+  claim: Binary floating point cannot represent most decimals exactly (0.1 + 0.2 is not 0.3), so sums drift and equality checks need tolerances that hide real bugs.
+  prompt: Why must a ledger not store amounts as binary floats?
+  objectives:
+  - 2
+- id: finance.reference-data.exact-representations
+  subtopic: Store amounts exactly
+  kind: procedure
+  claim: Store amounts as integers in the smallest unit or as fixed-point decimals with a scale per asset; wei amounts need 128-bit or arbitrary-precision integers.
+  prompt: What are the two exact ways to store ledger amounts?
+  objectives:
+  - 2
+  requires:
+  - finance.reference-data.no-binary-floats
+- id: finance.reference-data.asset-decimal-places
+  subtopic: Store amounts exactly
+  kind: fact
+  claim: BTC has 8 decimal places (the satoshi), ETH 18 (wei), and USDT and USDC 6 on most chains.
+  prompt: How many decimal places do BTC, ETH and USDT have?
+  objectives:
+  - 2
+- id: finance.reference-data.venue-truncates
+  subtopic: Rounding dust
+  kind: fact
+  claim: Venues round each fill's amounts and fees to their precision, usually by truncating towards zero.
+  prompt: How do venues usually round fees on each fill?
+  objectives:
+  - 3
+  requires:
+  - finance.reference-data.asset-decimal-places
+- id: finance.reference-data.dust-accumulates
+  subtopic: Rounding dust
+  kind: mechanism
+  claim: A ledger that computes at full precision or rounds differently from the venue drifts by a fraction of a unit per fill in one direction, which at a million fills a day of half a satoshi is about $300 a day at 60,000 USDT per BTC.
+  prompt: How does rounding dust become a real reconciliation difference?
+  objectives:
+  - 3
+  requires:
+  - finance.reference-data.venue-truncates
+- id: finance.reference-data.post-venue-amounts
+  subtopic: Rounding dust
+  kind: procedure
+  claim: Post the amounts and fees the venue reported for each fill rather than recomputing them; when you must compute, round exactly as the venue does.
+  prompt: How do you keep the ledger matching the venue to the smallest unit?
+  objectives:
+  - 3
+  requires:
+  - finance.reference-data.dust-accumulates
+- id: finance.reference-data.rounding-account
+  subtopic: Rounding dust
+  kind: procedure
+  claim: When an amount is split, round each part and post the leftover units to a rounding account (or to one part by a fixed rule) so the entry still balances exactly.
+  prompt: How do you allocate one fill across several strategies without losing a unit?
+  objectives:
+  - 3
+  requires:
+  - finance.reference-data.exact-representations
+  - finance.double-entry.legs-sum-to-zero
+items:
+  reference-data-check-1-v2:
+  - finance.reference-data.dust-accumulates
+  - finance.reference-data.venue-truncates
+  reference-data-check-2-v2:
+  - finance.reference-data.contract-multiplier
+  reference-data-check-3-v2:
+  - finance.reference-data.network-variants
+  reference-data-fire-1-v2:
+  - finance.reference-data.asset-decimal-places
+  reference-data-fire-2-v2:
+  - finance.reference-data.round-quantity-down
+  reference-data-fire-3-v2:
+  - finance.reference-data.wrapped-are-different-assets
+  reference-data-fire-4-v2:
+  - finance.reference-data.versioned-reference-data
+  reference-data:b1:
+  - finance.reference-data.round-quantity-down
+  - finance.reference-data.tick-lot-notional
+  reference-data:b3:
+  - finance.reference-data.dust-accumulates
+  reference-data:b5:
+  - finance.reference-data.asset-aliases
+  - finance.reference-data.network-variants
+  - finance.reference-data.wrapped-are-different-assets

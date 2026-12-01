@@ -21,7 +21,7 @@ KEY = r'^[A-Za-z0-9_.:-]{1,120}$'
 SOURCE = r'^[a-z][a-z0-9-]{1,30}$'
 LATE = 30 * 86400   # a queued answer may arrive late, but not from long ago
 SKEW = 300
-COURSE_TRACKS = ('fundamentals', 'ai')
+COURSE_TRACKS = ('fundamentals', 'ai', 'finance')
 
 
 async def caller(authorization: str = Header(None), cf_access_jwt_assertion: str = Header(None)):
@@ -69,7 +69,7 @@ def overview(who=Depends(caller)):
 
 
 @router.get('/report')
-def report(section: Literal['system-design', 'fundamentals', 'ai'], who=Depends(caller)):
+def report(section: Literal['system-design', 'fundamentals', 'ai', 'finance'], who=Depends(caller)):
     """How good you are in one section: per area and lesson, what is tested and how well you hold it."""
     now = time.time()
     c, events, states, seen, mis = evidence(get_store(who['uid']), now)

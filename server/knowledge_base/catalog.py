@@ -28,6 +28,7 @@ SECTIONS = {
     'system-design': {'prefix': 'sd', 'title': 'System design'},
     'fundamentals': {'prefix': 'fundamentals', 'title': 'Fundamentals'},
     'ai': {'prefix': 'ai', 'title': 'AI Engineering'},
+    'finance': {'prefix': 'finance', 'title': 'Finance'},
 }
 SLUG = re.compile(r'^[a-z0-9]+(-[a-z0-9]+)*$')
 MAX_POINTS_PER_ITEM = 3

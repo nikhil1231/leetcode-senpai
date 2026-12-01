@@ -35,6 +35,8 @@ def capability_rows(records_by_track, now):
     """One row per track category, with the same status vocabulary as the DSA and design rows."""
     rows = []
     for track, meta in TRACKS.items():
+        if not meta['bucket']:   # not part of the plan (Finance is role-specific prep)
+            continue
         items, evs = _ledger(track, records_by_track.get(track, []), now)
         states = knowledge.replay(evs, now)
         by_item = {i['id']: i['category'] for i in items}

@@ -12,7 +12,7 @@ import { setHeadingGlobal } from "@/lib/heading";
 import { queryClient } from "@/lib/query-client";
 import { escapeHtml } from "@/lib/md";
 import { navigate } from "@/lib/navigate";
-import { LEETCODE_TABS } from "@/lib/sections";
+import { LEETCODE_TABS, SIX } from "@/lib/sections";
 import { toastGlobal } from "@/lib/toast";
 import { fmtTime, pct, solveSecOf } from "@/lib/format";
 import { sanitizeProblemHtml } from "@/components/ProblemStatement";
@@ -30,7 +30,7 @@ import { enterChatScreen, leaveChatScreen } from "@/lib/chat-screen";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const COMPLEXITIES = ["", "O(1)", "O(log n)", "O(n)", "O(n log n)", "O(n^2)", "O(n^3)", "O(2^n)", "O(n!)"];
-const TRACKS = ["fundamentals", "ai", "experience", "practical", "readiness"];
+const TRACKS = ["fundamentals", "ai", "experience", "practical", "finance", "readiness"];
 const SD_TITLES: Record<string, string> = { home: "Home", practise: "Practise", curriculum: "Learn", quickfire: "Quickfire", papers: "Past papers", mistakes: "Mistakes book", drills: "Estimation drills", simulators: "Simulators", lesson: "Lesson", map: "Overview", cases: "Design cases", skills: "Skill drills", lessons: "Learn", progress: "What you know", workspace: "Design workspace", exercise: "Skill drill", setup: "Case brief" };
 
 // React inside an imperative view: a small root with the app's providers, torn down with its host element.
@@ -90,8 +90,8 @@ export function installBridge() {
   };
   w.Readiness = {
     load: () => queryClient.fetchQuery({ queryKey: ["api", "/readiness"], queryFn: () => api("/readiness"), staleTime: 60000 }),
-    // The card is optional; with no data it draws nothing, and the Home removes its slot.
-    card: (el: Element, id: string, opts: Any = {}) => { if (!el) return Promise.resolve(false); mountReact(el, createElement(ReadinessCard, { id: id as Any, stats: opts.stats, details: opts.details, bare: true })); return Promise.resolve(true); },
+    // The card is optional: a section outside readiness (Finance) has none, and the Home removes its slot.
+    card: (el: Element, id: string, opts: Any = {}) => { if (!el || !SIX.includes(id as Any)) return Promise.resolve(false); mountReact(el, createElement(ReadinessCard, { id: id as Any, stats: opts.stats, details: opts.details, bare: true })); return Promise.resolve(true); },
     mark() {}, navLinks: () => "", open: (id: string, where: Any = {}) => w.AppSections.select(id, where.view || (where.tab ? where.tab : "home")),
   };
   w.Senpai = { start: (a: Any) => runBlockAction(a), openTeach: (id: string) => useFlow.getState().openTeach(id) };

@@ -1,0 +1,198 @@
+# Knowledge points, drafted by scripts/generate_knowledge_points.py and reviewable by hand.
+# Point ids never change once published: retire a point instead of deleting it.
+section: finance
+lesson: double-entry
+source_hash: f1f1d3c8b9fc2467
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-01'
+  linked: true
+  linked_by: claude-code
+points:
+- id: finance.double-entry.legs-sum-to-zero
+  subtopic: Why two sides
+  kind: principle
+  claim: Every journal entry has at least two legs, a source and a destination, and its debits equal its credits, so money cannot appear or vanish and the whole ledger always sums to zero.
+  prompt: What rule must every double-entry journal entry satisfy?
+  objectives:
+  - 1
+- id: finance.double-entry.signed-amounts
+  subtopic: Why two sides
+  kind: mechanism
+  claim: 'In code an entry is valid when its signed amounts sum to zero: debits positive, credits negative.'
+  prompt: How do you represent debits and credits so that validating an entry is one check?
+  objectives:
+  - 1
+  requires:
+  - finance.double-entry.legs-sum-to-zero
+- id: finance.double-entry.single-entry-loses-reason
+  subtopic: Why two sides
+  kind: principle
+  claim: A single-entry ledger records only that a balance changed, not where the money went, so duplicates and mistakes cannot be traced or replayed.
+  prompt: What does a ledger of balances updated in place lose compared with double-entry?
+  objectives:
+  - 2
+- id: finance.double-entry.five-account-types
+  subtopic: The chart of accounts
+  kind: fact
+  claim: 'A chart of accounts has five types: assets, liabilities, equity, revenue and expenses.'
+  prompt: What are the five account types in a chart of accounts?
+  objectives:
+  - 0
+- id: finance.double-entry.normal-sides
+  subtopic: The chart of accounts
+  kind: fact
+  claim: Assets and expenses increase on the debit side; liabilities, equity and revenue increase on the credit side.
+  prompt: Which account types increase on the debit side, and which on the credit side?
+  objectives:
+  - 0
+  requires:
+  - finance.double-entry.five-account-types
+  - finance.double-entry.legs-sum-to-zero
+- id: finance.double-entry.desk-account-examples
+  subtopic: The chart of accounts
+  kind: fact
+  claim: 'For a trading desk: venue and custody balances and in-transit money are assets, margin loans are liabilities, maker rebates and funding received are revenue, and taker fees, network fees, funding paid and borrow interest are expenses.'
+  prompt: Where do a margin loan, a maker rebate and a network fee sit in a trading desk's chart of accounts?
+  objectives:
+  - 0
+  requires:
+  - finance.double-entry.five-account-types
+- id: finance.double-entry.fee-is-expense-debit
+  subtopic: The chart of accounts
+  kind: procedure
+  claim: A network or trading fee is posted as a debit to an expense account and a credit to the asset account it was paid from.
+  prompt: Which legs record a 1 USDT network fee paid from a venue balance?
+  objectives:
+  - 1
+  requires:
+  - finance.double-entry.normal-sides
+- id: finance.double-entry.hierarchical-account-keys
+  subtopic: The chart of accounts
+  kind: principle
+  claim: Account keys are hierarchical and include the asset and state, such as assets:venue-a:spot:usdt, and are as fine-grained as the questions you will ask of them.
+  prompt: How should account keys be structured in a multi-venue, multi-asset ledger?
+  objectives:
+  - 0
+  requires:
+  - finance.double-entry.five-account-types
+- id: finance.double-entry.balance-per-asset
+  subtopic: Balance each asset on its own
+  kind: principle
+  claim: An entry must balance in each asset separately, because amounts in different assets are only equal at one moment's price.
+  prompt: Why is an entry that debits 1 BTC and credits 60,000 USDT not balanced?
+  objectives:
+  - 1
+  requires:
+  - finance.double-entry.legs-sum-to-zero
+- id: finance.double-entry.conversion-accounts
+  subtopic: Balance each asset on its own
+  kind: mechanism
+  claim: A trade goes through one conversion (trading) account per asset, so buying 1 BTC for 60,000 USDT debits the venue BTC and credits Conversion BTC, and debits Conversion USDT and credits the venue USDT.
+  prompt: How do you post a BTC/USDT trade so that each asset balances?
+  objectives:
+  - 1
+  requires:
+  - finance.double-entry.balance-per-asset
+- id: finance.double-entry.conversion-holds-unrealised-pnl
+  subtopic: Balance each asset on its own
+  kind: mechanism
+  claim: The conversion accounts' combined dollar value is zero at the trade price, and its drift as prices move equals the unrealised P&L on the position.
+  prompt: What does the dollar value of the conversion accounts represent after a trade?
+  objectives:
+  - 1
+  requires:
+  - finance.double-entry.conversion-accounts
+- id: finance.double-entry.append-only-journal
+  subtopic: The journal is the truth; balances are derived
+  kind: principle
+  claim: 'Journal entries and legs are append-only: never updated or deleted, so the books can be replayed to any point in time and audited.'
+  prompt: Why is the journal append-only?
+  objectives:
+  - 2
+- id: finance.double-entry.balances-are-snapshots
+  subtopic: The journal is the truth; balances are derived
+  kind: mechanism
+  claim: Balances are materialised snapshots updated in the same transaction as each entry, for fast reads, and can always be rebuilt and checked by summing the legs.
+  prompt: What is the relationship between balance rows and the journal?
+  objectives:
+  - 2
+  requires:
+  - finance.double-entry.append-only-journal
+- id: finance.double-entry.source-reference-idempotency
+  subtopic: The journal is the truth; balances are derived
+  kind: procedure
+  claim: Each entry stores the source event's reference, such as the venue fill id or transaction hash, under a unique constraint so a retried handler cannot post the same movement twice.
+  prompt: How does the ledger stop a retry from posting a movement twice?
+  objectives:
+  - 2
+  requires:
+  - finance.double-entry.append-only-journal
+- id: finance.double-entry.never-edit-history
+  subtopic: Fixing mistakes without editing history
+  kind: principle
+  claim: A wrong entry is never edited, because reports, snapshots and reconciliations were built from it and editing hides the mistake.
+  prompt: Why must a wrong journal entry not be fixed with an update?
+  objectives:
+  - 3
+  requires:
+  - finance.double-entry.append-only-journal
+- id: finance.double-entry.reversing-entry
+  subtopic: Fixing mistakes without editing history
+  kind: procedure
+  claim: A reversing entry mirrors the wrong entry leg for leg to cancel it, after which the correct entry is posted; it suits a whole entry that was wrong.
+  prompt: What is a reversing entry and when do you use it?
+  objectives:
+  - 3
+  requires:
+  - finance.double-entry.never-edit-history
+- id: finance.double-entry.adjusting-entry
+  subtopic: Fixing mistakes without editing history
+  kind: procedure
+  claim: An adjusting entry posts only the difference, such as debit venue USDT 9 and credit fees 9 to correct a 10 USDT fee that should have been 1, linked to the original.
+  prompt: How do you correct a fee posted as 10 USDT that should have been 1 USDT with one entry?
+  objectives:
+  - 3
+  requires:
+  - finance.double-entry.never-edit-history
+- id: finance.double-entry.effective-and-recorded-time
+  subtopic: Fixing mistakes without editing history
+  kind: mechanism
+  claim: Each entry carries an effective time (when the event happened) and a recorded time (when it was written), so you can answer both what the books said then and what they should have said.
+  prompt: Which two timestamps does a correction carry, and why?
+  objectives:
+  - 3
+  requires:
+  - finance.double-entry.never-edit-history
+items:
+  double-entry-check-1-v2:
+  - finance.double-entry.balance-per-asset
+  - finance.double-entry.conversion-accounts
+  double-entry-check-2-v2:
+  - finance.double-entry.adjusting-entry
+  - finance.double-entry.never-edit-history
+  double-entry-check-3-v2:
+  - finance.double-entry.normal-sides
+  double-entry-fire-1-v2:
+  - finance.double-entry.signed-amounts
+  - finance.double-entry.balance-per-asset
+  double-entry-fire-2-v2:
+  - finance.double-entry.source-reference-idempotency
+  double-entry-fire-3-v2:
+  - finance.double-entry.balances-are-snapshots
+  double-entry-fire-4-v2:
+  - finance.double-entry.effective-and-recorded-time
+  double-entry:b1:
+  - finance.double-entry.fee-is-expense-debit
+  - finance.double-entry.normal-sides
+  double-entry:b3:
+  - finance.double-entry.legs-sum-to-zero
+  - finance.double-entry.balance-per-asset
+  double-entry:b5:
+  - finance.double-entry.reversing-entry
+  - finance.double-entry.source-reference-idempotency
+  double-entry:b7:
+  - finance.double-entry.never-edit-history
+  - finance.double-entry.reversing-entry
+  - finance.double-entry.effective-and-recorded-time

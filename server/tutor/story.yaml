@@ -136,3 +136,5 @@ chapters:
     design: Sam asks you to design Ripple's next AI system on the whiteboard, start to finish.
     inference: Ripple considers running its own models, and someone has to understand the GPUs.
     platform: Every Ripple team now wants models, and they need one platform to share.
+  finance:
+    ledgers: 'Ripple''s treasury starts Kestrel, a small crypto trading desk on three exchanges, and you build its books first: a ledger that never loses, double-counts or quietly changes money.'

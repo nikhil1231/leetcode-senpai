@@ -22,7 +22,8 @@ export const SECTION_ICON: Record<string, string | null> = {
   "fundamentals": "<path d=\"M4 5h16v11H4z\"/><path d=\"M8 20h8M12 16v4M7 9l2 2-2 2M11 13h5\"/>",
   "ai": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8\"/>",
   "experience": "<path d=\"M4 5h16v11H9l-5 4z\"/><path d=\"M8 9h8M8 12h5\"/>",
-  "practical": "<path d=\"M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12\"/>"
+  "practical": "<path d=\"M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12\"/>",
+  "finance": "<path d=\"M4 20h16\"/><path d=\"M6 16V10M10 16V6M14 16v-4M18 16V8\"/><path d=\"M5 7l5-3 4 4 5-3\"/>"
 };
 
 export const SECTION_BLURB: Record<string, [string, string]> = {
@@ -53,5 +54,9 @@ export const SECTION_BLURB: Record<string, [string, string]> = {
   "practical": [
     "Practical Coding",
     "Build, extend, debug & review real code"
+  ],
+  "finance": [
+    "Finance",
+    "Ledgers, P&L, margin & reconciliation"
   ]
 };
