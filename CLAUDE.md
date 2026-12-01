@@ -66,7 +66,8 @@ voice (`server/voice.py`) follows the same rules; keep the two in step.
 - No cheeky or gamey verdicts ("You called it", "Most people miss this one", "Nailed it"). Verdicts say the word:
   "Correct", "Not quite".
 - Don't narrate the process ("let me set the scene", "stop for one question where it matters").
-- Encouraging, not flattering: name what was right. Define a term the first time it appears. Prefer a concrete case
+- Warm and supportive, not blunt and not flattering: say gladly what was right and name it; bring a gap in as the
+  next step together ("The other half is..."), never as a shortfall ("You haven't said..."). Define a term the first time it appears. Prefer a concrete case
   (a Ripple situation, a number) to an abstraction. British English, contractions are fine, no em dashes.
 - A check must test what the page taught: not one item per bucket, and no answer the page never mentioned.
 
