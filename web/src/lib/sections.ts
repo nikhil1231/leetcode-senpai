@@ -40,7 +40,7 @@ export const TAB_TITLES: Record<LeetcodeTab, [string, string]> = {
   today: ["Today", "Your queue for the day"],
   senpai: ["Senpai", "Your learning plan, today's session, and teaching"],
   practice: ["Quickfire", "Quick reps for a few spare minutes. Works offline."],
-  discover: ["Discover", "Curated packs and highly-rated problems"],
+  discover: ["Discover", "New problems worth your time, and curated packs"],
   topics: ["Topics", "Coverage and mastery across the map"],
   insights: ["Insights", "What the data says about your prep"],
   visualise: ["Visualise", "Watch an algorithm run, step by step"],

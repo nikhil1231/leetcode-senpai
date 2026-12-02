@@ -39,9 +39,10 @@ export function QuickStartModal({ onClose }: { onClose: () => void }) {
   const start = async () => {
     if (!pick) return;
     setAdding(true);
-    // Deliberately sitting down to solve something is what puts it in the library.
+    // A problem outside the library is solved as explored: it counts under All, and joins the core library only
+    // when you add it after the run.
     if (!pick.in_library) {
-      try { await api("/import/problem", "POST", { slug: pick.slug }); } catch (e) { setAdding(false); toast((e as Error).message); return; }
+      try { await api("/problem/explore", "POST", { slug: pick.slug }); } catch (e) { setAdding(false); toast((e as Error).message); return; }
     }
     onClose(); qc.invalidateQueries();
     requestStart({ slug: pick.slug, kind: "adhoc", title: pick.title, category: pick.category });
@@ -59,7 +60,7 @@ export function QuickStartModal({ onClose }: { onClose: () => void }) {
           <div className="quickstart-list">{(state.res.candidates || []).map((c: Any) => (
             <button key={c.slug} className={`quickstart-option${pick?.slug === c.slug ? " sel" : ""}`} type="button" onClick={() => setPick(c)}>
               <span className="qs-name">{c.frontend_id ? <><span className="qs-num">#{c.frontend_id}</span> </> : null}{c.title}
-                <span className="qs-meta">{c.category || "—"}{c.in_library ? " · already in your library" : ""}</span></span>
+                <span className="qs-meta">{c.category || "—"}{c.in_library ? " · in your core library" : ""}</span></span>
               <DifficultyBadge difficulty={c.difficulty} />
             </button>))}</div>
         )}

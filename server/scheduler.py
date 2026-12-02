@@ -10,7 +10,7 @@ so SM-2 and FSRS share one interface; see fsrs_engine.py for the FSRS side.
 import datetime as dt
 
 from . import config, plans, curriculum
-from .neetcode150 import CATEGORY_FAMILIES, CATEGORY_ORDER, FAMILY_ORDER, MAP_CATEGORY_ORDER, is_practice
+from .neetcode150 import CATEGORY_FAMILIES, CATEGORY_ORDER, FAMILY_ORDER, MAP_CATEGORY_ORDER, OTHER_FAMILY, is_practice
 
 CONF_TO_Q = {1: 3, 2: 4, 3: 5}  # low / medium / high on SM-2's 0..5 scale
 # Recall grade -> quality. A vague gist is a lapse and a missing key step is Hard:
@@ -286,25 +286,50 @@ def _mean(xs, default):
     return sum(xs) / len(xs) if xs else default
 
 
-def topic_stats(problems, attempts, enrichments=None, categories=CATEGORY_ORDER):
+def explored_slugs(problems, attempts):
+    """Problems outside the core library that you have attempted or saved: the
+    unseen questions you are exploring, as opposed to ones only browsed."""
+    tried = {a.get("slug") for a in attempts if not _is_sprint_attempt(a)}
+    return {p["slug"] for p in problems
+            if not _in_library(p) and (p.get("saved") or p["slug"] in tried)}
+
+
+UNCLASSIFIED = "Unclassified"
+SCOPES = ("core", "all")
+
+
+def _blank_topic():
+    return {"total": 0, "solved": set(), "explored_solved": set(), "explored_tried": set(),
+            "unseen_solved": set(), "confs": [], "indep": [], "rt": [],
+            "sprint_reps": 0, "sprint_correct": 0, "sprint_partial": 0, "sprint_wrong": 0}
+
+
+def topic_stats(problems, attempts, enrichments=None, categories=CATEGORY_ORDER, scope="core"):
     """Per NeetCode category: coverage, avg confidence, independence rate,
     avg % beaten, mastery/weakness. Ordered weakest first. `categories` is the
-    DSA list unless asked otherwise, so practice topics stay out of DSA analytics."""
+    DSA list unless asked otherwise, so practice topics stay out of DSA analytics.
+
+    `scope` "core" counts the library only. "all" also counts explored problems
+    (see explored_slugs) toward mastery and the evidence counts, and reports them
+    as `explored_solved`; `total`, `solved` and `coverage` stay about the core
+    list, since coverage of everything LeetCode has would mean nothing."""
     by_cat = {}
     for p in problems:
         if not _in_library(p) or p.get("source") == "custom":   # custom questions are listed apart from the pack
             continue
-        c = by_cat.setdefault(
-            p["neetcode_category"],
-            {"total": 0, "solved": set(), "confs": [], "indep": [], "rt": [],
-             "sprint_reps": 0, "sprint_correct": 0, "sprint_partial": 0,
-             "sprint_wrong": 0},
-        )
-        c["total"] += 1
+        by_cat.setdefault(p["neetcode_category"], _blank_topic())["total"] += 1
 
     # Only library problems count toward a topic, the same set `total` counts —
     # else solving a browsed Discover candidate reads as 6/20 over a list of 5.
     cat_of = {p["slug"]: p["neetcode_category"] for p in problems if _in_library(p)}
+    explored = explored_slugs(problems, attempts) if scope == "all" else set()
+    for p in problems:
+        if p["slug"] in explored:
+            cat = p.get("neetcode_category") or UNCLASSIFIED
+            cat_of[p["slug"]] = cat
+            by_cat.setdefault(cat, _blank_topic())
+    if explored and UNCLASSIFIED in by_cat and UNCLASSIFIED not in categories:
+        categories = list(categories) + [UNCLASSIFIED]
     enr_by_attempt = {e.get("attempt_id"): e for e in (enrichments or [])}
     for a in attempts:
         cat = cat_of.get(a["slug"])
@@ -321,8 +346,12 @@ def topic_stats(problems, attempts, enrichments=None, categories=CATEGORY_ORDER)
             elif verdict == "wrong":
                 c["sprint_wrong"] += 1
             continue
+        if a["slug"] in explored:
+            c["explored_tried"].add(a["slug"])
         if not ended_unsolved(a):
-            c["solved"].add(a["slug"])
+            c["explored_solved" if a["slug"] in explored else "solved"].add(a["slug"])
+            if a.get("unseen") and curriculum.independent(a):
+                c["unseen_solved"].add(a["slug"])
         if a.get("confidence") is not None:
             # A coach-graded recall still says how well the topic is known, but
             # its 0..3 grade must sit on the 1..3 scale: a failed recall is low.
@@ -345,7 +374,7 @@ def topic_stats(problems, attempts, enrichments=None, categories=CATEGORY_ORDER)
         independence = _mean(c["indep"], 0.5)
         avg_rt = _mean(c["rt"], None)
         conf_norm = (avg_conf - 1) / 2
-        mastery = 0.5 * conf_norm + 0.5 * independence if solved else 0.0
+        mastery = 0.5 * conf_norm + 0.5 * independence if solved or c["explored_solved"] else 0.0
         successes = [a for a in attempts if cat_of.get(a.get('slug')) == cat and curriculum.independent(a)]
         independent_slugs = {a['slug'] for a in successes}
         later = {a['slug'] for a in successes if any(
@@ -365,6 +394,11 @@ def topic_stats(problems, attempts, enrichments=None, categories=CATEGORY_ORDER)
             "avg_runtime_percentile": round(avg_rt, 1) if avg_rt is not None else None,
             "mastery": round(mastery, 3), "weakness": round(1.0 - mastery, 3),
         }
+        if scope == "all":
+            row.update({"explored_solved": len(c["explored_solved"]),
+                        "explored_tried": len(c["explored_tried"]),
+                        "unseen_solved": len(c["unseen_solved"])})
+            row["evidence_label"] += f"; {len(c['explored_solved'])} explored problems solved"
         if c["sprint_reps"]:
             graded = c["sprint_correct"] + c["sprint_partial"] + c["sprint_wrong"]
             row.update({
@@ -381,7 +415,7 @@ def topic_stats(problems, attempts, enrichments=None, categories=CATEGORY_ORDER)
     return out
 
 
-def topic_tree(problems, attempts, enrichments=None):
+def topic_tree(problems, attempts, enrichments=None, scope="core"):
     """topic_stats grouped into curriculum families, in learning order.
 
     The Topics map renders this: one section per family, topics inside it in
@@ -391,17 +425,24 @@ def topic_tree(problems, attempts, enrichments=None):
     Family `coverage` is solved/total across the family. Family `mastery` is a
     solved-weighted mean of its topics' mastery — i.e. the quality of the work
     you have actually done, with breadth reported separately by coverage.
+    With scope "all", explored solves weigh in too and a family carries their
+    count; explored problems no tag could place sit in an Other family.
     """
-    rows = {s["category"]: s for s in topic_stats(problems, attempts, enrichments, MAP_CATEGORY_ORDER)}
+    rows = {s["category"]: s for s in topic_stats(problems, attempts, enrichments, MAP_CATEGORY_ORDER, scope)}
+    groups = [(f, CATEGORY_FAMILIES[f]) for f in FAMILY_ORDER]
+    if UNCLASSIFIED in rows:
+        groups.append((OTHER_FAMILY, [UNCLASSIFIED]))
     families = []
-    for family in FAMILY_ORDER:
-        topics = [rows[c] for c in CATEGORY_FAMILIES[family] if c in rows]
+    for family, cats in groups:
+        topics = [rows[c] for c in cats if c in rows]
         if not topics:
             continue
         total = sum(t["total"] for t in topics)
         solved = sum(t["solved"] for t in topics)
-        weighted = sum(t["mastery"] * t["solved"] for t in topics)
-        mastery = weighted / solved if solved else 0.0
+        explored = sum(t.get("explored_solved", 0) for t in topics)
+        weight = lambda t: t["solved"] + t.get("explored_solved", 0)  # noqa: E731
+        weighted = sum(t["mastery"] * weight(t) for t in topics)
+        mastery = weighted / (solved + explored) if solved + explored else 0.0
         practice = any(is_practice(t["category"]) for t in topics)
         for t in topics:
             t["practice"] = practice
@@ -413,6 +454,7 @@ def topic_tree(problems, attempts, enrichments=None):
             "mastery": round(mastery, 3),
             "weakness": round(1.0 - mastery, 3),
             "topics": topics,
+            **({"explored_solved": explored} if scope == "all" else {}),
         })
     return families
 
@@ -1177,12 +1219,15 @@ def _goal_progress(attempts, settings, today_d):
 # ---- overview -------------------------------------------------------------------
 def overview(problems, attempts, reviews, today=None):
     today_d = _today(today)
-    # Solved/total is the DSA count, as on the Topics map; practice solves still count for streak and XP.
-    total_problems = sum(1 for p in problems if _dsa_library(p))
-    practice = {p["slug"] for p in problems if is_practice(p.get("neetcode_category"))}
+    # Solved/total is the DSA library count, as on the Topics map under Core; practice and explored
+    # solves still count for streak and XP. Due counts only cards the queue will serve.
+    library = {p["slug"] for p in problems if _dsa_library(p)}
+    queued = {p["slug"] for p in problems if _in_library(p)}
+    total_problems = len(library)
     solved_attempts = _solved_attempts(attempts)
-    solved = len({a["slug"] for a in solved_attempts if not ended_unsolved(a)} - practice)
-    due = sum(1 for r in reviews if r.get("due_date") and r["due_date"] <= _iso(today_d))
+    solved = len({a["slug"] for a in solved_attempts if not ended_unsolved(a)} & library)
+    due = sum(1 for r in reviews if r.get("due_date") and r["due_date"] <= _iso(today_d)
+              and r.get("slug") in queued)
     leeches = sum(1 for r in reviews if r.get("leech"))
     dates = {
         dt.datetime.fromtimestamp(a["solved_at"]).date()

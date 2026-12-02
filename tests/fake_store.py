@@ -196,6 +196,19 @@ class FakeStore:
     def delete_problem(self, slug):
         self.problems.pop(slug, None)
 
+    # LeetCode problem index
+    def get_catalog(self):
+        return deepcopy(getattr(self, "catalog", None) or {"meta": None, "rows": []})
+
+    def put_catalog(self, meta, rows):
+        self.catalog = deepcopy({"meta": {**meta, "chunks": 1}, "rows": rows})
+
+    def get_catalog_status(self):
+        return deepcopy(getattr(self, "catalog_status", None) or {})
+
+    def put_catalog_status(self, doc):
+        self.catalog_status = deepcopy(doc)
+
     # attempts
     def list_attempts(self):
         return [dict(a) for a in self.attempts.values()]

@@ -1297,7 +1297,7 @@ body.has-active-session .overview { opacity: .26; pointer-events: none; }
 }
 .family > summary {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) 62px minmax(90px, 1fr) minmax(112px, auto);
+  grid-template-columns: minmax(0, 1.4fr) minmax(62px, auto) minmax(90px, 1fr) minmax(112px, auto);
   gap: 14px;
   align-items: center;
   padding: 13px 15px;
@@ -1326,7 +1326,7 @@ body.has-active-session .overview { opacity: .26; pointer-events: none; }
 
 .topic-node {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) 62px minmax(90px, 1fr) minmax(112px, auto);
+  grid-template-columns: minmax(0, 1.4fr) minmax(62px, auto) minmax(90px, 1fr) minmax(112px, auto);
   gap: 14px;
   align-items: center;
   padding: 10px 0;
@@ -3207,3 +3207,25 @@ body.section-track .foot-chips { display: none; }
 .cc-reasons { display: grid; gap: 6px; margin: 10px 0 12px; padding: 0; border: 0; }
 .cc-reason { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .editor-custom-note { margin: 0; color: var(--text-2); line-height: 1.5; }
+
+/* Core / All: which problems the LeetCode stats count */
+.pill-group.scope-toggle { flex-wrap: nowrap; gap: 4px; }
+.pill-group.scope-toggle button { flex: 0 0 auto; min-width: 0; padding: 5px 12px; border-radius: 8px; font-size: 12px; }
+.explored-count { color: var(--accent); font-size: 12px; white-space: nowrap; }
+.family-count .explored-count, .topic-node-count .explored-count { display: block; font-size: 11px; }
+.pool-tag { margin-left: 8px; font-size: 11px; vertical-align: middle; }
+
+/* Discover: the LeetCode index */
+.discover-index { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.discover-index .button { padding: 0 6px; height: auto; }
+.discover-new { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 10px 0 16px; background: linear-gradient(135deg, var(--accent-soft), transparent); border-color: var(--accent-line); }
+.discover-new > div:first-child { flex: 1 1 260px; }
+.discover-new .control { flex: 0 1 220px; }
+.discover-filters .discover-search { flex: 2 1 220px; }
+.discover-bar { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.discover-bar .input { width: 76px; }
+.discover-count { margin: 4px 0 8px; }
+@media (max-width: 860px) {
+  .discover-table .problem-actions { display: flex; gap: 8px; }
+  .discover-table .problem-action .button { width: auto; flex: 1; }
+}

@@ -311,6 +311,66 @@ async def problemset_page(topic=None, difficulty=None, skip=0, limit=50, auth=No
     return {"total": lst.get("total"), "questions": out}
 
 
+# The algorithm problems (no SQL, shell, pandas or JavaScript ones, which have their
+# own packs) with the signed-in account's status ("ac", "notac" or null).
+# LeetCode caps a page at 100 rows.
+_PROBLEM_INDEX = """
+query problemIndex($skip: Int, $limit: Int) {
+  list: questionList(categorySlug: "algorithms", limit: $limit, skip: $skip, filters: {}) {
+    total: totalNum
+    data { questionFrontendId title titleSlug difficulty acRate isPaidOnly status topicTags { name } }
+  }
+}
+"""
+INDEX_PAGE = 100
+
+
+async def problem_index_page(skip, auth=None, client=None):
+    """Public (status needs the cookie). One page of every problem: ({total, rows})."""
+    async def run(c):
+        return await _query(c, _PROBLEM_INDEX, {"skip": skip, "limit": INDEX_PAGE}, auth)
+    if client is None:
+        async with httpx.AsyncClient() as c:
+            data = await run(c)
+    else:
+        data = await run(client)
+    lst = data.get("list") or {}
+    rows = [{
+        "id": int(q["questionFrontendId"]) if str(q.get("questionFrontendId") or "").isdigit() else None,
+        "slug": q["titleSlug"], "title": q["title"], "difficulty": q.get("difficulty") or "Unknown",
+        "ac_rate": round(q["acRate"], 1) if q.get("acRate") is not None else None,
+        "paid": bool(q.get("isPaidOnly")), "tags": [t["name"] for t in (q.get("topicTags") or [])],
+        "status": q.get("status"),
+    } for q in lst.get("data") or []]
+    return {"total": lst.get("total"), "rows": rows}
+
+
+_SLUG_OK = set("abcdefghijklmnopqrstuvwxyz0123456789-")
+
+
+async def votes(slugs, auth=None, client=None):
+    """Public. {slug: (likes, dislikes)} for up to ~100 slugs in one aliased query."""
+    slugs = [s for s in slugs if s and set(s) <= _SLUG_OK]
+    if not slugs:
+        return {}
+    query = "query {" + " ".join(
+        f'q{i}: question(titleSlug: "{s}") {{ likes dislikes }}' for i, s in enumerate(slugs)) + "}"
+
+    async def run(c):
+        return await _query(c, query, {}, auth)
+    if client is None:
+        async with httpx.AsyncClient() as c:
+            data = await run(c)
+    else:
+        data = await run(client)
+    out = {}
+    for i, s in enumerate(slugs):
+        q = data.get(f"q{i}")
+        if q and q.get("likes") is not None:
+            out[s] = (q["likes"], q.get("dislikes") or 0)
+    return out
+
+
 async def submission_details(submission_id, auth):
     """Auth required. Returns {runtime_percentile, memory_percentile, lang, code} or None."""
     if not has_auth(auth):

@@ -57,35 +57,3 @@ async def test_import_problem_single(store, fake_lc):
     res = await importer.import_problem(store, "hidden-gem")
     assert res["category"] == "Two Pointers"
     assert store.get_problem("hidden-gem")["in_library"] is True
-
-
-async def test_discover_filters_by_like_ratio(store, monkeypatch, fake_lc):
-    async def fake_page(topic=None, difficulty=None, skip=0, limit=50, auth=None):
-        return {"total": 4, "questions": [
-            {"slug": "two-sum", "title": "Two Sum", "difficulty": "Easy", "paid_only": False},
-            {"slug": "3sum", "title": "3Sum", "difficulty": "Medium", "paid_only": False},
-            {"slug": "some-bad-problem", "title": "Bad", "difficulty": "Hard", "paid_only": False},
-            {"slug": "hidden-gem", "title": "Gem", "difficulty": "Medium", "paid_only": False},
-        ]}
-    monkeypatch.setattr(leetcode, "problemset_page", fake_page)
-    res = await importer.discover(store, min_like_ratio=0.85, min_votes=500, limit=25)
-    slugs = [c["slug"] for c in res["candidates"]]
-    assert "some-bad-problem" not in slugs  # ratio 0.1 filtered out
-    assert "two-sum" in slugs and "hidden-gem" in slugs
-    # sorted best-first
-    assert res["candidates"][0]["like_ratio"] >= res["candidates"][-1]["like_ratio"]
-
-
-async def test_discover_skips_in_library(store, monkeypatch, fake_lc):
-    store.upsert_problem({"slug": "two-sum", "in_library": True, "packs": ["neetcode150"],
-                          "neetcode_category": "Arrays & Hashing"})
-
-    async def fake_page(topic=None, difficulty=None, skip=0, limit=50, auth=None):
-        return {"total": 1, "questions": [
-            {"slug": "two-sum", "title": "Two Sum", "difficulty": "Easy", "paid_only": False},
-            {"slug": "hidden-gem", "title": "Gem", "difficulty": "Medium", "paid_only": False},
-        ]}
-    monkeypatch.setattr(leetcode, "problemset_page", fake_page)
-    res = await importer.discover(store)
-    slugs = [c["slug"] for c in res["candidates"]]
-    assert "two-sum" not in slugs

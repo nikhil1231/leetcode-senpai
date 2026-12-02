@@ -290,7 +290,7 @@ export function AnnotateModal({ initial, onClose }: { initial: Any; onClose: (op
   };
   const addToLibrary = async () => {
     setAdding(true);
-    try { await api("/import/problem", "POST", { slug: attempt.slug }); setAttempt({ ...attempt, in_library: true }); toast("Added to your library — it'll be scheduled from here."); qc.invalidateQueries(); }
+    try { await api("/import/problem", "POST", { slug: attempt.slug }); setAttempt({ ...attempt, in_library: true }); toast("Added to your core library. It comes back for review from here."); qc.invalidateQueries(); }
     catch (e) { setAdding(false); toast((e as Error).message); }
   };
 
@@ -311,8 +311,8 @@ export function AnnotateModal({ initial, onClose }: { initial: Any; onClose: (op
           <div id="annotate-problem-meta" className="solved-problem-meta">{meta}</div>
           <Facts attempt={attempt} optimal={grade.kind === "ok" && !!grade.g.optimal} />
           {attempt.in_library === false && (
-            <div id="annotate-library" className="solved-problem-meta"><span>Not in your library — logged, but it won&apos;t be scheduled.</span>
-              <button className="button is-small is-link" disabled={adding} onClick={addToLibrary}>{adding ? "Adding…" : "Add to library"}</button></div>
+            <div id="annotate-library" className="solved-problem-meta"><span>Explored, outside your core library: it counts toward your topics under All, but won&apos;t come back for review.</span>
+              <button className="button is-small is-link" disabled={adding} onClick={addToLibrary}>{adding ? "Adding…" : "Add to core"}</button></div>
           )}
           {untimed && (
             <div id="annotate-time-row" className="annotate-time-row"><label className="label-sm" htmlFor="annotate-minutes">Roughly how long did it take? <span className="help-inline">minutes, optional</span></label>

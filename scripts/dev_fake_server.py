@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import uvicorn  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server import auth, config, connectivity, llm, main, packs, poller  # noqa: E402
+from server import auth, catalog, config, connectivity, llm, main, packs, poller  # noqa: E402
 from server.neetcode150 import NEETCODE_150  # noqa: E402
 from tests.fake_store import FakeStore  # noqa: E402
 
@@ -45,6 +45,47 @@ def seed(store):
                 "neetcode_category": category, "in_library": True, "frontend_id": n,
                 "packs": [name], "url": f"https://leetcode.com/problems/{slug}/", "similar_slugs": [],
             })
+
+
+EXTRA_TOPICS = ["Two Pointers", "Graphs", "1-D DP", "Trees", "Sliding Window", "Greedy"]
+
+
+def seed_catalog(store):
+    """A small offline problem index for Discover: the seeded library plus 60 made-up problems outside it,
+    with a spread of likes, a few Premium, one your LeetCode account has already solved and one with no tag."""
+    import time
+    rows = [{**{k: p.get(k) for k in ("slug", "title", "difficulty")}, "id": p["frontend_id"], "paid": False,
+             "ac_rate": 55.0, "tags": [], "likes": 4000 + 37 * i, "dislikes": 150 + 11 * i, "category": p["neetcode_category"]}
+            for i, p in enumerate(store.list_problems())]
+    for i in range(60):
+        cat = EXTRA_TOPICS[i % len(EXTRA_TOPICS)] if i != 59 else "Unclassified"
+        rows.append({"id": 1000 + i, "slug": f"explore-problem-{i}", "title": f"Explore Problem {i}",
+                     "difficulty": DIFFICULTY[i % 4], "paid": i % 7 == 3, "ac_rate": 30.0 + i % 40,
+                     "tags": [], "likes": 300 + (i * 977) % 15000, "dislikes": 40 + (i * 313) % 2500, "category": cat})
+    store.put_catalog({"version": catalog.VERSION, "fetched_at": int(time.time()) - 3 * 86400, "count": len(rows),
+                       "voted": len(rows), "premium": sum(r["paid"] for r in rows)}, rows)
+    store.put_catalog_status({"ac": ["explore-problem-1"], "tried": [], "fetched_at": int(time.time())})
+    by_slug = {r["slug"]: r for r in rows}
+
+    async def fake_refresh(store, auth=None, delay=None):   # the real one pages leetcode.com
+        cat = store.get_catalog()
+        store.put_catalog({**cat["meta"], "fetched_at": int(time.time())}, cat["rows"])
+        return catalog.progress()
+    catalog.refresh = fake_refresh
+
+    async def fake_import(store, slug, auth=None, pack_name="custom"):   # the real one asks LeetCode for metadata
+        r = by_slug.get(slug)
+        if not r:
+            return None
+        existing = store.get_problem(slug) or {}
+        have = list(existing.get("packs") or [])
+        if pack_name and pack_name not in have:
+            have.append(pack_name)
+        store.upsert_problem({"slug": slug, "title": r["title"], "difficulty": r["difficulty"], "frontend_id": r["id"],
+                              "neetcode_category": r["category"], "url": f"https://leetcode.com/problems/{slug}/",
+                              "packs": have, "in_library": bool(have), "similar_slugs": []})
+        return {"slug": slug, "title": r["title"], "category": r["category"], "difficulty": r["difficulty"]}
+    main.importer.import_problem = fake_import
 
 
 def log_history(client):
@@ -158,6 +199,7 @@ def build():
     main.app.dependency_overrides[auth.require_user] = lambda: "dev"
     main.app.dependency_overrides[auth.leetcode_auth] = lambda: None
     log_history(TestClient(main.app))
+    seed_catalog(store)
     return main.app
 
 

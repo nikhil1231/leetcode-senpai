@@ -26,7 +26,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import (assessment, auth, chat_stream, coach, config, connectivity, enrich, gamify, importer, insights,
+from . import (assessment, auth, catalog, chat_stream, coach, config, connectivity, enrich, gamify, importer, insights,
                leetcode, llm, log_events, mock, neetcode150, packs, page_coach, page_notes, plans, poller, practice,
                practice_offline, practice_queue, recording, scheduler, learning_evidence, curriculum, learning_sequences, voice)
 from . import model_areas
@@ -379,6 +379,10 @@ class ImportPack(BaseModel):
 
 class ImportProblem(BaseModel):
     slug: str
+
+
+class SaveProblem(BaseModel):
+    saved: bool = True
 
 
 class ResolveProblem(BaseModel):
@@ -1161,18 +1165,21 @@ def api_review_schedule(uid: str = Depends(auth.require_user)):
     return out
 
 
+Scope = Literal["core", "all"]
+
+
 @app.get("/api/topics")
-def api_topics(uid: str = Depends(auth.require_user)):
+def api_topics(scope: Scope = "core", uid: str = Depends(auth.require_user)):
     store = get_store(uid)
     return scheduler.topic_stats(
-        store.list_problems(), store.list_attempts(), store.list_enrichments())
+        store.list_problems(), store.list_attempts(), store.list_enrichments(), scope=scope)
 
 
 @app.get("/api/topics/tree")
-def api_topics_tree(uid: str = Depends(auth.require_user)):
+def api_topics_tree(scope: Scope = "core", uid: str = Depends(auth.require_user)):
     store = get_store(uid)
     return scheduler.topic_tree(
-        store.list_problems(), store.list_attempts(), store.list_enrichments())
+        store.list_problems(), store.list_attempts(), store.list_enrichments(), scope=scope)
 
 
 @app.get("/api/insights")
@@ -1341,6 +1348,9 @@ def api_session_start(body: StartSession, bg: BackgroundTasks,
         "surface": body.surface,
         "lang": _editor_lang(prob, _remembered_langs(settings)) if body.surface == "editor" else None,
         "interview": body.surface == "editor" and (body.interview or body.kind == "mock"),
+        # A first look at a problem outside the library: evidence you can solve unseen ones.
+        "unseen": catalog.is_unseen(body.slug, store.list_problems(), store.list_attempts(),
+                                    store.get_catalog_status()),
         # Fixed when the run starts: the lesson it opens with doesn't shift under it.
         "takeaway": takeaway,
     }
@@ -2867,14 +2877,30 @@ def api_learning_step(body: LearningStep, uid: str = Depends(auth.require_user))
 
 
 # ---- problems + discover --------------------------------------------------------
+def _pool_filter(store, pool):
+    """Which problems a list shows: the core library, explored ones, or both."""
+    explored = scheduler.explored_slugs(store.list_problems(), store.list_attempts()) if pool != "core" else set()
+
+    def keep(p):
+        core = scheduler._in_library(p)
+        if pool == "core":
+            return core
+        return p["slug"] in explored or (pool == "all" and core)
+    return keep
+
+
+Pool = Literal["core", "explored", "all"]
+
+
 @app.get("/api/problems/facets")
-def api_problem_facets(uid: str = Depends(auth.require_user)):
+def api_problem_facets(pool: Pool = "core", uid: str = Depends(auth.require_user)):
     store = get_store(uid)
     categories = {}
     difficulties = {}
     total = 0
+    keep = _pool_filter(store, pool)
     for p in store.list_problems():
-        if not scheduler._in_library(p):
+        if not keep(p):
             continue
         total += 1
         category = p.get("neetcode_category")
@@ -2893,10 +2919,11 @@ def api_problem_facets(uid: str = Depends(auth.require_user)):
 @app.get("/api/problems")
 def api_problems(search: str = "", category: str = "", difficulty: str = "",
                  due_status: str = "all", leech: str = "all",
-                 attempted: str = "all", sort: str = "number",
+                 attempted: str = "all", sort: str = "number", pool: Pool = "core",
                  uid: str = Depends(auth.require_user)):
     store = get_store(uid)
     today = _today_iso()
+    keep = _pool_filter(store, pool)
     reviews = {r["slug"]: r for r in _reviews(store)}
     counts = {}
     latest = {}
@@ -2913,13 +2940,14 @@ def api_problems(search: str = "", category: str = "", difficulty: str = "",
     out = []
     q = search.strip().lower()
     for p in store.list_problems():
-        if not scheduler._in_library(p):
+        if not keep(p):
             continue
         slug = p.get("slug")
         r = reviews.get(slug, {})
         attempt_count = counts.get(slug, 0)
         row = {
             **p, "attempt_count": attempt_count,
+            "pool": "core" if scheduler._in_library(p) else "explored",
             "due_date": r.get("due_date"), "leech": r.get("leech"),
             "last_attempt_at": latest.get(slug),
             "mastery_state": _problem_mastery_state(attempt_count, r, today),
@@ -3027,16 +3055,96 @@ def api_packs(uid: str = Depends(auth.require_user)):
     return out
 
 
-@app.get("/api/discover")
-async def api_discover(topic: str = "", difficulty: str = "",
-                       uid: str = Depends(auth.require_user), lc=Depends(auth.leetcode_auth)):
+# ---- the LeetCode problem index (catalog.py): Discover's search ------------------
+def _catalog_rows(store):
+    return catalog.annotate(store.get_catalog()["rows"], store.list_problems(),
+                            store.list_attempts(), store.get_catalog_status())
+
+
+def _kick_refresh(store, lc):
+    if not catalog.progress()["running"]:
+        asyncio.get_running_loop().create_task(catalog.refresh(store, lc))
+
+
+@app.get("/api/catalog")
+async def api_catalog(uid: str = Depends(auth.require_user), lc=Depends(auth.leetcode_auth)):
+    """The index's state, the quality bar's defaults and the categories to filter on.
+    A missing or stale index starts refreshing itself in the background."""
+    store = get_store(uid)
+    meta = store.get_catalog()["meta"]
+    if catalog.is_stale(meta) and not catalog.progress()["error"]:
+        _kick_refresh(store, lc)
+    s = store.get_settings()
+    status = store.get_catalog_status()
+    return {"meta": meta, "progress": catalog.progress(), "stale": catalog.is_stale(meta),
+            "status_known": bool(status.get("fetched_at")), "signed_in": leetcode.has_auth(lc),
+            "min_ratio": s.get("discover_min_like_ratio", 0.85), "min_votes": s.get("discover_min_votes", 500),
+            "categories": neetcode150.CATEGORY_ORDER + [scheduler.UNCLASSIFIED]}
+
+
+@app.post("/api/catalog/refresh")
+async def api_catalog_refresh(uid: str = Depends(auth.require_user), lc=Depends(auth.leetcode_auth)):
+    _kick_refresh(get_store(uid), lc)
+    return catalog.progress()
+
+
+@app.get("/api/catalog/search")
+def api_catalog_search(q: str = "", category: str = "", difficulty: str = "",
+                       min_ratio: float = 0.0, min_votes: int = 0,
+                       show: Literal["fresh", "all", "explored", "saved"] = "fresh",
+                       premium: Literal["any", "hide", "only"] = "any",
+                       sort: Literal["score", "ratio", "votes", "acceptance", "number"] = "score",
+                       limit: int = 50, offset: int = 0, uid: str = Depends(auth.require_user)):
+    return catalog.search(_catalog_rows(get_store(uid)), q, category, difficulty, min_ratio, min_votes,
+                          show, premium, sort, max(1, min(limit, 200)), max(0, offset))
+
+
+@app.get("/api/catalog/pick")
+def api_catalog_pick(category: str = "", difficulty: str = "Medium",
+                     premium: Literal["any", "hide", "only"] = "any",
+                     uid: str = Depends(auth.require_user)):
+    """Something new: the best-rated never-seen problem, in your weakest started
+    topic unless one is named. Falls back to any difficulty, then any topic."""
     store = get_store(uid)
     s = store.get_settings()
-    return await importer.discover(
-        store, lc, topic=topic or None, difficulty=difficulty or None,
-        min_like_ratio=s.get("discover_min_like_ratio", 0.85),
-        min_votes=s.get("discover_min_votes", 500),
-    )
+    category = category or catalog.focus_category(
+        scheduler.topic_stats(store.list_problems(), store.list_attempts()))
+    rows = _catalog_rows(store)
+    bar = dict(min_ratio=s.get("discover_min_like_ratio", 0.85), min_votes=s.get("discover_min_votes", 500),
+               premium=premium)
+    for cat, diff in ((category, difficulty), (category, ""), ("", difficulty)):
+        row = catalog.pick(rows, cat, diff, **bar)
+        if row:
+            return {"problem": row, "category": category}
+    return {"problem": None, "category": category}
+
+
+@app.post("/api/problem/explore")
+async def api_problem_explore(body: ImportProblem, uid: str = Depends(auth.require_user),
+                              lc=Depends(auth.leetcode_auth)):
+    """Make a problem startable without adding it to the core library. One already
+    in the library stays there."""
+    store = get_store(uid)
+    if not store.get_problem(body.slug):
+        await importer.import_problem(store, body.slug, lc, pack_name=None)
+    p = store.get_problem(body.slug)
+    if not p:
+        raise HTTPException(404, "unknown problem")
+    return {"slug": body.slug, "title": p.get("title"), "category": p.get("neetcode_category"),
+            "in_library": scheduler._in_library(p)}
+
+
+@app.post("/api/problem/{slug}/save")
+async def api_problem_save(slug: str, body: SaveProblem, uid: str = Depends(auth.require_user),
+                           lc=Depends(auth.leetcode_auth)):
+    """Keep an unseen problem on your explored list for later, or let it go."""
+    store = get_store(uid)
+    if body.saved and not store.get_problem(slug):
+        await importer.import_problem(store, slug, lc, pack_name=None)
+    if not store.get_problem(slug):
+        raise HTTPException(404, "unknown problem")
+    store.upsert_problem({"slug": slug, "saved": body.saved})
+    return {"ok": True, "slug": slug, "saved": body.saved}
 
 
 @app.post("/api/import/pack")

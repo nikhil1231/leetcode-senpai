@@ -1,5 +1,5 @@
-"""Populate the problems catalog from packs, discover highly-rated problems,
-resolve a pasted URL/number to a startable problem, and backfill solve history."""
+"""Populate the problems catalog from packs and single problems, resolve a
+pasted URL/number to a startable problem, and backfill solve history."""
 import asyncio
 import re
 
@@ -100,66 +100,6 @@ async def import_problem(store, slug, auth=None, pack_name="custom"):
     store.upsert_problem(doc)
     return {"slug": slug, "title": doc["title"], "category": doc['neetcode_category'],
             "difficulty": doc["difficulty"]}
-
-
-async def discover(store, auth=None, topic=None, difficulty=None,
-                   min_like_ratio=0.85, min_votes=500, limit=25, scan=60):
-    """Browse the problem set for highly-rated problems not yet in the library.
-
-    Pages the problemset, hydrates up to `scan` candidates with likes/dislikes
-    (cached into the catalog as in_library=False so re-browsing is free), and
-    returns up to `limit` that clear the quality bar, best first.
-    """
-    try:
-        page = await leetcode.problemset_page(topic=topic, difficulty=difficulty,
-                                              skip=0, limit=scan, auth=auth)
-    except Exception as e:
-        return {"error": f"problemset fetch failed: {e}", "candidates": []}
-
-    in_library = {p["slug"] for p in store.list_problems() if _lib(p)}
-    out = []
-    for q in page.get("questions", []):
-        if len(out) >= limit:
-            break
-        slug = q["slug"]
-        if slug in in_library or q.get("paid_only"):
-            continue
-        existing = store.get_problem(slug) or {}
-        meta = existing if existing.get("like_ratio") is not None else None
-        if meta is None:
-            try:
-                meta = await leetcode.question(slug, auth)
-                if POLITE_DELAY:
-                    await asyncio.sleep(POLITE_DELAY)
-            except Exception:
-                meta = None
-            if meta:
-                category = packs.category_from_tags(meta["tags"])
-                cached = _problem_doc(slug, existing, meta, category, existing.get("packs") or [])
-                cached["in_library"] = False
-                store.upsert_problem(cached)
-        if not meta:
-            continue
-        ratio = meta.get("like_ratio")
-        votes = (meta.get("likes") or 0) + (meta.get("dislikes") or 0)
-        if ratio is None or ratio < min_like_ratio or votes < min_votes:
-            continue
-        out.append({
-            "slug": slug, "title": meta.get("title") or q["title"],
-            "difficulty": meta.get("difficulty") or q["difficulty"],
-            "category": meta.get("neetcode_category") or packs.category_from_tags(meta.get("tags", [])),
-            "like_ratio": ratio, "likes": meta.get("likes"), "dislikes": meta.get("dislikes"),
-            "ac_rate": meta.get("ac_rate"), "votes": votes,
-            "url": f"https://leetcode.com/problems/{slug}/",
-        })
-    out.sort(key=lambda c: c["like_ratio"], reverse=True)
-    return {"candidates": out, "scanned": len(page.get("questions", []))}
-
-
-def _lib(p):
-    if "in_library" in p:
-        return bool(p["in_library"])
-    return bool(p.get("packs")) or bool(p.get("in_neetcode150", True))
 
 
 async def backfill_history(store, username, auth=None, limit=20):

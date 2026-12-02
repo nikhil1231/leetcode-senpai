@@ -11,6 +11,14 @@ stylesheets; the rest are conventions to keep when adding a page.
 - The tutor lives under Overview (`/readiness/tutor`, `web/src/legacy/tutor-home.js`), not in any one section; the sidebar's
   "Your tutor" button goes there from anywhere. LeetCode opens on Today.
 
+## Core and explored problems (LeetCode)
+The core library (`in_library`, filled by packs and "Add to core") is what is scheduled, reviewed and counted by
+default. A problem started from Discover or "Start any problem" that is not in it is explored: logged and graded like
+any run, kept off the review queue, and counted only when a page's Core / All toggle (`ScopeToggle`, remembered per
+browser) is on All. Under All, coverage stays about the core list and explored solves show as "+N explored". Never let
+an explored problem change a Core number. Discover searches a local index of LeetCode's algorithm problems
+(`server/catalog.py`), with likes, votes and a Premium flag.
+
 ## Section Home (one layout for all six)
 Every section Home uses `web/src/components/SectionHome.tsx`: the section's name and tagline, the plan's next step as a slim
 banner, then this section's own next step (one card, up to two alternatives) on the left and the readiness card on the

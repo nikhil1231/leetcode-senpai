@@ -11,8 +11,9 @@ from tests.fake_store import FakeStore  # noqa: E402
 @pytest.fixture(autouse=True)
 def _no_polite_delay(monkeypatch):
     """Zero the bulk-import politeness sleep so tests aren't slow."""
-    from server import importer
+    from server import catalog, importer
     monkeypatch.setattr(importer, "POLITE_DELAY", 0)
+    monkeypatch.setattr(catalog, "POLITE_DELAY", 0)
 
 
 @pytest.fixture(autouse=True)

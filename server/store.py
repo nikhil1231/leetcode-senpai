@@ -30,6 +30,7 @@ Collections:
   users/{uid} (doc)                    { settings: {...}, flags: {...} }
 """
 import copy as _copy
+import json as _json
 import threading
 import time as _time
 import uuid as _uuid
@@ -401,6 +402,44 @@ class FirestoreStore:
     def delete_problem(self, slug):
         self.db.collection("problems").document(slug).delete()
         _invalidate(("problems",))
+
+    # ---- LeetCode problem index (catalog.py) ---------------------------------
+    # Every LeetCode problem as one compact row, kept apart from `problems` so the
+    # hot catalog read stays the size of the library. Firestore has no nested
+    # arrays and a 1 MiB document cap, so rows are JSON text in a few chunk docs.
+    CATALOG_CHUNK = 800
+
+    def get_catalog(self):
+        def load():
+            coll = self.db.collection("catalog")
+            meta = coll.document("meta").get().to_dict()
+            if not meta:
+                return {"meta": None, "rows": []}
+            rows = []
+            for i in range(meta.get("chunks", 0)):
+                doc = coll.document(f"chunk-{i}").get().to_dict() or {}
+                rows.extend(_json.loads(doc.get("rows") or "[]"))
+            return {"meta": meta, "rows": rows}
+        hit = _cached(("catalog",), load)
+        return {"meta": dict(hit["meta"]) if hit["meta"] else None, "rows": hit["rows"]}
+
+    def put_catalog(self, meta, rows):
+        coll = self.db.collection("catalog")
+        size = self.CATALOG_CHUNK
+        chunks = [rows[i:i + size] for i in range(0, len(rows), size)]
+        for i, chunk in enumerate(chunks):
+            coll.document(f"chunk-{i}").set({"rows": _json.dumps(chunk, separators=(",", ":"))})
+        coll.document("meta").set({**meta, "chunks": len(chunks)})
+        _invalidate(("catalog",))
+
+    def get_catalog_status(self):
+        """Which problems your LeetCode account has solved or tried, from the last index refresh."""
+        return _cached(("catalog_status", self.uid),
+                       lambda: self._user_ref().collection("catalog").document("status").get().to_dict() or {})
+
+    def put_catalog_status(self, doc):
+        self._user_ref().collection("catalog").document("status").set(doc)
+        _invalidate(("catalog_status", self.uid))
 
     # ---- attempts -----------------------------------------------------------
     def _attempts(self):
@@ -888,7 +927,8 @@ class FirestoreStore:
         means nothing it is showing can have changed.
         """
         return {
-            "problems": _revisions.get(("problems",), 0),
+            "problems": _revisions.get(("problems",), 0) + _revisions.get(("catalog",), 0)
+            + _revisions.get(("catalog_status", self.uid), 0),
             "attempts": _revisions.get(("attempts", self.uid), 0),
             "reviews": _revisions.get(("reviews", self.uid), 0),
             "enrichments": _revisions.get(("enrichments", self.uid), 0),

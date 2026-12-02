@@ -13,14 +13,18 @@ import { useStartFlow } from "./useStartFlow";
 import { CustomConcurrency } from "./CustomConcurrency";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useFlow } from "@/lib/flow-store";
+import { ScopeToggle, useScope } from "@/components/ScopeToggle";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 
+// "+3 explored": solves of new problems outside the library, shown only when the scope is All.
+const Explored = ({ n }: { n?: number }) => n ? <span className="explored-count" title="New problems solved outside your library">+{n} explored</span> : null;
+
 const Progress = ({ coverage }: { coverage: number }) => <div className="bar progress"><span style={{ width: `${Math.round(coverage * 100)}%` }} /></div>;
 
 export function MasteryPill({ t }: { t: Any }) {
-  if (!t.solved) return <span className="mastery-pill is-empty">untested</span>;
+  if (!t.solved && !t.explored_solved) return <span className="mastery-pill is-empty">untested</span>;
   return <span className="mastery-pill">{t.implementation_count || 0} independent · {t.retention_count || 0} later</span>;
 }
 
@@ -31,7 +35,8 @@ export const CompactState = ({ state }: { state?: string }) => (
 function TopicModal({ topic, onClose }: { topic: Any; onClose: () => void }) {
   const start = useStartFlow();
   const router = useRouter();
-  const q = useQuery({ queryKey: ["api", "topic-problems", topic.category, !!topic.practice], queryFn: () => api(`/problems?category=${encodeURIComponent(topic.category)}&sort=${topic.practice ? "acceptance" : "difficulty"}`) });
+  const pool = useScope() === "all" ? "all" : "core";
+  const q = useQuery({ queryKey: ["api", "topic-problems", topic.category, !!topic.practice, pool], queryFn: () => api(`/problems?category=${encodeURIComponent(topic.category)}&sort=${topic.practice ? "acceptance" : "difficulty"}&pool=${pool}`) });
   // Custom concurrency questions are in the library too, but listed apart, below LeetCode's own.
   const rows: Any[] = (q.data || []).filter((r: Any) => r.source !== "custom");
   const row = (r: Any, i: number) => {
@@ -56,6 +61,7 @@ function TopicModal({ topic, onClose }: { topic: Any; onClose: () => void }) {
     <Modal open onClose={onClose} cardClassName="wide" title={topic.category}>
       <div id="topic-summary" className="topic-summary">
         <span className="topic-map-count">{topic.solved}<span className="small">/{topic.total} solved</span></span>
+        <Explored n={topic.explored_solved} />
         <Progress coverage={topic.coverage} /><MasteryPill t={topic} />
         {!topic.practice && <button className="button is-small" type="button" onClick={() => { onClose(); router.push("/leetcode/practice"); useFlow.getState().presetQuickfire(topic.category); }}>Warm up with Quickfire</button>}
         <StudyPromptButton scope={{ section: "leetcode", topic: topic.category }} label={topic.category} />
@@ -63,7 +69,8 @@ function TopicModal({ topic, onClose }: { topic: Any; onClose: () => void }) {
       <div id="topic-body">
         {q.isLoading ? <Loader message="Loading problems…" /> : q.error ? <LoadError error={q.error} retry={() => q.refetch()} />
           : !rows.length ? <p className="empty">No problems in this topic yet.</p>
-          : <>{section("To do", rows.filter((r) => !r.attempt_count))}{section("Done", rows.filter((r) => r.attempt_count))}</>}
+          : <>{section("To do", rows.filter((r) => r.pool !== "explored" && !r.attempt_count))}{section("Done", rows.filter((r) => r.pool !== "explored" && r.attempt_count))}
+            {section("Explored", rows.filter((r) => r.pool === "explored"))}</>}
         {topic.category === "Concurrency" && <CustomConcurrency onStarted={onClose} />}
       </div>
     </Modal>
@@ -72,7 +79,8 @@ function TopicModal({ topic, onClose }: { topic: Any; onClose: () => void }) {
 
 export function TopicsPage() {
   useHeading(...TAB_TITLES.topics);
-  const q = useQuery({ queryKey: ["api", "/topics/tree"], queryFn: () => api("/topics/tree") });
+  const scope = useScope();
+  const q = useQuery({ queryKey: ["api", "/topics/tree", scope], queryFn: () => api(`/topics/tree?scope=${scope}`) });
   const router = useRouter();
   const [open, setOpen] = useState<Any>(null);
   // ?topic= opens that topic's problems (the Fundamentals lessons link here for concurrency and SQL).
@@ -91,11 +99,12 @@ export function TopicsPage() {
   // Weakness is annotated in place rather than re-sorting the map, so the tree stays a stable picture of where you are.
   const focus = new Set(dsa.flatMap((f) => f.topics).filter((t: Any) => t.solved).sort((a: Any, b: Any) => b.weakness - a.weakness).slice(0, 3).map((t: Any) => t.category));
   const solved = dsa.reduce((n, f) => n + f.solved, 0), total = dsa.reduce((n, f) => n + f.total, 0);
+  const explored = dsa.reduce((n, f) => n + (f.explored_solved || 0), 0);
   const family = (f: Any) => (
     <details className="family" open key={f.family}>
       <summary>
         <span className="family-name">{f.family}<StudyPromptButton scope={{ section: "leetcode", family: f.family }} label={f.family} /></span>
-        <span className="family-count small">{f.solved}/{f.total}</span><Progress coverage={f.coverage} /><MasteryPill t={f} />
+        <span className="family-count small">{f.solved}/{f.total}<Explored n={f.explored_solved} /></span><Progress coverage={f.coverage} /><MasteryPill t={f} />
       </summary>
       <div className="family-body">{f.topics.map((t: Any) => {
         const meta = [t.independence_rate != null ? `${Math.round(t.independence_rate * 100)}% solo` : null, t.avg_confidence != null ? `conf ${t.avg_confidence}` : null,
@@ -106,7 +115,7 @@ export function TopicsPage() {
             <div className="topic-node-name">{t.category}{focus.has(t.category) && <span className="focus-chip">focus</span>}
               <StudyPromptButton scope={{ section: "leetcode", topic: t.category }} label={t.category} />
               {meta && <div className="small">{meta}</div>}</div>
-            <div className="topic-node-count">{t.solved}<span className="small">/{t.total}</span></div>
+            <div className="topic-node-count">{t.solved}<span className="small">/{t.total}</span><Explored n={t.explored_solved} /></div>
             <Progress coverage={t.coverage} /><MasteryPill t={t} />
           </div>
         );
@@ -116,8 +125,9 @@ export function TopicsPage() {
   return (
     <>
       <div className="topic-map-head">
-        <div><h2 className="section-title">Your map</h2><div className="topic-map-count">{solved}<span className="small">/{total} solved</span></div></div>
+        <div><h2 className="section-title">Your map</h2><div className="topic-map-count">{solved}<span className="small">/{total} solved</span> <Explored n={explored} /></div></div>
         <Progress coverage={total ? solved / total : 0} />
+        <ScopeToggle />
       </div>
       {dsa.map(family)}
       {practice.length > 0 && <>
