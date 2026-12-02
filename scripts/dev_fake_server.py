@@ -4,6 +4,7 @@
     FAKE_CHAT=1 uv run scripts/dev_fake_server.py   # chats answer with canned replies, streamed slowly
     REAL_CHAT=1 LOCALROUTER_URL=http://127.0.0.1:8787/api/v1 uv run scripts/dev_fake_server.py   # real chat via LocalRouter
     CONCURRENCY_JSON='/tmp/q_*.json' uv run scripts/dev_fake_server.py   # with generated concurrency questions
+    FAKE_SPRINT_AI=1 uv run scripts/dev_fake_server.py   # pattern sprint AI questions from canned, slow model replies
 
 Auth is bypassed and nothing is persisted, so it is the safe thing to point `web/` (or a browser) at while
 building UI. Model calls are rejected, so every LLM feature shows its non-LLM state. With FAKE_CHAT the plain chats
@@ -153,6 +154,42 @@ async def fake_stream(model, messages, options=None):
     yield {"model": "fake/chat", "usage": {}}
 
 
+def fake_sprint_ai():
+    """Sprint AI questions written by canned replies (1.5 s each), through the real checks: every third question is
+    misread by the "checker" once, so the repair round runs too."""
+    import re
+    import time
+    import types
+    from server import sprint_gen
+    from server.coding import model_io
+    state = {"n": 0, "category": None}
+
+    def ask_json(area, system, user, **kw):
+        time.sleep(1.5)
+        if system == sprint_gen.WRITER:
+            state["n"] += 1
+            state["category"] = re.search(r'category "([^"]+)"', user).group(1)
+            n = state["n"]
+            html = (f"<p>A warehouse robot logs {n} kinds of parcel as an array <code>loads</code>. Return the fewest moves "
+                    "needed so that no two neighbouring shelves hold the same kind, or -1 if it cannot be done.</p>"
+                    "<p><strong>Example 1:</strong></p><pre>Input: loads = [1,1,2]\nOutput: 1\nExplanation: move one parcel.</pre>"
+                    "<p><strong>Example 2:</strong></p><pre>Input: loads = [3]\nOutput: 0</pre>"
+                    "<p><strong>Constraints:</strong></p><ul><li><code>1 &lt;= loads.length &lt;= 10^5</code></li></ul>")
+            data = {"title": f"Parcel Shelves {n}", "statement_html": html, "signal": "Neighbouring states only depend on the previous shelf.",
+                    "approach": "Scan once, keeping the best cost for each last kind.", "complexity": "O(n) time, O(1) space", "tags": ["Array"]}
+        else:
+            misread = state["n"] % 3 == 0 and "Correct" not in user and not state.get("repaired")
+            state["repaired"] = misread
+            data = {"category": "Greedy" if misread and state["category"] != "Greedy" else state["category"], "also": [],
+                    "difficulty": "Medium", "examples": [{"n": 1, "matches": True}, {"n": 2, "matches": True}], "well_posed": True,
+                    "issues": [], "approach": "One pass."}
+        if kw.get("check"):
+            kw["check"](data)
+        return data, "fake/sprint"
+    sprint_gen.model_io = types.SimpleNamespace(ask_json=ask_json, ModelError=model_io.ModelError,
+                                                OutputLimitError=model_io.OutputLimitError, available=lambda: True)
+
+
 def build():
     store = FakeStore("dev")
     seed(store)
@@ -198,6 +235,9 @@ def build():
         llm._raw_chat_stream = fake_stream
     else:
         llm._raw_chat = reject
+
+    if os.environ.get("FAKE_SPRINT_AI"):
+        fake_sprint_ai()
 
     async def no_leetcode(*args, **kwargs):   # the real poller would ask leetcode.com about a real account
         return []

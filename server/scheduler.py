@@ -332,7 +332,7 @@ def topic_stats(problems, attempts, enrichments=None, categories=CATEGORY_ORDER,
         categories = list(categories) + [UNCLASSIFIED]
     enr_by_attempt = {e.get("attempt_id"): e for e in (enrichments or [])}
     for a in attempts:
-        cat = cat_of.get(a["slug"])
+        cat = cat_of.get(a["slug"]) or (a.get("sprint_category") if _is_sprint_attempt(a) else None)
         c = by_cat.get(cat)
         if not c:
             continue
@@ -671,7 +671,7 @@ def _prediction_misses_by_category(problems, attempts, enrichments):
         e = enr_by_attempt.get(aid, {})
         if not _is_plan_miss(a, e):
             continue
-        cat = cat_of.get(a.get("slug") or e.get("slug"))
+        cat = cat_of.get(a.get("slug") or e.get("slug")) or a.get("sprint_category")
         if cat:
             raw[cat] = raw.get(cat, 0) + 1
     return raw

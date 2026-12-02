@@ -1591,38 +1591,6 @@ body.has-active-session .topic-start, body.has-active-session .topic-recall { di
 @keyframes gradetext { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
 
 .overlay-card.sprint-wide { width: min(1180px, 96vw); }
-.sprint-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, .75fr); gap: 22px; align-items: start; }
-.sprint-problem-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
-.sprint-problem-head h3 { margin: 0 0 4px; font-size: 19px; letter-spacing: -.02em; }
-.sprint-head-tags { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; justify-content: flex-end; }
-.sprint-countdown {
-  min-width: 68px;
-  padding: 5px 10px;
-  border: 1px solid var(--accent-line);
-  border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-weight: 600;
-  text-align: center;
-}
-.sprint-countdown.is-expired { border-color: rgba(251, 113, 133, .4); background: rgba(251, 113, 133, .12); color: var(--red); }
-.sprint-prompt { max-height: 62vh; }
-.sprint-answer { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-elev); }
-.sprint-answer .label-sm:first-child { margin-top: 0; }
-.sprint-categories button { flex: 1 1 auto; min-width: 0; padding: 7px 10px; }
-.sprint-summary-grid { display: grid; grid-template-columns: repeat(5, minmax(78px, 1fr)); gap: 10px; margin-bottom: 22px; }
-.sprint-summary-grid div {
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel2);
-}
-.sprint-summary-grid b { display: block; font-size: 24px; font-weight: 680; letter-spacing: -.03em; line-height: 1.1; }
-.sprint-summary-grid span { color: var(--muted); font-size: 11.5px; text-transform: capitalize; }
-.sprint-summary h3 { margin: 18px 0 9px; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-2); }
-.sprint-summary ul { margin-left: 18px; list-style: disc; font-size: 13px; color: var(--text-2); }
-.sprint-summary li { margin: 6px 0; }
 
 /* ---------------------------------------------------------------------------
    14. Detail / mock / playbook / settings
@@ -1752,9 +1720,6 @@ pre.code {
   .overlay-card.recall-wide > #recall-grade,
   .overlay-card.recall-wide > #recall-actions { grid-column: 1; grid-row: auto; }
   .overlay-card.recall-wide > #recall-statement { position: static; max-height: 38vh; }
-  .sprint-layout { grid-template-columns: 1fr; }
-  .sprint-prompt { max-height: 38vh; }
-  .sprint-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 720px) {
@@ -2542,19 +2507,6 @@ body.has-active-session #user-chip {
 
 @keyframes gradetext { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
 
-.sprint-intro {
-  max-width: 620px;
-  margin: 8px auto 0;
-}
-
-.sprint-intro h3 { margin: 0 0 8px; font-size: 20px; line-height: 1.2; }
-
-.sprint-intro p { color: var(--muted); margin-bottom: 12px; }
-
-.sprint-intro ul { margin-left: 18px; color: var(--text); }
-
-.sprint-intro li { margin: 6px 0; }
-
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 860px) {
@@ -2600,9 +2552,6 @@ body.has-active-session #user-chip {
   .overlay-card.recall-wide > #recall-actions { grid-column: 1; grid-row: auto; }
   .complexity-fields { grid-template-columns: 1fr; }
   .overlay-card.recall-wide > #recall-statement { position: static; max-height: 38vh; }
-  .sprint-layout { grid-template-columns: 1fr; }
-  .sprint-prompt { max-height: 38vh; }
-  .sprint-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .problems-toolbar {
     display: grid;
     grid-template-columns: 1fr;

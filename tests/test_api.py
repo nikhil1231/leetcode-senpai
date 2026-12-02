@@ -726,17 +726,14 @@ def test_sprint_start_accepts_empty_post_body(client, monkeypatch):
     assert r.json()["round_id"]
 
 
-def test_sprint_start_requires_responding_llm(client, monkeypatch):
-    async def fake_extract_or_error(task_name, payload, settings=None):
-        return None, "AuthError: invalid API key"
-
-    monkeypatch.setattr(main.llm, "enabled", lambda *a, **k: True)
-    monkeypatch.setattr(main.llm, "extract_or_error", fake_extract_or_error)
+def test_sprint_start_needs_no_llm(client, monkeypatch):
+    monkeypatch.setattr(main.llm, "enabled", lambda *a, **k: False)
 
     r = client.post("/api/sprint/start", json={"limit": 1})
 
-    assert r.status_code == 503
-    assert "LLM readiness check failed" in r.json()["detail"]
+    assert r.status_code == 200
+    assert len(r.json()["reps"]) == 1
+    assert r.json()["llm_enabled"] is False
 
 
 def test_sprint_round_can_be_fetched_and_abandoned(client, monkeypatch):
@@ -752,7 +749,7 @@ def test_sprint_round_can_be_fetched_and_abandoned(client, monkeypatch):
     assert [i["slug"] for i in active["items"]] == [
         r["slug"] for r in started.json()["reps"]
     ]
-    assert set(active["items"][0]) == {"slug", "title", "category", "difficulty", "url"}
+    assert {"key", "slug", "title", "display_title", "category", "accepted", "difficulty", "source", "reason"} <= set(active["items"][0])
 
     abandoned = client.post(f"/api/sprint/{round_id}/abandon")
     assert abandoned.status_code == 200
@@ -814,15 +811,17 @@ def test_sprint_submit_saves_answer_then_round_grade_enriches_attempt(client, mo
     body = r.json()
     aid = body["attempt_id"]
     assert body["actual_category"] == "Arrays & Hashing"
-    assert body["verdict"] is None
+    assert body["verdict"] == "correct"
     assert body["note"] is None
     assert body["grading_status"] == "pending"
+    assert body["key_ideas"] == ["Hash complements as you scan", "Return when target - n exists"]
     assert client.store.get_review("two-sum") == before_review
 
     attempt = client.store.get_attempt(aid)
     assert attempt["kind"] == "sprint"
     assert attempt["source"] == "sprint"
     assert attempt["time_taken_sec"] is None
+    assert attempt["sprint_verdict"] == "correct"
     assert attempt["code"] is None
     assert attempt["confidence"] is None
     assert attempt["independence"] is None
@@ -838,6 +837,7 @@ def test_sprint_submit_saves_answer_then_round_grade_enriches_attempt(client, mo
     graded_body = graded.json()["results"][0]
     assert graded_body["attempt_id"] == aid
     assert graded_body["verdict"] == "correct"
+    assert graded_body["why_verdict"] == "correct"
     assert graded_body["note"] == "Matches hashmap pattern."
     assert seen["task_name"] == "grade_prediction"
     assert seen["payload"]["category"] == "Arrays & Hashing"
@@ -905,7 +905,9 @@ def test_sprint_submit_grades_with_category_only_when_canonical_missing(client, 
     r = client.post("/api/sprint/grade", json={"round_id": "round-category-only"})
     assert r.status_code == 200
     body = r.json()["results"][0]
-    assert body["verdict"] == "partial"
+    assert body["verdict"] == "correct"
+    assert body["why_verdict"] == "partial"
+    assert body["note"] == "Right family, wrong detail."
     assert seen["task_name"] == "grade_prediction"
     assert seen["payload"]["category"] == "Arrays & Hashing"
     assert seen["payload"]["canonical"] is None
@@ -936,12 +938,13 @@ def test_sprint_round_grade_marks_failed_result_when_llm_grading_fails(client, m
 
     assert saved.status_code == 200
     body = saved.json()["results"][0]
-    assert body["verdict"] == "unknown"
+    assert body["verdict"] == "correct"
+    assert body["note"] is None
     assert body["grading_status"] == "failed"
     assert body["grading_error"] == "OpenAI 400: unsupported temperature"
 
 
-def test_sprint_submit_requires_no_llm_until_round_grade(client, monkeypatch):
+def test_sprint_submit_decides_the_category_verdict_without_llm(client, monkeypatch):
     monkeypatch.setattr(main.llm, "enabled", lambda *a, **k: False)
     client.store.upsert_problem({
         "slug": "3sum",
@@ -965,13 +968,13 @@ def test_sprint_submit_requires_no_llm_until_round_grade(client, monkeypatch):
     assert r.status_code == 200
     body = r.json()
     assert body["actual_category"] == "Two Pointers"
-    assert body["verdict"] is None
-    assert body["grading_status"] == "pending"
-    assert body["fallback"] is None
+    assert body["verdict"] == "wrong"
+    assert body["grading_status"] == "ok"
+    assert body["key_ideas"] == ["Sort first", "Fix one value then scan with two pointers"]
     assert client.store.get_review("3sum") == before_review
     enrichment = client.store.get_enrichment(body["attempt_id"])
-    assert enrichment["prediction_verdict"] is None
-    assert enrichment["status"] == "pending"
+    assert enrichment["prediction_verdict"] == "wrong"
+    assert enrichment["status"] == "ok"
     assert enrichment["prompt"] == main.SPRINT_GRADING_PROMPT
     assert enrichment["prompt_version"] == main.SPRINT_GRADING_PROMPT_VERSION
 
@@ -997,7 +1000,7 @@ def test_sprint_submit_updates_round_progress_without_active_solve_session(clien
     assert client.get("/api/session/active").json()["active"] is None
 
 
-def test_sprint_grade_requires_responding_llm(client, monkeypatch):
+def test_sprint_grade_works_without_llm(client, monkeypatch):
     monkeypatch.setattr(main.llm, "enabled", lambda *a, **k: False)
     before = len(client.store.list_attempts())
 
@@ -1011,8 +1014,10 @@ def test_sprint_grade_requires_responding_llm(client, monkeypatch):
     assert r.status_code == 200
     assert len(client.store.list_attempts()) == before + 1
     graded = client.post("/api/sprint/grade", json={"round_id": "round-preview"})
-    assert graded.status_code == 503
-    assert "LLM disabled" in graded.json()["detail"]
+    assert graded.status_code == 200
+    body = graded.json()["results"][0]
+    assert body["verdict"] == "wrong"
+    assert body["note"] is None
 
 
 def test_today_includes_unviewed_recall_state(client):
@@ -3190,3 +3195,115 @@ def test_page_note_failure_saves_nothing(client, monkeypatch):
     assert json.loads(r.text.strip().split('\n\n')[-1][6:])['type'] == 'error'
     assert client.get('/api/page-notes', params={'path': '/p'}).json()['notes'] == []
     assert client.post('/api/page-notes/ask', json={**body, 'id': 'gone'}).status_code == 404
+
+
+# ---- pattern sprint v2: catalogue, AI questions, setup --------------------------------------------------------------
+def _seed_catalog(store, monkeypatch):
+    from server import sprint_catalog
+    monkeypatch.setattr(sprint_catalog, "kick", lambda *a, **k: False)
+    sprint_catalog.put(store, sprint_catalog.TRACK, "trees", {"category": "Trees", "items": [
+        {"slug": "count-good-nodes-in-binary-tree", "title": "Count Good Nodes In Binary Tree", "difficulty": "Medium",
+         "accepted": ["Trees", "Graphs"], "tags": ["Tree", "Breadth-First Search"], "frontend_id": 1448}]})
+
+
+def _seed_ai(store, qid="sq_1", category="Trees", seen=None):
+    store.put_track_record("sprint_ai", qid, {
+        "kind": "ai_question", "id": qid, "key": "ai:" + qid, "status": "ready", "source": "ai", "category": category,
+        "block": "trees-1", "difficulty": "Medium", "title": "Orchard Paths", "statement_html": "<p>Orchard</p>",
+        "signal": "Every node's answer depends on its path from the root.", "accepted": [category, "Graphs"],
+        "tags": ["Tree"], "created_at": 1, "seen_at": seen})
+
+
+def test_sprint_setup_lists_categories_pools_and_ai_state(client, monkeypatch):
+    _seed_catalog(client.store, monkeypatch)
+    body = client.get("/api/sprint/setup").json()
+    trees = next(c for c in body["categories"] if c["name"] == "Trees")
+    assert trees["pool"]["Medium"] == 1
+    arrays = next(c for c in body["categories"] if c["name"] == "Arrays & Hashing")
+    assert arrays["pool"]["Easy"] == 2
+    assert body["prefs"]["size"] == 10 and body["ai"]["block_size"] == 5
+    assert set(body["ai"]["categories"]) == set(main.sprint.CATEGORIES)
+
+
+def test_sprint_round_draws_catalogue_reps_and_fetches_their_statements(client, monkeypatch):
+    from server import sprint_catalog
+    _seed_catalog(client.store, monkeypatch)
+    fetched = []
+
+    async def fake_question(slug, auth=None):
+        fetched.append(slug)
+        return {"content_html": f"<p>{slug} statement</p>"}
+    monkeypatch.setattr(sprint_catalog.leetcode, "question", fake_question)
+    r = client.post("/api/sprint/start", json={"prefs": {"categories": ["Trees"], "difficulties": ["Medium"]}}).json()
+    assert [rep["key"] for rep in r["reps"]] == ["count-good-nodes-in-binary-tree"]
+    assert r["reps"][0]["source"] == "catalog" and r["prefs"]["categories"] == ["Trees"]
+    assert client.store.get_settings()["sprint_prefs"]["categories"] == ["Trees"]
+    st = client.get("/api/sprint/statement", params={"slug": "count-good-nodes-in-binary-tree"}).json()
+    assert "statement" in st["content_html"]
+    assert fetched == ["count-good-nodes-in-binary-tree"]      # fetched once at start, cached after
+
+    sub = client.post("/api/sprint/submit", json={
+        "round_id": r["round_id"], "slug": "count-good-nodes-in-binary-tree", "predicted_category": "Graphs",
+        "why": "", "time_taken_sec": 14}).json()
+    assert sub["verdict"] == "partial" and sub["accepted"] == ["Trees", "Graphs"]
+    attempt = client.store.get_attempt(sub["attempt_id"])
+    assert attempt["sprint_category"] == "Trees" and attempt["time_taken_sec"] == 14
+    row = next(h for h in client.get("/api/history").json() if h["id"] == sub["attempt_id"])
+    assert row["title"] == "Count Good Nodes In Binary Tree" and row["actual_category"] == "Trees"
+    trees = next(t for t in client.get("/api/topics").json() if t["category"] == "Trees") \
+        if any(t["category"] == "Trees" for t in client.get("/api/topics").json()) else None
+    assert trees is None or trees["sprint_reps"] == 0          # not a library topic: kept out of topic coverage
+
+
+def test_sprint_ai_questions_are_served_seen_and_open_the_next_block(client, monkeypatch):
+    from server import sprint_gen
+    _seed_catalog(client.store, monkeypatch)
+    _seed_ai(client.store)
+    kicked = []
+    monkeypatch.setattr(sprint_gen, "available", lambda: True)
+    monkeypatch.setattr(sprint_gen, "kick", lambda uid, store, cats, diffs, titles=None: kicked.append(list(cats)) or list(cats))
+    r = client.post("/api/sprint/start", json={"prefs": {"categories": ["Trees"], "difficulties": ["Medium"], "ai": True}}).json()
+    ai = [(i, rep) for i, rep in enumerate(r["reps"]) if rep["source"] == "ai"]
+    assert ai and ai[0][1]["content_html"] == "<p>Orchard</p>" and ai[0][1]["display_title"] == "Orchard Paths"
+    kicked.clear()
+    seen = client.post("/api/sprint/seen", json={"round_id": r["round_id"], "index": ai[0][0]}).json()
+    assert seen["started"] == ["Trees"] and kicked == [["Trees"]]
+    assert client.store.get_track_record("sprint_ai", "sq_1")["seen_at"]
+    assert client.post("/api/sprint/seen", json={"round_id": r["round_id"], "index": ai[0][0]}).json()["started"] == []
+    sub = client.post("/api/sprint/submit", json={"round_id": r["round_id"], "slug": "ai:sq_1",
+                                                  "predicted_category": "Trees", "why": "path from root"}).json()
+    assert sub["verdict"] == "correct" and sub["signal"].startswith("Every node")
+    assert client.post("/api/sprint/ai/discard", json={"key": "ai:sq_1", "reason": "too easy"}).json()["ok"]
+    assert client.store.get_track_record("sprint_ai", "sq_1")["status"] == "discarded"
+
+
+def test_sprint_retry_round_serves_exactly_the_missed_keys(client, monkeypatch):
+    _seed_catalog(client.store, monkeypatch)
+    _seed_ai(client.store, seen=5)
+    r = client.post("/api/sprint/start", json={"only_keys": ["3sum", "ai:sq_1", "nope"]}).json()
+    assert [rep["key"] for rep in r["reps"]] == ["3sum", "ai:sq_1"]
+    assert all(rep["returning"] for rep in r["reps"])
+
+
+def test_a_skipped_sprint_rep_is_recorded_and_comes_back_as_a_miss(client):
+    from server import sprint
+    r = client.post("/api/sprint/submit", json={"round_id": "r-skip", "slug": "3sum", "predicted_category": "",
+                                                "skipped": True}).json()
+    assert r["verdict"] == "skipped" and r["actual_category"] == "Two Pointers"
+    assert client.store.get_attempt(r["attempt_id"])["sprint_verdict"] == "skipped"
+    assert sprint.is_miss("skipped")
+    assert client.post("/api/sprint/submit", json={"round_id": "r-skip", "slug": "3sum", "predicted_category": ""}).status_code == 400
+
+
+def test_opening_sprint_setup_really_starts_a_catalogue_sync(client, monkeypatch):
+    from server import sprint_catalog
+    calls = []
+
+    async def fake_sync(uid, lc=None):
+        calls.append(uid)
+        sprint_catalog._syncing.discard(uid)
+    monkeypatch.setattr(sprint_catalog, "sync", fake_sync)
+    first = client.get("/api/sprint/setup").json()
+    assert first["catalog"]["syncing"] is True        # the response that kicked it says so, so the page polls
+    client.get("/api/sprint/active")
+    assert calls == ["test"]

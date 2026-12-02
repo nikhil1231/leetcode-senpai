@@ -285,7 +285,7 @@ def failure_mode_attempts(tag, problems, attempts, enrichments):
 def prediction_accuracy(problems, attempts, enrichments):
     """Per category: correct / partial / wrong counts from prediction verdicts."""
     cat_of = {p["slug"]: p.get("neetcode_category") for p in problems}
-    attempt_cat = {a["id"]: cat_of.get(a["slug"]) for a in attempts}
+    attempt_cat = {a["id"]: cat_of.get(a["slug"]) or a.get("sprint_category") for a in attempts}
     attempt_kind = {a["id"]: a.get("kind") or "unknown" for a in attempts}
     enrichment_by_attempt = {e.get("attempt_id"): e for e in enrichments}
     out = {}

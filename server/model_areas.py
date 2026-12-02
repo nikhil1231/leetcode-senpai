@@ -69,6 +69,8 @@ AREAS = [
          'independently to check they are fair.', 'chat', lambda: 'anthropic/claude-sonnet-5.5'),
     Area('premium_tests', 'Premium problem tests', 'Writes the reference solution and test cases that judge LeetCode '
          'Premium problems here.', 'chat', lambda: 'anthropic/claude-sonnet-5.5'),
+    Area('sprint_gen', 'Pattern sprint questions', 'Writes the AI questions in pattern sprints and solves each one blind '
+         'to check it before it is served.', 'chat', lambda: 'anthropic/claude-sonnet-5.5'),
     Area('stt', 'Dictation', 'Transcribes spoken answers before grading.', 'stt', lambda: config.STT_MODEL),
 ]
 BY_KEY = {a.key: a for a in AREAS}
