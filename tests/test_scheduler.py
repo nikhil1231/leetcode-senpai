@@ -1061,3 +1061,37 @@ def test_every_write_counts_cached_collection_or_not():
     store._invalidate(("reviews", "u1"))
     store._touch()
     assert store.write_count() == before + 2
+
+
+def _picker_problems():
+    lib = {"in_library": True, "url": "u"}
+    return [
+        {"slug": "number-of-islands", "title": "a", "difficulty": "Medium", "neetcode_category": "Graphs", **lib},
+        {"slug": "word-ladder", "title": "b", "difficulty": "Hard", "neetcode_category": "Graphs", **lib},
+        {"slug": "course-schedule", "title": "c", "difficulty": "Medium", "neetcode_category": "Graphs", **lib},
+        {"slug": "clone-graph", "title": "f", "difficulty": "Medium", "neetcode_category": "Graphs", **lib},
+        {"slug": "jump-game", "title": "d", "difficulty": "Medium", "neetcode_category": "Greedy", **lib},
+        {"slug": "gas-station", "title": "e", "difficulty": "Medium", "neetcode_category": "Greedy", **lib},
+    ]
+
+
+def test_weak_topic_offers_a_medium_before_its_hard():
+    today = dt.date(2026, 3, 1)
+    old = _ts(today - dt.timedelta(days=30))
+    attempts = [{"slug": slug, "independence": "solo", "confidence": 1, "solved_at": old + d * 86400}
+                for d, slug in enumerate(["number-of-islands", "clone-graph"])]
+    q = scheduler.build_daily_queue(_picker_problems(), attempts, [], {"new_limit": 4}, today=today)
+    order = [n["slug"] for n in q["new"]]
+    assert "course-schedule" in order and order[-1] == "word-ladder"
+
+
+def test_topic_started_this_week_yields_to_a_fresh_one():
+    today = dt.date(2026, 3, 1)
+    problems = _picker_problems()
+    stale = [{"slug": "number-of-islands", "independence": "solo", "confidence": 3, "kind": "new",
+              "solved_at": _ts(today - dt.timedelta(days=30))}]
+    fresh = [{**stale[0], "solved_at": _ts(today - dt.timedelta(days=1))}]
+    base = {"new_limit": 1, "weakness_weight": 0, "breadth_weight": 0, "mistake_weight": 0,
+            "senpai_focus_categories": ["Graphs"], "senpai_focus_weight": 0.05}
+    assert scheduler.build_daily_queue(problems, stale, [], base, today=today)["new"][0]["category"] == "Graphs"
+    assert scheduler.build_daily_queue(problems, fresh, [], base, today=today)["new"][0]["category"] == "Greedy"

@@ -1068,6 +1068,11 @@ def build_daily_queue(problems, attempts, reviews, settings, today=None, enrichm
     # Senpai's active focus (category names): a bounded nudge, never a filter.
     focus = set(settings.get("senpai_focus_categories") or ())
     w_focus = settings.get("senpai_focus_weight", 0.3)
+    # A weak topic wants more Mediums, not a Hard: Hards skip the weakness pull
+    # and pay a penalty, so they come once a topic's Mediums are done.
+    hard_penalty = settings.get("hard_penalty", 0.3)
+    # Interleave: each new problem started in a topic this week lowers it a step.
+    w_recent = settings.get("recent_topic_penalty", 0.1)
 
     prob_by_slug = {p["slug"]: p for p in problems}
     stats = {s["category"]: s for s in topic_stats(problems, attempts)}
@@ -1103,6 +1108,13 @@ def build_daily_queue(problems, attempts, reviews, settings, today=None, enrichm
                 "Quick recall" if mode == "recall" else "Full re-solve"),
         })
 
+    week_ago = dt.datetime.combine(today_d - dt.timedelta(days=7), dt.time()).timestamp()
+    recent_new = {}
+    for a in solved_attempts:
+        cat = prob_by_slug.get(a["slug"], {}).get("neetcode_category")
+        if cat and a.get("kind", "new") == "new" and (a.get("solved_at") or 0) >= week_ago:
+            recent_new[cat] = recent_new.get(cat, 0) + 1
+
     # Score unattempted candidates by topic weakness + breadth + mistake density.
     scored = []
     for p in problems:
@@ -1112,10 +1124,12 @@ def build_daily_queue(problems, attempts, reviews, settings, today=None, enrichm
         st = stats.get(cat, {})
         if not curriculum.eligible(p, problems, attempts):
             continue
-        score = (w_weak * st.get("weakness", 1.0)
+        hard = p.get("difficulty") == "Hard"
+        score = ((-hard_penalty if hard else w_weak * st.get("weakness", 1.0))
                  + w_breadth * (1 - st.get("coverage", 0.0))
                  + w_mistake * mistakes.get(cat, 0.0)
-                 + (w_focus if cat in focus else 0.0))
+                 + (w_focus if cat in focus else 0.0)
+                 - w_recent * min(recent_new.get(cat, 0), 3))
         scored.append((score, p, cat))
     scored.sort(key=lambda x: (-x[0],
         x[1]['slug'] != curriculum.STARTERS.get(x[2]),

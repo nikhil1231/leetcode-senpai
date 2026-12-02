@@ -290,3 +290,14 @@ def test_late_recall_assessment_cannot_move_a_newer_approach_card(store):
     store.upsert_approach_review('p',card)
     assert main._save_approach_card(store,'p',{'due_date':'2026-01-01'},old) == card
     assert store.get_approach_review('p') == card
+
+
+def test_auto_detected_entry_solve_opens_mediums_but_not_hards():
+    entry = {'slug': 'subsets', 'difficulty': 'Medium', 'neetcode_category': 'Backtracking'}
+    medium = {'slug': 'combination-sum', 'difficulty': 'Medium', 'neetcode_category': 'Backtracking'}
+    hard = {'slug': 'n-queens', 'difficulty': 'Hard', 'neetcode_category': 'Backtracking'}
+    problems = [entry, medium, hard]
+    auto = [{'slug': 'subsets', 'kind': 'new', 'source': 'auto', 'solved_at': i * 86400} for i in range(2)]
+    assert curriculum.eligible(medium, problems, auto)
+    assert not curriculum.eligible(hard, problems, auto)
+    assert not curriculum.eligible(medium, problems, [{**auto[0], 'independence': 'hints'}])

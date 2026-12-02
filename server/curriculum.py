@@ -115,10 +115,18 @@ def independent(a):
             and a.get('source') != 'backfill' and assistance(a) == 'none')
 
 
+def unaided(a):
+    """Accepted with no help on record: an auto-detected solve whose independence
+    was never logged still opens the topic's Mediums (Hards need `independent`)."""
+    from .assessment import assistance
+    return (not a.get('unsolved') and a.get('kind') not in ('recall', 'sprint')
+            and a.get('source') != 'backfill' and assistance(a) in ('none', 'unknown'))
+
+
 def eligible(problem, problems, attempts):
     cat = problem.get('neetcode_category')
     successes = [a for a in attempts if independent(a)]
-    done = {a.get('slug') for a in successes}
+    done = {a.get('slug') for a in attempts if unaided(a)}
     entries = entry_tasks(cat, problems)
     if problem['slug'] in {p['slug'] for p in entries}:
         return True
