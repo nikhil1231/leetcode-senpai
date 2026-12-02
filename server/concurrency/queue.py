@@ -8,6 +8,7 @@ Generate button asks for one more whatever the buffer holds. Nothing here is eve
 import asyncio
 import logging
 import random
+import threading
 import time
 
 from .. import assessment, packs
@@ -21,15 +22,8 @@ RECENT = 12
 
 _busy: set = set()
 _extra: dict = {}       # uid -> Generate presses not yet served
-_sem = None
+_gate = threading.Lock()   # one generation at a time; a thread lock as refills can run on different loops
 errors: dict = {}       # uid -> last failure, for the list
-
-
-def _lock():
-    global _sem
-    if _sem is None:
-        _sem = asyncio.Semaphore(1)
-    return _sem
 
 
 def questions(store):
@@ -103,7 +97,8 @@ async def refill(uid):
         return
     _busy.add(uid)
     try:
-        async with _lock():
+        await asyncio.to_thread(_gate.acquire)
+        try:
             failures = 0
             while failures < 3:
                 store = get_store(uid)
@@ -125,6 +120,8 @@ async def refill(uid):
                 if _extra.get(uid, 0) > 0:
                     _extra[uid] -= 1
                 store.put_track_record(QK, q['id'], q)
+        finally:
+            _gate.release()
     except Exception:
         log.exception('concurrency: refill crashed')
     finally:
@@ -137,8 +134,8 @@ def kick(uid, extra=False):
         _extra[uid] = _extra.get(uid, 0) + 1
     try:
         asyncio.get_running_loop().create_task(refill(uid))
-    except RuntimeError:
-        pass
+    except RuntimeError:   # called from a threadpool endpoint: no loop here, so give the refill its own
+        threading.Thread(target=lambda: asyncio.run(refill(uid)), daemon=True).start()
 
 
 def problem_doc(q):
