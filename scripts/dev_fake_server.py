@@ -25,6 +25,8 @@ from server.neetcode150 import NEETCODE_150  # noqa: E402
 from tests.fake_store import FakeStore  # noqa: E402
 
 DIFFICULTY = ["Easy", "Medium", "Medium", "Hard"]
+PREMIUM = ("graph-valid-tree", "meeting-rooms", "meeting-rooms-ii", "alien-dictionary", "walls-and-gates",
+           "encode-and-decode-strings", "number-of-connected-components-in-an-undirected-graph")
 
 
 def seed(store):
@@ -37,6 +39,9 @@ def seed(store):
                 "neetcode_category": category, "in_library": True, "frontend_id": n,
                 "packs": ["neetcode150"], "url": f"https://leetcode.com/problems/{slug}/", "similar_slugs": [],
             })
+    for slug in PREMIUM:   # judged locally (server/premium), as with no LeetCode Premium
+        if store.get_problem(slug):
+            store.upsert_problem({"slug": slug, "paid_only": True})
     for name in ("concurrency", "sql"):   # practice for the Fundamentals lessons
         for slug, category in packs.get_pack(name)["category_map"].items():
             n += 1
@@ -186,6 +191,7 @@ def build():
         async def no_refill(*args, **kwargs):
             return None
         coding_queue.refill = no_refill
+        # Opening a Premium problem writes its tests for real (server/premium), so the local judge can be tried.
     elif os.environ.get("FAKE_CHAT"):
         config.OPENROUTER_API_KEY = "fake"
         llm._raw_chat = lambda model, messages, options=None: {"content": fake_reply(messages), "model": "fake/chat", "usage": {}}

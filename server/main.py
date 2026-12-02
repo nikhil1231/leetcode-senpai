@@ -47,6 +47,7 @@ from .activity import router as activity_router
 from .tracks.api import router as tracks_router
 from .coding.api import router as coding_router
 from .concurrency import api as concurrency
+from .premium import api as premium
 from .readiness import router as readiness_router
 from .knowledge_base.api import router as knowledge_router
 from .tutor.api import router as tutor_router
@@ -119,6 +120,7 @@ app.include_router(activity_router)
 app.include_router(tracks_router)
 app.include_router(coding_router)
 app.include_router(concurrency.router)
+app.include_router(premium.router)
 app.include_router(timed_sessions_router)
 app.include_router(readiness_router)
 app.include_router(search_router)
@@ -1329,6 +1331,8 @@ def api_session_start(body: StartSession, bg: BackgroundTasks,
     prob = store.get_problem(body.slug)
     if not prob:
         raise HTTPException(404, "unknown problem")
+    if premium.local(prob):
+        prob = premium.overlay(store, uid, prob)
     settings = store.get_settings()
     started = int(time.time())
     takeaway = plans.last_takeaway(store.list_attempts(), _enrichment_map(store), body.slug)
@@ -1723,7 +1727,7 @@ async def _hydrate_editor(store, slug, lc=None):
         return p
     if (p.get("question_id") and p.get("starter_code") and p.get("content_html")
             and p.get("example_testcases") and p.get("snippets") is not None):
-        return p
+        return premium.overlay(store, store.uid, p) if premium.local(p) else p
     try:
         meta = await leetcode.question(slug, lc)
     except Exception:
@@ -1735,10 +1739,12 @@ async def _hydrate_editor(store, slug, lc=None):
     if meta.get("content_html") and not p.get("content_html"):
         fields["content_html"] = meta["content_html"]
     fields["snippets"] = meta.get("snippets") or {}   # even none: an empty one says it has been looked for
+    fields["paid_only"] = bool(meta.get("paid_only"))
     if fields:
         store.upsert_problem({"slug": slug, **fields})
         p = {**p, **fields}
-    return p
+    # Premium without a subscription: judged here, in Python, on tests written for it.
+    return premium.overlay(store, store.uid, p) if premium.local(p) else p
 
 
 @app.get("/api/editor/state")
@@ -1774,8 +1780,10 @@ def _editor_state(s, p, starter, available, doc, lc, optimizing=None, starters=N
     code = starter
     if doc:
         code = doc.get("code") or starter
-    return {"available": available, "can_judge": concurrency.is_custom(p) or leetcode.has_auth(lc),
-            "custom": concurrency.is_custom(p),
+    local = p.get("local_judge_status")
+    return {"available": available,
+            "can_judge": concurrency.is_custom(p) or (local["status"] == "ready" if local else leetcode.has_auth(lc)),
+            "custom": concurrency.is_custom(p), "local_judge": local,
             "content_html": p.get("content_html"), "starter_code": starter,
             "example_testcases": p.get("example_testcases") or [],
             "code": code, "seq": (doc or {}).get("seq", 0), "now_ms": _run_ms(s),
@@ -1907,6 +1915,14 @@ async def api_editor_run(body: EditorJudge, uid: str = Depends(auth.require_user
             "result": recording.compact_run(result)}])
         return {"ok": True, "result": result, "truncated": bool(doc.get("truncated")),
                 "runs_left": _runs_left(s, doc), "data_input": ""}
+    if p.get("local_judge"):
+        out = await premium.editor_run(store, uid, p, body.code, body.data_input)
+        if not out["ok"]:
+            return out
+        doc = _append_recording(store, s, server_events=[{
+            "t": body.t, "k": "run", "code": body.code, "input": leetcode.clean_input(out["data_input"])[:2000],
+            "result": recording.compact_run(out["result"])}])
+        return {**out, "truncated": bool(doc.get("truncated")), "runs_left": _runs_left(s, doc)}
     # A blank test box runs the examples rather than nothing (0/0 "All cases match").
     data_input = (body.data_input if leetcode.clean_input(body.data_input)
                   else "\n".join(p.get("example_testcases") or []))
@@ -1935,6 +1951,8 @@ async def api_editor_submit(body: EditorJudge, uid: str = Depends(auth.require_u
     if concurrency.is_custom(p):
         result, measured = await concurrency.editor_submit(store, p, body.code)
         err = None
+    elif p.get("local_judge"):
+        result, err = await premium.editor_submit(store, uid, p, body.code)
     else:
         result, err = await _judge_or_error(leetcode.submit_code(
             s["slug"], p["question_id"], body.code, lc, _editor_lang(p, s.get("lang"))))
@@ -3020,8 +3038,10 @@ async def api_recall_context(slug: str, editor: bool = False,
         langs = _editor_lang_fields(p, _remembered_langs(store.get_settings()))
         prefetch = {
             "available": bool(p.get("question_id") and p.get("starter_code")),
-            "can_judge": concurrency.is_custom(p) or leetcode.has_auth(lc),
+            "can_judge": concurrency.is_custom(p) or (p["local_judge_status"]["status"] == "ready"
+                                                      if p.get("local_judge") else leetcode.has_auth(lc)),
             **({"custom": True} if concurrency.is_custom(p) else {}),
+            **({"local_judge": p["local_judge_status"]} if p.get("local_judge") else {}),
             "starter_code": langs["starters"].get(langs["lang"]) or p.get("starter_code"),
             "example_testcases": p.get("example_testcases") or [],
             "interview_runs": config.INTERVIEW_RUN_LIMIT, **langs,

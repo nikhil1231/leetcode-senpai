@@ -134,6 +134,8 @@ PENDING_MAX_AGE_SEC = 12 * 3600
 # code gets traced by hand the way a whiteboard or shared doc makes you. Mocks
 # always run this way.
 INTERVIEW_RUN_LIMIT = 2
+# Whether the LeetCode account has Premium. Without it, Premium problems are judged locally (server/premium).
+LEETCODE_PREMIUM = os.environ.get("LEETCODE_PREMIUM", "").strip().lower() in ("1", "true", "yes")
 
 # Interview pace: roughly what a solve of each difficulty gets in a real round.
 # The run clock turns amber past it, and the process review reads the solve

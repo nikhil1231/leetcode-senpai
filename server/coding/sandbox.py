@@ -64,6 +64,36 @@ def _command(root, nonce, modules):
     return [sys.executable, '-I', '-S', '-B', BOOT, root, nonce, *modules]
 
 
+def _spawn(root, argv, nonce, wall, max_out=MAX_OUT):
+    """Run the boot script in `root` under the limits. -> (the nonce line's JSON or None, output text, timed_out)."""
+    env = {'PATH': '/usr/local/bin:/usr/bin:/bin', 'HOME': root, 'LANG': 'C.UTF-8', 'PYTHONHASHSEED': '0', 'TZ': 'UTC'}
+    proc = subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, preexec_fn=_child, close_fds=True)
+    timed_out = False
+    try:
+        out, _ = proc.communicate(timeout=wall)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            proc.kill()
+        out, _ = proc.communicate()
+    finally:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)   # anything a test left running
+        except (ProcessLookupError, PermissionError):
+            pass
+    text = (out or b'')[:max_out].decode('utf-8', 'replace')
+    for line in reversed(text.splitlines()):
+        if line.startswith(nonce + ' '):
+            try:
+                return json.loads(line[len(nonce) + 1:]), text, timed_out
+            except ValueError:
+                break
+    return None, text, timed_out
+
+
 def run_tests(files, modules, hidden=None, wall=WALL_SEC):
     """Run unittest `modules` (dotted names) against `files` ({path: code}); `hidden` files are added to the directory for
     this run only. -> {'rows': [{id, status, message}], 'loaderror', 'seconds', 'timed_out', 'crashed'}. Blocking."""
@@ -71,33 +101,25 @@ def run_tests(files, modules, hidden=None, wall=WALL_SEC):
     with _slots:
         root = _prepare(files, hidden)
         try:
-            env = {'PATH': '/usr/local/bin:/usr/bin:/bin', 'HOME': root, 'LANG': 'C.UTF-8', 'PYTHONHASHSEED': '0', 'TZ': 'UTC'}
-            proc = subprocess.Popen(_command(root, nonce, modules), cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, preexec_fn=_child, close_fds=True)
-            timed_out = False
-            try:
-                out, _ = proc.communicate(timeout=wall)
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    proc.kill()
-                out, _ = proc.communicate()
-            finally:
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)   # anything a test left running
-                except (ProcessLookupError, PermissionError):
-                    pass
-            text = (out or b'')[:MAX_OUT].decode('utf-8', 'replace')
-            for line in reversed(text.splitlines()):
-                if line.startswith(nonce + ' '):
-                    try:
-                        return {**json.loads(line[len(nonce) + 1:]), 'timed_out': timed_out, 'crashed': False}
-                    except ValueError:
-                        break
+            found, text, timed_out = _spawn(root, _command(root, nonce, modules), nonce, wall)
+            if found is not None:
+                return {**found, 'timed_out': timed_out, 'crashed': False}
             return {'rows': [], 'loaderror': '', 'seconds': wall if timed_out else 0, 'timed_out': timed_out, 'crashed': not timed_out,
                     'tail': text[-600:]}
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+def run_script(files, script, wall=WALL_SEC, max_out=4_000_000):
+    """Run `script` (a path in `files`) under the same walls; what it leaves in its global RESULT comes back.
+    -> {'result', 'timed_out', 'crashed', 'tail'}. Blocking."""
+    nonce = secrets.token_hex(12)
+    with _slots:
+        root = _prepare(files)
+        try:
+            found, text, timed_out = _spawn(root, _command(root, nonce, ['--script', script]), nonce, wall, max_out)
+            return {'result': (found or {}).get('result'), 'error': (found or {}).get('error', ''),
+                    'timed_out': timed_out, 'crashed': found is None and not timed_out, 'tail': text[-600:]}
         finally:
             shutil.rmtree(root, ignore_errors=True)
 

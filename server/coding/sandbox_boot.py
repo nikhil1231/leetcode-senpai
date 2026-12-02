@@ -1,5 +1,5 @@
 """Runs inside the sandbox process, never imported by the server. Started as `python -I -S -B sandbox_boot.py WORKDIR NONCE
-MODULE...` after the parent has applied resource limits and dropped to an unprivileged user.
+MODULE...` (or `--script PATH`) after the parent has applied resource limits and dropped to an unprivileged user.
 
 It installs an audit hook that refuses network use, new processes, native code loading, writes outside the work directory
 and reads outside it and the Python installation, then runs the named unittest modules and prints one result line carrying the
@@ -68,7 +68,28 @@ class Collect(unittest.TestResult):
     def addUnexpectedSuccess(self, test): self._add(test, 'failed')
 
 
+def script(path):
+    """`--script PATH`: run one script behind the same hook and report its global RESULT."""
+    import runpy
+    out = {'result': None, 'error': ''}
+    real_stdout = sys.stdout
+    sys.addaudithook(guard)
+    try:
+        out['result'] = runpy.run_path(os.path.join(work, path), run_name='__sandbox__').get('RESULT')
+    except BaseException as e:
+        out['error'] = f'{type(e).__name__}: {e}'[:600]
+    try:
+        line = json.dumps(out)
+    except (TypeError, ValueError) as e:
+        line = json.dumps({'result': None, 'error': f'Unserialisable result: {e}'[:600]})
+    real_stdout.write('\n' + nonce + ' ' + line + '\n')
+    real_stdout.flush()
+    os._exit(0)
+
+
 def main():
+    if modules[:1] == ['--script'] and len(modules) == 2:
+        script(modules[1])
     out = {'rows': [], 'loaderror': ''}
     suite = unittest.TestSuite()
     for name in modules:

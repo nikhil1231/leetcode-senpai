@@ -11,6 +11,7 @@ import { completionSchema, parseCases } from "./sqlio";
 import { sanitizeProblemHtml } from "@/components/ProblemStatement";
 import type { Active, EditorPayload } from "@/lib/run-store";
 import { useToast } from "@/lib/toast";
+import { LocalJudgeNote, useLocalJudge } from "./premium";
 import { useUi } from "@/lib/ui-store";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -187,6 +188,14 @@ export function EditorPane({ active, prefetched }: { active: Active; prefetched:
     api(`/editor/state?session_id=${encodeURIComponent(sessionId)}`).then((s) => { if (!cancelled) setState(s); }).catch((e) => { if (!cancelled) setFailure(e.message); });
     return () => { cancelled = true; };
   }, [state, sessionId]);
+  // A Premium problem judged here: once its tests are written, judging opens (and a problem that had no starter
+  // gets the one written with them).
+  const judgeReady = useCallback(() => {
+    setEd({ canJudge: true });
+    if (sessionId) api(`/editor/state?session_id=${encodeURIComponent(sessionId)}`).then(setState).catch(() => {});
+    else setState((cur: EditorPayload | null) => (cur && !cur.available ? null : cur));
+  }, [sessionId, setEd]);
+  const local = useLocalJudge(active.slug, state?.local_judge, judgeReady);
   // A start's own copy of the state replaces a plan-modal prefetch when it lands.
   useEffect(() => { if (prefetched && state && prefetched !== state && sessionId && r.sessionId === null) setState(prefetched); }, [prefetched, state, sessionId, r]);
 
@@ -400,6 +409,7 @@ export function EditorPane({ active, prefetched }: { active: Active; prefetched:
 
   if (failure) return <p className="small">{failure} {active.url && <a className="editor-lc-link" href={active.url} target="_blank" rel="noopener">Solve it on LeetCode instead ↗</a>}</p>;
   if (!state) return <p className="small">Opening the editor…</p>;
+  if (!state.available && local.st) return <LocalJudgeNote st={local.st} url={active.url} onRewrite={local.rewrite} />;
   if (!state.available) return <p className="small">This problem can&apos;t be edited here yet — <a className="editor-lc-link" href={active.url} target="_blank" rel="noopener">solve it on LeetCode ↗</a></p>;
   const edges: string[] = state.planned_edge_cases || [];
   const langs: { slug: string; name: string }[] = state.langs || [];
@@ -457,7 +467,8 @@ export function EditorPane({ active, prefetched }: { active: Active; prefetched:
               <label className="label-sm" htmlFor="editor-input">Test input <span className="help-inline">one argument per line, case after case</span></label>
               <textarea id="editor-input" className="editor-input" rows={4} spellCheck={false} value={input} onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "'" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); judge("run"); } }} /></>}
-            {!canJudge && <p className="small editor-nocookie"><button id="editor-set-cookie" className="console-tool" type="button" onClick={() => setCookie(true)}>Set your LeetCode cookie</button> to run and submit.</p>}
+            {local.st && <LocalJudgeNote st={local.st} url={active.url} onRewrite={local.rewrite} />}
+            {!canJudge && !local.st && <p className="small editor-nocookie"><button id="editor-set-cookie" className="console-tool" type="button" onClick={() => setCookie(true)}>Set your LeetCode cookie</button> to run and submit.</p>}
           </div>
           <div id="editor-result" className={`console-panel editor-result${tab === "result" ? "" : " hidden"}`} data-panel="result" aria-live="polite">
             <Result view={view} sql={sql} onRun={() => judge("run")} onSubmit={() => judge("submit")} onAddCase={addCase} />
