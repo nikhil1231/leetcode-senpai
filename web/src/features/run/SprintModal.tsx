@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useToast } from "@/lib/toast";
 import { Loader } from "@/components/ui/Loader";
-import type { Answer, Prefs, Rep, Setup, Verdict } from "./sprint/model";
+import { PATTERNS, type Answer, type Prefs, type Rep, type Setup, type Verdict } from "./sprint/model";
 import { SprintPlay } from "./sprint/Play";
 import { SprintSetup } from "./sprint/Setup";
 import { SprintSummary } from "./sprint/Summary";
@@ -14,7 +14,7 @@ type Any = any;
 type Round = { round_id: string; started_at: number; reps: Rep[]; prefs: Prefs; llm_enabled: boolean };
 type Stage = "loading" | "setup" | "play" | "summary";
 
-// Pattern sprint: a pre-round screen (difficulty, length, categories, AI questions), then reps answered by key with the
+// Pattern sprint: a pre-round screen (difficulty, length, patterns, AI questions), then reps answered by key with the
 // verdict and the signal shown at once, then a summary that can run the misses again. An open round resumes where it
 // was left. Rounds are fetched outside TanStack Query: the /api/rev watcher invalidates every query after each submit,
 // which would refetch /sprint/start and swap the reps mid-round. Statements are cached here for the same reason.
@@ -40,12 +40,12 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
     queryKey: ["api", "/sprint/setup"], queryFn: () => api("/sprint/setup"), enabled: stage === "setup",
     refetchInterval: (q) => {
       const d = q.state.data;
-      return d && (d.catalog.syncing || Object.values(d.ai.categories).some((c) => c.generating)) ? 5000 : false;
+      return d && (d.catalog.syncing || Object.values(d.ai.patterns).some((c) => c.generating)) ? 5000 : false;
     },
   });
   useEffect(() => { if (setup.data && !prefs) setPrefs(setup.data.prefs); }, [setup.data, prefs]);
 
-  // Every change to the settings is saved and, with AI questions on, starts batches for the chosen categories.
+  // Every change to the settings is saved and, with AI questions on, starts batches for the chosen patterns.
   const prepareTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const changePrefs = (p: Prefs) => {
     setPrefs(p);
@@ -64,14 +64,14 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
     const done: Answer[] = (data.results || []).map((a: Any) => {
       const rep = reps.find((r) => r.key === (a.sprint_key || a.slug));
       return { key: a.sprint_key || a.slug, title: a.sprint_title || rep?.title || a.slug, source: rep?.source || "library",
-        category: rep?.category || a.sprint_category || "", accepted: rep?.accepted || [], predicted: a.predicted_category,
+        pattern: rep?.pattern || a.sprint_pattern || "", accepted: rep?.accepted || [], predicted: a.sprint_predicted_pattern || undefined,
         why: a.approach, verdict: (a.sprint_verdict || "wrong") as Verdict, time: a.time_taken_sec, attempt_id: a.id, url: rep?.url };
     });
     setAnswers(done);
     setFeedback(null);
     setIndex(data.current_index || 0);
     setStartedAt(Date.now());
-    if (!reps.length) { toast("No problems match these settings. Try more categories or difficulties."); setStage("setup"); return; }
+    if (!reps.length) { toast("No problems match these settings. Try more patterns or difficulties."); setStage("setup"); return; }
     setStage((data.current_index || 0) >= reps.length ? "summary" : "play");
   }, [toast]);
 
@@ -122,13 +122,13 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
   }, [stage, rep, round, index]);
 
   const elapsed = () => Math.max(0, Math.round((Date.now() - startedAt) / 1000));
-  const record = async (category: string, why: string, skipped = false) => {
+  const record = async (pattern: string, why: string, skipped = false) => {
     if (!round || !rep || saving) return;
     setSaving(true);
     try {
-      const r = await api("/sprint/submit", "POST", { round_id: round.round_id, slug: rep.key, predicted_category: category, why: why.trim(), time_taken_sec: elapsed(), skipped });
-      const a: Answer = { key: rep.key, title: rep.title, source: rep.source, category: r.actual_category, accepted: r.accepted || [r.actual_category],
-        predicted: category, why: why.trim(), verdict: r.verdict, time: elapsed(), url: r.url || rep.url, signal: r.signal, approach: r.approach,
+      const r = await api("/sprint/submit", "POST", { round_id: round.round_id, slug: rep.key, predicted_pattern: pattern, why: why.trim(), time_taken_sec: elapsed(), skipped });
+      const a: Answer = { key: rep.key, title: rep.title, source: rep.source, pattern: r.pattern, accepted: r.accepted || [r.pattern],
+        predicted: pattern || undefined, why: why.trim(), verdict: r.verdict, time: elapsed(), url: r.url || rep.url, signal: r.signal, approach: r.approach,
         key_ideas: r.key_ideas, tags: r.tags, reason: rep.reason, attempt_id: r.attempt_id };
       setAnswers((xs) => [...xs, a]);
       setFeedback(a);
@@ -162,8 +162,7 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
     api("/sprint/ai/discard", "POST", { key: rep.key, reason }).catch((e: Error) => toast(e.message));
   };
 
-  const categories = setup.data?.categories.map((c) => c.name) || [];
-  const pickList = categories.length ? categories : CATEGORY_FALLBACK;
+  const patterns = setup.data?.patterns.length ? setup.data.patterns : PATTERNS;
   const subtitle = stage === "setup" ? "Name the pattern from the statement alone"
     : stage === "play" ? `Rep ${index + 1} of ${reps.length}` : stage === "summary" ? "Round complete" : "";
   return (
@@ -178,12 +177,12 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
             : setup.error ? <p className="missed"><b>Could not load the sprint settings:</b> {(setup.error as Error).message}</p>
               : <Loader message="Loading sprint settings..." />)}
           {stage === "play" && rep && (
-            <SprintPlay rep={rep} index={index} total={reps.length} answers={answers} categories={pickList}
+            <SprintPlay rep={rep} index={index} total={reps.length} answers={answers} patterns={patterns}
               statement={rep.content_html ?? statements[rep.key]} seconds={round?.prefs?.seconds || 60} startedAt={startedAt}
               saving={saving} feedback={feedback} onSubmit={(c, w) => void record(c, w)} onSkip={() => void record("", "", true)}
               onNext={next} onEnd={() => void summarise()} onReport={report} />)}
           {stage === "summary" && (
-            <SprintSummary answers={answers} grading={grading} retrying={starting}
+            <SprintSummary answers={answers} patterns={patterns} grading={grading} retrying={starting}
               onRetry={() => void start({ only_keys: answers.filter((a) => a.verdict !== "correct").map((a) => a.key) })}
               onNew={() => { setRound(null); setAnswers([]); setStage("setup"); }} onDone={onClose} />)}
         </div>
@@ -191,8 +190,3 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
     </div>
   );
 }
-
-// Used when a round resumes before the settings have loaded: the server's category order.
-const CATEGORY_FALLBACK = ["Arrays & Hashing", "Two Pointers", "Sliding Window", "Stack", "Binary Search", "Linked List", "Trees",
-  "Tries", "Heap / Priority Queue", "Backtracking", "Graphs", "Advanced Graphs", "1-D DP", "2-D DP", "Greedy", "Intervals",
-  "Math & Geometry", "Bit Manipulation"];

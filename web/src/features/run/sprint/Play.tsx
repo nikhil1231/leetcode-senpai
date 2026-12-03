@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { sanitizeProblemHtml } from "@/components/ProblemStatement";
 import { DifficultyBadge } from "@/components/ui/Badge";
 import { fmtTime } from "@/lib/format";
-import { indexForKey, keyFor, VERDICT_WORD, type Answer, type Rep } from "./model";
+import { grouped, indexForKey, keyFor, labelOf, VERDICT_WORD, type Answer, type Pattern, type Rep } from "./model";
 
 const REPORT_REASONS = ["Names the pattern", "Ambiguous or underspecified", "Examples look wrong", "Too easy for its difficulty"];
 
@@ -31,18 +31,19 @@ function Timer({ seconds, startedAt, running }: { seconds: number; startedAt: nu
   );
 }
 
-function Feedback({ answer, onNext, onReport, last }: { answer: Answer; onNext: () => void; onReport?: (reason: string) => void; last: boolean }) {
+function Feedback({ answer, patterns, onNext, onReport, last }: { answer: Answer; patterns: Pattern[]; onNext: () => void; onReport?: (reason: string) => void; last: boolean }) {
   const [reporting, setReporting] = useState(false);
   const [reported, setReported] = useState(false);
   const next = useRef<HTMLButtonElement>(null);
   useEffect(() => { next.current?.focus(); }, []);
-  const also = answer.accepted.slice(1);
+  const also = answer.accepted.filter((p) => p !== answer.pattern).map((p) => labelOf(p, patterns));
+  const about = patterns.find((p) => p.id === answer.pattern)?.about;
   return (
     <section className={`sp-feedback is-${answer.verdict}`} aria-live="polite">
       <div className="sp-verdict"><b>{VERDICT_WORD[answer.verdict]}</b>{answer.time != null && answer.verdict !== "skipped" && <span className="sp-muted">{answer.time}s</span>}</div>
       <dl className="sp-facts">
-        <dt>Pattern</dt><dd><b>{answer.category}</b>{also.length > 0 && <span className="sp-muted"> (also accepted: {also.join(", ")})</span>}</dd>
-        {answer.verdict !== "skipped" && <><dt>You said</dt><dd>{answer.predicted}{answer.why ? <span className="sp-muted">: {answer.why}</span> : null}</dd></>}
+        <dt>Pattern</dt><dd><b title={about}>{labelOf(answer.pattern, patterns)}</b>{also.length > 0 && <span className="sp-muted"> (also accepted: {also.join(", ")})</span>}</dd>
+        {answer.verdict !== "skipped" && <><dt>You said</dt><dd>{labelOf(answer.predicted, patterns)}{answer.why ? <span className="sp-muted">: {answer.why}</span> : null}</dd></>}
       </dl>
       {answer.signal && <p className="sp-signal"><span className="sp-label">The signal</span>{answer.signal}</p>}
       {!answer.signal && answer.key_ideas && answer.key_ideas.length > 0 && (
@@ -55,21 +56,22 @@ function Feedback({ answer, onNext, onReport, last }: { answer: Answer; onNext: 
         {onReport && !reported && (reporting
           ? <span className="sp-report">{REPORT_REASONS.map((r) => <button key={r} type="button" className="sp-link" onClick={() => { onReport(r); setReported(true); }}>{r}</button>)}</span>
           : <button type="button" className="sp-link" onClick={() => setReporting(true)}>Report this question</button>)}
-        {reported && <span className="sp-muted">Removed. The next questions in this category will avoid it.</span>}
+        {reported && <span className="sp-muted">Removed. The next questions for this pattern will avoid it.</span>}
         <button ref={next} id="btn-sprint-next" type="button" className="button is-primary" onClick={onNext}>{last ? "See results" : "Next"} <kbd>Enter</kbd></button>
       </div>
     </section>
   );
 }
 
-// One rep: the statement on the left, the categories (each with a key) and a one-line reason on the right. Answering
-// shows the verdict and the signal in place of the picker; Enter moves on.
-export function SprintPlay({ rep, index, total, answers, statement, categories, seconds, startedAt, saving, feedback, onSubmit, onSkip, onNext, onEnd, onReport }: {
-  rep: Rep; index: number; total: number; answers: Answer[]; statement: string | null | undefined; categories: string[];
+// One rep: the statement on the left, the patterns in their groups (each with a key) and a one-line reason on the
+// right. Answering shows the verdict and the signal in place of the picker; Enter moves on.
+export function SprintPlay({ rep, index, total, answers, statement, patterns, seconds, startedAt, saving, feedback, onSubmit, onSkip, onNext, onEnd, onReport }: {
+  rep: Rep; index: number; total: number; answers: Answer[]; statement: string | null | undefined; patterns: Pattern[];
   seconds: number; startedAt: number; saving: boolean; feedback: Answer | null;
-  onSubmit: (category: string, why: string) => void; onSkip: () => void; onNext: () => void; onEnd: () => void; onReport: (reason: string) => void;
+  onSubmit: (pattern: string, why: string) => void; onSkip: () => void; onNext: () => void; onEnd: () => void; onReport: (reason: string) => void;
 }) {
   const [category, setCategory] = useState("");
+  const groups = useMemo(() => grouped(patterns), [patterns]);
   const [why, setWhy] = useState("");
   const whyRef = useRef<HTMLInputElement>(null);
   const html = useMemo(() => (statement ? sanitizeProblemHtml(statement) : ""), [statement]);
@@ -81,12 +83,12 @@ export function SprintPlay({ rep, index, total, answers, statement, categories, 
       if (e.metaKey || e.ctrlKey || e.altKey || t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
       if (feedback) return;   // the Next button has focus: Enter presses it
       const i = indexForKey(e.key);
-      if (i >= 0 && i < categories.length) { e.preventDefault(); setCategory(categories[i]); whyRef.current?.focus(); }
+      if (i >= 0 && i < patterns.length) { e.preventDefault(); setCategory(patterns[i].id); whyRef.current?.focus(); }
       else if (e.key === "Enter" && category && !saving) { e.preventDefault(); onSubmit(category, why); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [categories, category, why, saving, feedback, onSubmit]);
+  }, [patterns, category, why, saving, feedback, onSubmit]);
 
   const shownTitle = feedback ? rep.title : rep.display_title || `Problem ${index + 1}`;
   return (
@@ -111,14 +113,18 @@ export function SprintPlay({ rep, index, total, answers, statement, categories, 
                 : <p className="sp-muted">This statement could not be loaded. Skip it, or go by the title: {rep.title}.</p>}
           </div>
         </section>
-        {feedback ? <Feedback key={rep.key} answer={feedback} onNext={onNext} last={index + 1 >= total} onReport={rep.source === "ai" ? onReport : undefined} />
+        {feedback ? <Feedback key={rep.key} answer={feedback} patterns={patterns} onNext={onNext} last={index + 1 >= total} onReport={rep.source === "ai" ? onReport : undefined} />
           : (
             <section className="sp-answer">
               <span className="sp-label">Pattern <span className="sp-muted">press a key or click</span></span>
               <div className="sp-picker" id="sprint-category" role="radiogroup" aria-label="Pattern">
-                {categories.map((c, i) => (
-                  <button key={c} type="button" role="radio" aria-checked={category === c} className={category === c ? "sel" : ""}
-                    onClick={() => { setCategory(c); whyRef.current?.focus(); }}><kbd>{keyFor(i)}</kbd>{c}</button>))}
+                {groups.map((g) => (
+                  <div key={g.group} className="sp-pick-group">
+                    <span className="sp-pick-group-name">{g.group}</span>
+                    {g.items.map(({ pattern: p, index: i }) => (
+                      <button key={p.id} type="button" role="radio" aria-checked={category === p.id} className={category === p.id ? "sel" : ""} title={p.about}
+                        onClick={() => { setCategory(p.id); whyRef.current?.focus(); }}><kbd>{keyFor(i)}</kbd>{p.label}</button>))}
+                  </div>))}
               </div>
               <label className="sp-label" htmlFor="sprint-why">What gave it away <span className="sp-muted">optional</span></label>
               <input ref={whyRef} id="sprint-why" className="input" type="text" autoComplete="off" placeholder="e.g. longest contiguous run under a limit"

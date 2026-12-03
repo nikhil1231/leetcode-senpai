@@ -30,7 +30,7 @@ from . import (assessment, auth, catalog, chat_stream, coach, config, connectivi
                leetcode, llm, log_events, mock, neetcode150, packs, page_coach, page_notes, plans, poller, practice,
                practice_offline, practice_queue, recording, scheduler, learning_evidence, curriculum, learning_sequences, voice)
 from . import model_areas
-from . import sprint, sprint_catalog, sprint_gen
+from . import sprint, sprint_catalog, sprint_gen, sprint_patterns
 from . import store as store_mod
 from .store import get_store
 
@@ -319,7 +319,8 @@ class SprintStart(BaseModel):
 class SprintSubmit(BaseModel):
     round_id: str
     slug: str
-    predicted_category: str
+    predicted_pattern: str = ""
+    predicted_category: str = ""     # before patterns: a NeetCode category (or a pattern's label)
     why: str = ""
     self_verdict: str | None = None
     time_taken_sec: int | None = None
@@ -2312,16 +2313,18 @@ def api_history(limit: int = 50, uid: str = Depends(auth.require_user)):
 
 # ---- pattern sprint -------------------------------------------------------------
 # Rounds are composed in sprint.py from the library, the whole LeetCode catalogue (sprint_catalog.py) and, when asked
-# for, AI-written questions (sprint_gen.py). The category verdict is decided at submit without a model; a model, when
+# for, AI-written questions (sprint_gen.py). Answers are patterns (sprint_patterns.py); each attempt also records the
+# pattern's home NeetCode category, which insights and the scheduler read. The verdict is decided at submit without a
+# model; a model, when
 # configured, only comments on the one-line reason when the round is graded. Nothing here waits on a model.
 SPRINT_GRADING_PROMPT = "sprint_prediction_grading"
-SPRINT_GRADING_PROMPT_VERSION = 3
+SPRINT_GRADING_PROMPT_VERSION = 4
 
 
 def _sprint_answers(problems, attempts, enrichments):
     cat_of = {p["slug"]: p.get("neetcode_category") for p in problems}
     enr = {e.get("attempt_id"): e for e in enrichments}
-    return [{"key": a.get("sprint_key") or a["slug"],
+    return [{"key": a.get("sprint_key") or a["slug"], "pattern": a.get("sprint_pattern"),
              "category": a.get("sprint_category") or cat_of.get(a["slug"]),
              "verdict": a.get("sprint_verdict") or enr.get(a.get("id"), {}).get("prediction_verdict"),
              "at": a.get("solved_at") or 0}
@@ -2336,28 +2339,33 @@ def _sprint_pool(store, problems, attempts, reviews, enrichments, settings):
     pool = {}
     for p in problems:
         cat = p.get("neetcode_category")
-        if not scheduler._dsa_library(p) or cat not in sprint.CATEGORIES or p.get("difficulty") not in sprint.DIFFICULTIES:
+        if not scheduler._dsa_library(p) or p.get("difficulty") not in sprint.DIFFICULTIES:
             continue
-        pool[p["slug"]] = {
+        item = sprint.with_pattern({
             "key": p["slug"], "slug": p["slug"], "title": p.get("title", p["slug"]), "difficulty": p["difficulty"],
-            "category": cat, "accepted": sprint.accepted(cat, p.get("leetcode_tags")), "tags": p.get("leetcode_tags") or [],
-            "source": "library", "score": scored.get(p["slug"], 0), "url": p.get("url"), "frontend_id": p.get("frontend_id"),
-        }
+            "tags": p.get("leetcode_tags") or [], "source": "library", "score": scored.get(p["slug"], 0),
+            "url": p.get("url"), "frontend_id": p.get("frontend_id"),
+        }, cat if cat in sprint.CATEGORIES else None)
+        if item["pattern"]:
+            pool[p["slug"]] = item
     for e in sprint_catalog.entries(store):
         pool.setdefault(e["slug"], {**e, "url": f"https://leetcode.com/problems/{e['slug']}/"})
     return list(pool.values())
 
 
 def _sprint_ai_item(q):
+    pattern = sprint.pattern_of(q)
+    accepted = q.get("accepted") if q.get("pattern") else None   # older records list categories
     return {"key": q["key"], "slug": q["key"], "title": q["title"], "difficulty": q["difficulty"],
-            "category": q["category"], "accepted": q.get("accepted") or [q["category"]], "tags": q.get("tags") or [],
+            "pattern": pattern, "category": sprint_patterns.home(pattern), "accepted": accepted or [pattern],
+            "tags": q.get("tags") or [],
             "source": "ai", "created_at": q.get("created_at"), "seen_at": q.get("seen_at"),
             "content_html": q["statement_html"], "signal": q.get("signal"), "approach": q.get("approach"),
             "complexity": q.get("complexity")}
 
 
 def _sprint_round_item(rep):
-    keep = ("key", "slug", "title", "difficulty", "category", "accepted", "tags", "source", "url", "reason",
+    keep = ("key", "slug", "title", "difficulty", "pattern", "category", "accepted", "tags", "source", "url", "reason",
             "returning", "signal", "approach", "complexity")
     item = {k: rep.get(k) for k in keep if rep.get(k) is not None}
     if rep.get("source") == "ai":
@@ -2369,7 +2377,7 @@ def _sprint_round_item(rep):
 def _sprint_catalog_titles(pool):
     out = {}
     for e in pool:
-        out.setdefault(e["category"], []).append(e["title"])
+        out.setdefault(e["pattern"], []).append(e["title"])
     return out
 
 
@@ -2378,7 +2386,7 @@ def _sprint_kick_ai(uid, store, p, pool=None):
         return []
     if pool is None:
         pool = sprint_catalog.entries(store)
-    return sprint_gen.kick(uid, store, sprint.chosen_categories(p), p["difficulties"], _sprint_catalog_titles(pool))
+    return sprint_gen.kick(uid, store, sprint.chosen_patterns(p), p["difficulties"], _sprint_catalog_titles(pool))
 
 
 def _close_active_sprint_rounds(store, now):
@@ -2431,8 +2439,8 @@ def _sprint_reps_out(store, items):
 
 @app.get("/api/sprint/setup")
 async def api_sprint_setup(uid: str = Depends(auth.require_user), lc=Depends(auth.leetcode_auth)):
-    """What the pre-round screen shows: saved preferences, each category's pool and recent accuracy, the catalogue's
-    state and each category's AI questions. Opening it starts a catalogue sync when the catalogue is missing or old.
+    """What the pre-round screen shows: saved preferences, each pattern's pool and recent accuracy, the catalogue's
+    state and each pattern's AI questions. Opening it starts a catalogue sync when the catalogue is missing or old.
     Async, like the other endpoints that start background work: the kick needs the running loop."""
     store = get_store(uid)
     sprint_catalog.kick(uid, store, lc)
@@ -2440,31 +2448,33 @@ async def api_sprint_setup(uid: str = Depends(auth.require_user), lc=Depends(aut
         store.list_problems, store.list_attempts, lambda: _reviews(store), store.list_enrichments, store.get_settings)
     p = sprint.prefs(settings.get("sprint_prefs"))
     pool = _sprint_pool(store, problems, attempts, reviews, enrichments, settings)
-    stats = sprint.category_stats(_sprint_answers(problems, attempts, enrichments), time.time())
+    stats = sprint.pattern_stats(_sprint_answers(problems, attempts, enrichments), time.time())
     counts = {}
     for e in pool:
-        row = counts.setdefault(e["category"], {d: 0 for d in sprint.DIFFICULTIES})
+        row = counts.setdefault(e["pattern"], {d: 0 for d in sprint.DIFFICULTIES})
         row[e["difficulty"]] += 1
     _sprint_kick_ai(uid, store, p, pool)
     return {
         "prefs": p, "sizes": list(sprint.SIZES), "seconds": list(sprint.SECONDS), "difficulties": list(sprint.DIFFICULTIES),
-        "categories": [{"name": c, "pool": counts.get(c, {d: 0 for d in sprint.DIFFICULTIES}),
-                        "answered": (stats.get(c) or {}).get("answered", 0), "correct": (stats.get(c) or {}).get("correct", 0)}
-                       for c in sprint.CATEGORIES],
+        "groups": sprint_patterns.GROUPS,
+        "patterns": [{**pat, "pool": counts.get(pat["id"], {d: 0 for d in sprint.DIFFICULTIES}),
+                      "answered": (stats.get(pat["id"]) or {}).get("answered", 0),
+                      "correct": (stats.get(pat["id"]) or {}).get("correct", 0)}
+                     for pat in sprint_patterns.PATTERNS],
         "catalog": sprint_catalog.status(uid, store),
-        "ai": {"available": sprint_gen.available(), "block_size": sprint.BLOCK_SIZE, "categories": sprint_gen.status(uid, store)},
+        "ai": {"available": sprint_gen.available(), "block_size": sprint.BLOCK_SIZE, "patterns": sprint_gen.status(uid, store)},
         "llm_enabled": llm.enabled(settings),
     }
 
 
 @app.post("/api/sprint/prepare")
 async def api_sprint_prepare(body: SprintPrepare, uid: str = Depends(auth.require_user)):
-    """Saves the pre-round choices and, with AI questions on, starts a block for each chosen category without one."""
+    """Saves the pre-round choices and, with AI questions on, starts a block for each chosen pattern without one."""
     store = get_store(uid)
     p = sprint.prefs(body.prefs)
     store.update_settings({"sprint_prefs": p})
     started = _sprint_kick_ai(uid, store, p)
-    return {"prefs": p, "started": started, "ai": {"available": sprint_gen.available(), "categories": sprint_gen.status(uid, store)}}
+    return {"prefs": p, "started": started, "ai": {"available": sprint_gen.available(), "patterns": sprint_gen.status(uid, store)}}
 
 
 @app.post("/api/sprint/catalog/sync")
@@ -2486,7 +2496,7 @@ async def api_sprint_start(bg: BackgroundTasks,
     if active:
         results = [store.get_attempt(aid) for aid in active.get("attempt_ids", [])]
         return {"round_id": active["id"], "started_at": active["started_at"],
-                "reps": _sprint_reps_out(store, active.get("items", [])),
+                "reps": _sprint_reps_out(store, [sprint.with_pattern(i, i.get("category")) for i in active.get("items", [])]),
                 "current_index": active.get("current_index", 0), "results": [a for a in results if a],
                 "prefs": sprint.prefs(active.get("prefs")), "llm_enabled": llm.enabled(store.get_settings())}
     problems, attempts, reviews, enrichments, settings = _gather(
@@ -2542,16 +2552,16 @@ async def api_sprint_seen(body: SprintSeen, uid: str = Depends(auth.require_user
     item = items[body.index]
     started = []
     if item.get("source") == "ai":
-        cat = sprint_gen.mark_seen(store, item["key"])
-        if cat:
+        pattern = sprint_gen.mark_seen(store, item["key"])
+        if pattern:
             p = sprint.prefs({**(round_doc.get("prefs") or {}), "ai": True})
-            started = sprint_gen.kick(uid, store, [cat], p["difficulties"], _sprint_catalog_titles(sprint_catalog.entries(store)))
+            started = sprint_gen.kick(uid, store, [pattern], p["difficulties"], _sprint_catalog_titles(sprint_catalog.entries(store)))
     return {"ok": True, "started": started}
 
 
 @app.post("/api/sprint/ai/discard")
 def api_sprint_ai_discard(body: SprintDiscard, uid: str = Depends(auth.require_user)):
-    """A poor AI question leaves the pool, and its reason steers the next ones in that category away from it."""
+    """A poor AI question leaves the pool, and its reason steers the next ones for that pattern away from it."""
     if not sprint_gen.discard(get_store(uid), body.key, body.reason):
         raise HTTPException(404, "no such question")
     return {"ok": True}
@@ -2579,18 +2589,19 @@ def api_sprint_abandon(round_id: str, uid: str = Depends(auth.require_user)):
 
 
 def _sprint_rep_for(store, round_id, key):
-    """The rep being answered: the round's item, else (an older client, a round from before v2) the library problem."""
+    """The rep being answered, with its pattern: the round's item, else (an older client, a round from before v2) the
+    library problem. Items from rounds started before patterns get theirs worked out now."""
     round_doc = store.get_sprint_round(round_id)
     i = _sprint_item_index(round_doc, key)
     if i is not None:
-        return round_doc["items"][i]
+        item = round_doc["items"][i]
+        return sprint.with_pattern(item, item.get("category"))
     p = store.get_problem(key)
     if not p:
         return None
-    cat = p.get("neetcode_category")
-    return {"key": key, "slug": key, "title": p.get("title", key), "difficulty": p.get("difficulty"), "category": cat,
-            "accepted": sprint.accepted(cat, p.get("leetcode_tags")), "tags": p.get("leetcode_tags") or [],
-            "source": "library", "url": p.get("url")}
+    return sprint.with_pattern({"key": key, "slug": key, "title": p.get("title", key), "difficulty": p.get("difficulty"),
+                                "tags": p.get("leetcode_tags") or [], "source": "library", "url": p.get("url")},
+                               p.get("neetcode_category"))
 
 
 def _sprint_feedback(store, rep):
@@ -2609,16 +2620,17 @@ async def api_sprint_submit(body: SprintSubmit, uid: str = Depends(auth.require_
     if body.self_verdict is not None and body.self_verdict not in verdicts:
         raise HTTPException(400, "self_verdict must be correct, partial, wrong, or unknown")
     why = _one_line(body.why)
-    if not body.skipped and not body.predicted_category.strip():
-        raise HTTPException(400, "predicted_category is required")
+    predicted = None if body.skipped else sprint_patterns.resolve(body.predicted_pattern or body.predicted_category.strip())
+    if not body.skipped and not predicted:
+        raise HTTPException(400, "predicted_pattern is required: one of the sprint patterns")
     store = get_store(uid)
     rep = _sprint_rep_for(store, body.round_id, body.slug)
-    if not rep:
+    if not rep or not rep.get("pattern"):
         raise HTTPException(404, "unknown problem")
-    accepted = rep.get("accepted") or [rep.get("category")]
-    verdict = "skipped" if body.skipped else sprint.verdict(body.predicted_category, accepted)
+    accepted = rep.get("accepted") or [rep["pattern"]]
+    verdict = "skipped" if body.skipped else sprint.verdict(predicted, accepted)
     llm_on = llm.enabled(store.get_settings()) and not body.skipped
-    aid = _add_sprint_attempt(store, body, why, rep, verdict)
+    aid = _add_sprint_attempt(store, body, why, rep, verdict, predicted)
     store.upsert_enrichment(aid, {
         "slug": rep["slug"],
         "prediction_verdict": verdict,
@@ -2631,7 +2643,8 @@ async def api_sprint_submit(body: SprintSubmit, uid: str = Depends(auth.require_
     _update_sprint_round_progress(store, body.round_id, rep.get("key") or rep["slug"], aid)
     return {
         "ok": True, "attempt_id": aid, "round_id": body.round_id, "slug": rep["slug"], "key": rep.get("key") or rep["slug"],
-        "actual_category": accepted[0], "accepted": accepted, "verdict": verdict, "note": None,
+        "pattern": rep["pattern"], "actual_category": sprint_patterns.label(rep["pattern"]), "accepted": accepted,
+        "predicted_pattern": predicted, "verdict": verdict, "note": None,
         "grading_status": "pending" if (why and llm_on) else "ok", "grading_error": None, "fallback": None,
         **_sprint_feedback(store, rep),
     }
@@ -2641,11 +2654,12 @@ async def _grade_sprint_why(rep, attempt, settings):
     """The model's comment on the one-line reason, given the category verdict already decided."""
     ideas = rep.get("key_ideas") or []
     canonical = rep.get("signal") or (", ".join(ideas) if ideas else None)
+    pattern = sprint_patterns.label(rep.get("pattern"))
     return await llm.extract_or_error("grade_prediction", {
-        "title": rep.get("title"), "category": rep.get("category"), "canonical": canonical,
+        "title": rep.get("title"), "category": pattern, "canonical": canonical,
         "predicted_category": attempt.get("predicted_category"),
         "predicted_approach": attempt.get("predicted_approach") or attempt.get("approach"),
-        "pattern_used": rep.get("category"),
+        "pattern_used": pattern,
     }, settings=settings)
 
 
@@ -2674,8 +2688,9 @@ async def api_sprint_grade(body: SprintGrade, uid: str = Depends(auth.require_us
             continue
         rep = {**rep, "key_ideas": _canonical_key_ideas(store.get_problem(rep["slug"])) if rep.get("source") != "ai" else []}
         enrichment = store.get_enrichment(aid) or {}
+        predicted = attempt.get("sprint_predicted_pattern") or sprint_patterns.resolve(attempt.get("predicted_category"))
         verdict = attempt.get("sprint_verdict") or enrichment.get("prediction_verdict") \
-            or sprint.verdict(attempt.get("predicted_category"), rep.get("accepted") or [rep.get("category")])
+            or sprint.verdict(predicted, rep.get("accepted") or [rep.get("pattern")])
         if enrichment.get("status") == "pending" and selected:
             graded, grading_error = await _grade_sprint_why(rep, attempt, settings)
             enrichment = {**enrichment, "slug": rep["slug"], "provider": selected["provider"], "model": selected["model"],
@@ -2689,8 +2704,9 @@ async def api_sprint_grade(body: SprintGrade, uid: str = Depends(auth.require_us
             _record_assessment(store, aid, 'sprint', {'analysis': enrichment.get('prediction_note')})
         results.append({
             "attempt_id": aid, "round_id": body.round_id, "slug": rep["slug"], "key": key, "title": rep.get("title"),
-            "source": rep.get("source"), "actual_category": (rep.get("accepted") or [rep.get("category")])[0],
-            "accepted": rep.get("accepted"), "predicted_category": attempt.get("predicted_category"),
+            "source": rep.get("source"), "pattern": rep.get("pattern"),
+            "actual_category": sprint_patterns.label(rep.get("pattern")), "accepted": rep.get("accepted"),
+            "predicted_pattern": predicted, "predicted_category": attempt.get("predicted_category"),
             "why": attempt.get("predicted_approach") or attempt.get("approach"),
             "time_taken_sec": attempt.get("time_taken_sec"), "verdict": verdict,
             "why_verdict": enrichment.get("why_verdict"), "note": enrichment.get("prediction_note"),
@@ -2705,7 +2721,7 @@ async def api_sprint_grade(body: SprintGrade, uid: str = Depends(auth.require_us
     return {"ok": True, "round_id": body.round_id, "results": results}
 
 
-def _add_sprint_attempt(store, body: SprintSubmit, why: str, rep, verdict):
+def _add_sprint_attempt(store, body: SprintSubmit, why: str, rep, verdict, predicted):
     now = int(time.time())
     taken = body.time_taken_sec if body.time_taken_sec is not None and 0 <= body.time_taken_sec <= 3600 else None
     return store.add_attempt({
@@ -2718,8 +2734,9 @@ def _add_sprint_attempt(store, body: SprintSubmit, why: str, rep, verdict):
         "complexity_time": None, "complexity_space": None,
         "source": "sprint", "kind": "sprint",
         "round_id": body.round_id,
-        "predicted_category": body.predicted_category,
+        "predicted_category": sprint_patterns.label(predicted) if predicted else "",
         "sprint_key": rep.get("key") or rep["slug"], "sprint_category": rep.get("category"),
+        "sprint_pattern": rep.get("pattern"), "sprint_predicted_pattern": predicted,
         "sprint_title": rep.get("title"), "sprint_source": rep.get("source"), "sprint_verdict": verdict,
     })
 

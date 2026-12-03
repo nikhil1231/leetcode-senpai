@@ -810,7 +810,8 @@ def test_sprint_submit_saves_answer_then_round_grade_enriches_attempt(client, mo
     assert r.status_code == 200
     body = r.json()
     aid = body["attempt_id"]
-    assert body["actual_category"] == "Arrays & Hashing"
+    assert body["actual_category"] == "Hash map / counting"      # an older client's category answer still counts
+    assert body["pattern"] == "hash" and body["predicted_pattern"] == "hash"
     assert body["verdict"] == "correct"
     assert body["note"] is None
     assert body["grading_status"] == "pending"
@@ -825,7 +826,9 @@ def test_sprint_submit_saves_answer_then_round_grade_enriches_attempt(client, mo
     assert attempt["code"] is None
     assert attempt["confidence"] is None
     assert attempt["independence"] is None
-    assert attempt["predicted_category"] == "Arrays & Hashing"
+    assert attempt["predicted_category"] == "Hash map / counting"
+    assert attempt["sprint_pattern"] == attempt["sprint_predicted_pattern"] == "hash"
+    assert attempt["sprint_category"] == "Arrays & Hashing"
     assert attempt["approach"] == "Use a hashmap of complements. No sorting needed."
     assert attempt["predicted_approach"] == attempt["approach"]
 
@@ -840,7 +843,7 @@ def test_sprint_submit_saves_answer_then_round_grade_enriches_attempt(client, mo
     assert graded_body["why_verdict"] == "correct"
     assert graded_body["note"] == "Matches hashmap pattern."
     assert seen["task_name"] == "grade_prediction"
-    assert seen["payload"]["category"] == "Arrays & Hashing"
+    assert seen["payload"]["category"] == "Hash map / counting"
     assert seen["payload"]["canonical"] == (
         "Hash complements as you scan, Return when target - n exists"
     )
@@ -858,7 +861,7 @@ def test_sprint_submit_saves_answer_then_round_grade_enriches_attempt(client, mo
     assert history_row["kind"] == "sprint"
     assert history_row["source"] == "sprint"
     assert history_row["round_id"] == "round-1"
-    assert history_row["predicted_category"] == "Arrays & Hashing"
+    assert history_row["predicted_category"] == "Hash map / counting"
     assert history_row["approach"] == "Use a hashmap of complements. No sorting needed."
     assert history_row["prediction_verdict"] == "correct"
     assert history_row["prediction_note"] == "Matches hashmap pattern."
@@ -909,7 +912,7 @@ def test_sprint_submit_grades_with_category_only_when_canonical_missing(client, 
     assert body["why_verdict"] == "partial"
     assert body["note"] == "Right family, wrong detail."
     assert seen["task_name"] == "grade_prediction"
-    assert seen["payload"]["category"] == "Arrays & Hashing"
+    assert seen["payload"]["category"] == "Hash map / counting"
     assert seen["payload"]["canonical"] is None
 
 
@@ -960,14 +963,14 @@ def test_sprint_submit_decides_the_category_verdict_without_llm(client, monkeypa
     r = client.post("/api/sprint/submit", json={
         "round_id": "round-2",
         "slug": "3sum",
-        "predicted_category": "Sliding Window",
+        "predicted_pattern": "sliding_window",
         "why": "Try to maintain a shrinking window.",
         "self_verdict": "wrong",
     })
 
     assert r.status_code == 200
     body = r.json()
-    assert body["actual_category"] == "Two Pointers"
+    assert body["actual_category"] == "Two pointers" and body["pattern"] == "two_pointers"
     assert body["verdict"] == "wrong"
     assert body["grading_status"] == "ok"
     assert body["key_ideas"] == ["Sort first", "Fix one value then scan with two pointers"]
@@ -3214,15 +3217,16 @@ def _seed_ai(store, qid="sq_1", category="Trees", seen=None):
         "tags": ["Tree"], "created_at": 1, "seen_at": seen})
 
 
-def test_sprint_setup_lists_categories_pools_and_ai_state(client, monkeypatch):
+def test_sprint_setup_lists_patterns_pools_and_ai_state(client, monkeypatch):
     _seed_catalog(client.store, monkeypatch)
     body = client.get("/api/sprint/setup").json()
-    trees = next(c for c in body["categories"] if c["name"] == "Trees")
-    assert trees["pool"]["Medium"] == 1
-    arrays = next(c for c in body["categories"] if c["name"] == "Arrays & Hashing")
-    assert arrays["pool"]["Easy"] == 2
-    assert body["prefs"]["size"] == 10 and body["ai"]["block_size"] == 5
-    assert set(body["ai"]["categories"]) == set(main.sprint.CATEGORIES)
+    assert [p["id"] for p in body["patterns"]] == main.sprint.PATTERNS
+    assert body["groups"][0] == "Arrays and strings"
+    tree = next(p for p in body["patterns"] if p["id"] == "tree")
+    assert tree["pool"]["Medium"] == 1 and tree["label"] == "Tree recursion" and tree["home"] == "Trees"
+    assert sum(p["pool"]["Easy"] for p in body["patterns"]) >= 2
+    assert body["prefs"]["size"] == 10 and body["prefs"]["patterns"] == [] and body["ai"]["block_size"] == 5
+    assert set(body["ai"]["patterns"]) == set(main.sprint.PATTERNS)
 
 
 def test_sprint_round_draws_catalogue_reps_and_fetches_their_statements(client, monkeypatch):
@@ -3234,20 +3238,21 @@ def test_sprint_round_draws_catalogue_reps_and_fetches_their_statements(client, 
         fetched.append(slug)
         return {"content_html": f"<p>{slug} statement</p>"}
     monkeypatch.setattr(sprint_catalog.leetcode, "question", fake_question)
-    r = client.post("/api/sprint/start", json={"prefs": {"categories": ["Trees"], "difficulties": ["Medium"]}}).json()
+    r = client.post("/api/sprint/start", json={"prefs": {"patterns": ["tree"], "difficulties": ["Medium"]}}).json()
     assert [rep["key"] for rep in r["reps"]] == ["count-good-nodes-in-binary-tree"]
-    assert r["reps"][0]["source"] == "catalog" and r["prefs"]["categories"] == ["Trees"]
-    assert client.store.get_settings()["sprint_prefs"]["categories"] == ["Trees"]
+    assert r["reps"][0]["source"] == "catalog" and r["reps"][0]["pattern"] == "tree" and r["prefs"]["patterns"] == ["tree"]
+    assert client.store.get_settings()["sprint_prefs"]["patterns"] == ["tree"]
     st = client.get("/api/sprint/statement", params={"slug": "count-good-nodes-in-binary-tree"}).json()
     assert "statement" in st["content_html"]
     assert fetched == ["count-good-nodes-in-binary-tree"]      # fetched once at start, cached after
 
     sub = client.post("/api/sprint/submit", json={
-        "round_id": r["round_id"], "slug": "count-good-nodes-in-binary-tree", "predicted_category": "Graphs",
+        "round_id": r["round_id"], "slug": "count-good-nodes-in-binary-tree", "predicted_pattern": "bfs",
         "why": "", "time_taken_sec": 14}).json()
-    assert sub["verdict"] == "partial" and sub["accepted"] == ["Trees", "Graphs"]
+    assert sub["verdict"] == "partial" and sub["accepted"] == ["tree", "bfs"]
     attempt = client.store.get_attempt(sub["attempt_id"])
     assert attempt["sprint_category"] == "Trees" and attempt["time_taken_sec"] == 14
+    assert attempt["sprint_pattern"] == "tree" and attempt["predicted_category"] == "BFS"
     row = next(h for h in client.get("/api/history").json() if h["id"] == sub["attempt_id"])
     assert row["title"] == "Count Good Nodes In Binary Tree" and row["actual_category"] == "Trees"
     trees = next(t for t in client.get("/api/topics").json() if t["category"] == "Trees") \
@@ -3262,16 +3267,17 @@ def test_sprint_ai_questions_are_served_seen_and_open_the_next_block(client, mon
     kicked = []
     monkeypatch.setattr(sprint_gen, "available", lambda: True)
     monkeypatch.setattr(sprint_gen, "kick", lambda uid, store, cats, diffs, titles=None: kicked.append(list(cats)) or list(cats))
-    r = client.post("/api/sprint/start", json={"prefs": {"categories": ["Trees"], "difficulties": ["Medium"], "ai": True}}).json()
+    r = client.post("/api/sprint/start", json={"prefs": {"patterns": ["tree"], "difficulties": ["Medium"], "ai": True}}).json()
     ai = [(i, rep) for i, rep in enumerate(r["reps"]) if rep["source"] == "ai"]
     assert ai and ai[0][1]["content_html"] == "<p>Orchard</p>" and ai[0][1]["display_title"] == "Orchard Paths"
+    assert ai[0][1]["pattern"] == "tree" and ai[0][1]["accepted"] == ["tree"]    # a record from before patterns
     kicked.clear()
     seen = client.post("/api/sprint/seen", json={"round_id": r["round_id"], "index": ai[0][0]}).json()
-    assert seen["started"] == ["Trees"] and kicked == [["Trees"]]
+    assert seen["started"] == ["tree"] and kicked == [["tree"]]
     assert client.store.get_track_record("sprint_ai", "sq_1")["seen_at"]
     assert client.post("/api/sprint/seen", json={"round_id": r["round_id"], "index": ai[0][0]}).json()["started"] == []
     sub = client.post("/api/sprint/submit", json={"round_id": r["round_id"], "slug": "ai:sq_1",
-                                                  "predicted_category": "Trees", "why": "path from root"}).json()
+                                                  "predicted_pattern": "tree", "why": "path from root"}).json()
     assert sub["verdict"] == "correct" and sub["signal"].startswith("Every node")
     assert client.post("/api/sprint/ai/discard", json={"key": "ai:sq_1", "reason": "too easy"}).json()["ok"]
     assert client.store.get_track_record("sprint_ai", "sq_1")["status"] == "discarded"
@@ -3289,7 +3295,7 @@ def test_a_skipped_sprint_rep_is_recorded_and_comes_back_as_a_miss(client):
     from server import sprint
     r = client.post("/api/sprint/submit", json={"round_id": "r-skip", "slug": "3sum", "predicted_category": "",
                                                 "skipped": True}).json()
-    assert r["verdict"] == "skipped" and r["actual_category"] == "Two Pointers"
+    assert r["verdict"] == "skipped" and r["actual_category"] == "Two pointers"
     assert client.store.get_attempt(r["attempt_id"])["sprint_verdict"] == "skipped"
     assert sprint.is_miss("skipped")
     assert client.post("/api/sprint/submit", json={"round_id": "r-skip", "slug": "3sum", "predicted_category": ""}).status_code == 400

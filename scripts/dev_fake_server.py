@@ -162,13 +162,13 @@ def fake_sprint_ai():
     import types
     from server import sprint_gen
     from server.coding import model_io
-    state = {"n": 0, "category": None}
+    state = {"n": 0, "pattern": None}
 
     def ask_json(area, system, user, **kw):
         time.sleep(1.5)
         if system == sprint_gen.WRITER:
             state["n"] += 1
-            state["category"] = re.search(r'category "([^"]+)"', user).group(1)
+            state["pattern"] = re.search(r'the pattern "([^"]+)"', user).group(1)
             n = state["n"]
             html = (f"<p>A warehouse robot logs {n} kinds of parcel as an array <code>loads</code>. Return the fewest moves "
                     "needed so that no two neighbouring shelves hold the same kind, or -1 if it cannot be done.</p>"
@@ -180,7 +180,7 @@ def fake_sprint_ai():
         else:
             misread = state["n"] % 3 == 0 and "Correct" not in user and not state.get("repaired")
             state["repaired"] = misread
-            data = {"category": "Greedy" if misread and state["category"] != "Greedy" else state["category"], "also": [],
+            data = {"pattern": "Greedy" if misread and state["pattern"] != "Greedy" else state["pattern"], "also": [],
                     "difficulty": "Medium", "examples": [{"n": 1, "matches": True}, {"n": 2, "matches": True}], "well_posed": True,
                     "issues": [], "approach": "One pass."}
         if kw.get("check"):

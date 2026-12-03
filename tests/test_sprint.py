@@ -8,34 +8,43 @@ NOW = 10_000_000
 DAY = 86_400
 
 
-def _pool(cats=None, per=6):
+def _pool(pats=None, per=6):
     out = []
-    for c in cats or S.CATEGORIES:
+    for c in pats or S.PATTERNS:
         for j in range(per):
-            out.append({'key': f'{c}-{j}', 'slug': f'{c}-{j}', 'category': c, 'difficulty': S.DIFFICULTIES[j % 3],
+            out.append({'key': f'{c}-{j}', 'slug': f'{c}-{j}', 'pattern': c, 'difficulty': S.DIFFICULTIES[j % 3],
                         'accepted': [c], 'source': 'library' if j < 2 else 'catalog', 'score': j})
     return out
 
 
 def test_prefs_fill_defaults_and_drop_invalid_values():
-    p = S.prefs({'difficulties': ['Hard', 'Bogus'], 'categories': ['Trees', 'Nope'], 'size': 7, 'seconds': 90, 'ai': 1})
-    assert p == {'difficulties': ['Hard'], 'categories': ['Trees'], 'size': 10, 'seconds': 90, 'ai': True}
+    p = S.prefs({'difficulties': ['Hard', 'Bogus'], 'patterns': ['tree', 'nope'], 'size': 7, 'seconds': 90, 'ai': 1})
+    assert p == {'difficulties': ['Hard'], 'patterns': ['tree'], 'size': 10, 'seconds': 90, 'ai': True}
     assert S.prefs(None) == S.DEFAULT_PREFS
-    assert S.chosen_categories(S.prefs({})) == S.CATEGORIES
+    assert S.chosen_patterns(S.prefs({})) == S.PATTERNS
 
 
-def test_verdict_is_correct_for_the_primary_and_partial_for_a_tag_supported_category():
-    acc = S.accepted('Sliding Window', ['Array', 'Hash Table', 'Sliding Window', 'Two Pointers'])
-    assert acc == ['Sliding Window', 'Two Pointers']           # Arrays & Hashing is too generic to count
-    assert S.verdict('Sliding Window', acc) == 'correct'
-    assert S.verdict('Two Pointers', acc) == 'partial'
-    assert S.verdict('Arrays & Hashing', acc) == 'wrong'
+def test_prefs_saved_before_patterns_keep_their_categories_as_patterns():
+    assert S.prefs({'categories': ['Stack', 'Tries']})['patterns'] == ['stack', 'mono_stack', 'trie']
+
+
+def test_verdict_is_correct_for_the_primary_and_partial_for_another_accepted_pattern():
+    acc = ['sliding_window', 'two_pointers']
+    assert S.verdict('sliding_window', acc) == 'correct'
+    assert S.verdict('two_pointers', acc) == 'partial'
+    assert S.verdict('hash', acc) == 'wrong'
     assert S.verdict('', acc) == 'skipped'
 
 
-def test_dynamic_programming_tags_split_by_matrix():
-    assert S.tag_categories(['Dynamic Programming', 'Matrix']) == {'2-D DP', 'Math & Geometry'}
-    assert S.tag_categories(['Dynamic Programming', 'String']) == {'1-D DP', 'Arrays & Hashing'}
+def test_items_from_before_patterns_get_one():
+    old = {'key': 'koko-eating-bananas', 'slug': 'koko-eating-bananas', 'title': 'Koko Eating Bananas',
+           'category': 'Binary Search', 'accepted': ['Binary Search'], 'tags': ['Array', 'Binary Search'], 'source': 'library'}
+    item = S.with_pattern(old, old['category'])
+    assert item['pattern'] == 'bs_answer' and item['accepted'] == ['bs_answer', 'binary_search']
+    assert item['category'] == 'Binary Search'
+    ai = S.with_pattern({'key': 'ai:x', 'category': 'Trees', 'source': 'ai'})
+    assert ai['pattern'] == 'tree' and ai['accepted'] == ['tree']
+    assert S.with_pattern(item) is item
 
 
 def test_titles_that_name_the_technique_are_hidden():
@@ -45,23 +54,25 @@ def test_titles_that_name_the_technique_are_hidden():
     assert S.masked_title('Car Fleet') == 'Car Fleet'
 
 
-def test_catalog_entries_skip_premium_and_non_dsa_problems():
-    row = {'slug': 'a', 'title': 'A', 'difficulty': 'Medium', 'tags': ['Tree'], 'paid_only': False}
-    assert S.catalog_entry(row, 'Trees')['accepted'] == ['Trees']
-    assert S.catalog_entry({**row, 'paid_only': True}, 'Trees') is None
-    assert S.catalog_entry(row, 'Unclassified') is None
-    assert S.catalog_entry(row, 'SQL Joins') is None
+def test_catalog_entries_skip_premium_and_problems_no_pattern_fits():
+    row = {'slug': 'a', 'title': 'A', 'difficulty': 'Medium', 'tags': ['Tree', 'Depth-First Search'], 'paid_only': False}
+    e = S.catalog_entry(row)
+    assert (e['pattern'], e['accepted'], e['category']) == ('tree', ['tree'], 'Trees')
+    assert S.catalog_entry({**row, 'paid_only': True}) is None
+    assert S.catalog_entry({**row, 'tags': ['Database']}) is None
+    assert S.catalog_entry({**row, 'tags': ['Array', 'Simulation']}) is None
     built = sprint_catalog.build([row, {**row, 'slug': 'b', 'tags': ['Database']}])
     assert list(built) == ['Trees'] and built['Trees'][0]['slug'] == 'a'
 
 
-def test_category_weight_favours_missed_and_unseen_categories():
-    weak = S.category_weight({'answered': 6, 'missed': 5})
-    unseen = S.category_weight(None)
-    strong = S.category_weight({'answered': 10, 'missed': 0})
+def test_weight_favours_missed_and_unseen_patterns():
+    weak = S.weight({'answered': 6, 'missed': 5})
+    unseen = S.weight(None)
+    strong = S.weight({'answered': 10, 'missed': 0})
     assert weak > unseen > strong
-    assert S.category_stats([{'key': 'x', 'category': 'Trees', 'verdict': 'partial', 'at': NOW}], NOW) == \
-        {'Trees': {'answered': 1, 'correct': 0, 'missed': 0.5}}
+    answers = [{'key': 'x', 'pattern': 'tree', 'verdict': 'partial', 'at': NOW},
+               {'key': 'y', 'pattern': None, 'category': 'Trees', 'verdict': 'wrong', 'at': NOW}]   # before patterns
+    assert S.pattern_stats(answers, NOW) == {'tree': {'answered': 1, 'correct': 0, 'missed': 0.5}}
 
 
 def test_eligibility_brings_misses_back_after_a_day_and_rests_correct_answers():
@@ -74,47 +85,47 @@ def test_eligibility_brings_misses_back_after_a_day_and_rests_correct_answers():
     assert S.eligibility('new', last, NOW) == 'fresh'
 
 
-def test_compose_respects_size_filters_and_interleaves_categories():
-    p = S.prefs({'size': 20, 'difficulties': ['Easy', 'Medium'], 'categories': ['Trees', 'Graphs', 'Stack', 'Tries']})
+def test_compose_respects_size_filters_and_interleaves_patterns():
+    p = S.prefs({'size': 20, 'difficulties': ['Easy', 'Medium'], 'patterns': ['tree', 'graph', 'stack', 'trie']})
     reps = S.compose(_pool(per=9), [], p, NOW, random.Random(8))
     assert len(reps) == 20
-    assert {r['category'] for r in reps} <= {'Trees', 'Graphs', 'Stack', 'Tries'}
+    assert {r['pattern'] for r in reps} <= {'tree', 'graph', 'stack', 'trie'}
     assert {r['difficulty'] for r in reps} <= {'Easy', 'Medium'}
     assert len({r['key'] for r in reps}) == 20
-    assert all(a['category'] != b['category'] for a, b in zip(reps, reps[1:]))
+    assert all(a['pattern'] != b['pattern'] for a, b in zip(reps, reps[1:]))
     assert all(r['reason'] and not r['returning'] for r in reps)
 
 
 def test_compose_brings_back_due_misses_but_not_recent_correct_answers():
-    answers = [{'key': 'Trees-1', 'category': 'Trees', 'verdict': 'wrong', 'at': NOW - 2 * DAY},
-               {'key': 'Trees-0', 'category': 'Trees', 'verdict': 'correct', 'at': NOW - DAY}]
-    p = S.prefs({'size': 10, 'categories': ['Trees', 'Graphs']})
-    reps = S.compose(_pool(['Trees', 'Graphs']), answers, p, NOW, random.Random(8))
+    answers = [{'key': 'tree-1', 'pattern': 'tree', 'verdict': 'wrong', 'at': NOW - 2 * DAY},
+               {'key': 'tree-0', 'pattern': 'tree', 'verdict': 'correct', 'at': NOW - DAY}]
+    p = S.prefs({'size': 10, 'patterns': ['tree', 'graph']})
+    reps = S.compose(_pool(['tree', 'graph']), answers, p, NOW, random.Random(8))
     keys = [r['key'] for r in reps]
-    assert 'Trees-1' in keys and 'Trees-0' not in keys
-    back = next(r for r in reps if r['key'] == 'Trees-1')
+    assert 'tree-1' in keys and 'tree-0' not in keys
+    back = next(r for r in reps if r['key'] == 'tree-1')
     assert back['returning'] and 'missed' in back['reason']
 
 
 def test_compose_mixes_in_unseen_ai_questions_only_when_asked():
-    ai = [{'key': f'ai:q{i}', 'category': 'Trees', 'difficulty': 'Medium', 'source': 'ai', 'created_at': i,
+    ai = [{'key': f'ai:q{i}', 'pattern': 'tree', 'difficulty': 'Medium', 'source': 'ai', 'created_at': i,
            'seen_at': NOW if i == 0 else None} for i in range(4)]
-    p = S.prefs({'size': 10, 'categories': ['Trees', 'Graphs'], 'difficulties': ['Medium', 'Easy', 'Hard']})
-    off = S.compose(_pool(['Trees', 'Graphs']), [], p, NOW, random.Random(8), ai)
+    p = S.prefs({'size': 10, 'patterns': ['tree', 'graph'], 'difficulties': ['Medium', 'Easy', 'Hard']})
+    off = S.compose(_pool(['tree', 'graph']), [], p, NOW, random.Random(8), ai)
     assert not any(r['source'] == 'ai' for r in off)
-    on = S.compose(_pool(['Trees', 'Graphs']), [], {**p, 'ai': True}, NOW, random.Random(8), ai)
+    on = S.compose(_pool(['tree', 'graph']), [], {**p, 'ai': True}, NOW, random.Random(8), ai)
     used = [r['key'] for r in on if r['source'] == 'ai']
     assert used and 'ai:q0' not in used               # a seen question is not served again
     assert used == sorted(used)                       # in the order they were written
 
 
-def test_compose_with_one_category_fills_the_round_from_it():
-    p = S.prefs({'size': 10, 'categories': ['Tries'], 'difficulties': list(S.DIFFICULTIES)})
-    reps = S.compose(_pool(['Tries'], per=12), [], p, NOW, random.Random(8))
-    assert len(reps) == 10 and {r['category'] for r in reps} == {'Tries'}
+def test_compose_with_one_pattern_fills_the_round_from_it():
+    p = S.prefs({'size': 10, 'patterns': ['trie'], 'difficulties': list(S.DIFFICULTIES)})
+    reps = S.compose(_pool(['trie'], per=12), [], p, NOW, random.Random(8))
+    assert len(reps) == 10 and {r['pattern'] for r in reps} == {'trie'}
 
 
-def test_a_category_needs_a_block_once_every_block_has_been_entered():
+def test_a_pattern_needs_a_block_once_every_block_has_been_entered():
     assert S.needs_block([])
     unopened = [{'id': 'a', 'block': 'trees-1', 'created_at': 1}, {'id': 'b', 'block': 'trees-1', 'created_at': 2}]
     assert not S.needs_block(unopened)
@@ -122,7 +133,11 @@ def test_a_category_needs_a_block_once_every_block_has_been_entered():
     assert S.needs_block(opened)
     assert not S.needs_block(opened, generating=True)
     assert not S.needs_block(opened + [{'id': 'c', 'block': 'trees-2', 'created_at': 9}])
-    assert S.next_block_id('Heap / Priority Queue', [{'category': 'Heap / Priority Queue', 'block': 'x'}]) == 'heap-priority-queue-2'
+    assert S.next_block_id('heap', [{'category': 'Heap / Priority Queue', 'block': 'x'}]) == 'heap-2'   # an older record
+    assert S.next_block_id('mono_stack', []) == 'mono-stack-1'
+    assert S.ai_status([{'category': 'Trees'}, {'pattern': 'bfs', 'category': 'Graphs'}], patterns=['tree', 'bfs', 'graph']) == {
+        'tree': {'ready': 1, 'total': 1, 'generating': False}, 'bfs': {'ready': 1, 'total': 1, 'generating': False},
+        'graph': {'ready': 0, 'total': 0, 'generating': False}}
     assert S.block_difficulties(['Easy', 'Hard', 'Medium'], 5) == ['Medium', 'Easy', 'Hard', 'Medium', 'Easy']
 
 
@@ -130,7 +145,7 @@ STATEMENT = ('<p>Given an array of daily prices, return the length of the longes
              'prices.</p><p><strong>Example 1:</strong></p><pre>Input: prices = [1,2,1,3], k = 2\nOutput: 3</pre>'
              '<p><strong>Example 2:</strong></p><pre>Input: prices = [4,4], k = 1\nOutput: 2</pre>'
              '<p><strong>Constraints:</strong></p><ul><li><code>1 &lt;= n &lt;= 10^5</code></li></ul>')
-SPEC = {'category': 'Sliding Window', 'difficulty': 'Medium', 'block': 'sliding-window-1', 'taken_titles': ['Fruit Into Baskets']}
+SPEC = {'pattern': 'sliding_window', 'difficulty': 'Medium', 'block': 'sliding-window-1', 'taken_titles': ['Fruit Into Baskets']}
 
 
 def test_structure_checks_reject_leaks_missing_sections_and_taken_titles():
@@ -145,13 +160,13 @@ def test_structure_checks_reject_leaks_missing_sections_and_taken_titles():
     assert '<script>' not in q['statement_html'] and q['key'] == 'ai:' + q['id'] and q['seen_at'] is None
 
 
-def test_a_blind_check_must_agree_on_the_category_examples_and_difficulty():
-    q = {'category': 'Sliding Window', 'difficulty': 'Medium'}
-    good = {'category': 'Sliding Window', 'also': ['Two Pointers', 'Bogus'], 'difficulty': 'Hard',
+def test_a_blind_check_must_agree_on_the_pattern_examples_and_difficulty():
+    q = {'pattern': 'sliding_window', 'difficulty': 'Medium'}
+    good = {'pattern': 'Sliding window', 'also': ['Two pointers', 'Bogus'], 'difficulty': 'Hard',
             'examples': [{'n': 1, 'matches': True}, {'n': 2, 'matches': True}], 'well_posed': True, 'issues': []}
-    assert sprint_gen.check(q, good) == (True, [], ['Two Pointers'])
-    ok, problems, _ = sprint_gen.check(q, {**good, 'category': 'Two Pointers'})
-    assert not ok and 'read it as Two Pointers' in problems[0]
+    assert sprint_gen.check(q, good) == (True, [], ['two_pointers'])
+    ok, problems, _ = sprint_gen.check(q, {**good, 'pattern': 'Two pointers'})
+    assert not ok and 'read it as Two pointers' in problems[0]
     ok, problems, _ = sprint_gen.check(q, {**good, 'examples': [{'n': 1, 'matches': True}, {'n': 2, 'matches': False}]})
     assert not ok and 'example 2' in problems[0]
     assert not sprint_gen.check({**q, 'difficulty': 'Easy'}, good)[0]
@@ -162,10 +177,10 @@ def test_make_repairs_once_then_returns_a_verified_question(monkeypatch):
     calls = []
     replies = iter([
         {'title': 'Stretch Of Prices', 'statement_html': STATEMENT, 'signal': 's', 'tags': ['Array']},
-        {'category': 'Two Pointers', 'difficulty': 'Medium', 'examples': [{'n': 1, 'matches': True}, {'n': 2, 'matches': True}],
+        {'pattern': 'Two pointers', 'difficulty': 'Medium', 'examples': [{'n': 1, 'matches': True}, {'n': 2, 'matches': True}],
          'well_posed': True},
         {'title': 'Longest Calm Stretch', 'statement_html': STATEMENT, 'signal': 's', 'tags': ['Array']},
-        {'category': 'Sliding Window', 'also': [], 'difficulty': 'Medium',
+        {'pattern': 'Sliding window', 'also': [], 'difficulty': 'Medium',
          'examples': [{'n': 1, 'matches': True}, {'n': 2, 'matches': True}], 'well_posed': True},
     ])
 
@@ -177,16 +192,11 @@ def test_make_repairs_once_then_returns_a_verified_question(monkeypatch):
         return data, 'model-x'
     monkeypatch.setattr(sprint_gen.model_io, 'ask_json', fake_ask)
     q = sprint_gen.make(SPEC)
-    assert q['title'] == 'Longest Calm Stretch' and q['accepted'] == ['Sliding Window']
+    assert q['title'] == 'Longest Calm Stretch' and q['accepted'] == ['sliding_window']
+    assert (q['pattern'], q['category']) == ('sliding_window', 'Sliding Window')
     assert q['verify']['attempts'] == 2
-    assert 'read it as Two Pointers' in calls[2]          # the repair saw why the first one failed
-
-
-def test_interval_problems_are_filed_under_intervals_despite_having_no_tag():
-    row = {'slug': 'x-unknown', 'title': 'Remove Covered Intervals', 'difficulty': 'Medium', 'tags': ['Array', 'Sorting']}
-    assert sprint_catalog.category(row) == 'Intervals'
-    assert sprint_catalog.category({**row, 'title': 'Brightest Position', 'tags': ['Array', 'Line Sweep']}) == 'Intervals'
-    assert sprint_catalog.category({**row, 'title': 'Interval Tree Paths', 'tags': ['Tree']}) == 'Trees'
+    assert 'read it as Two pointers' in calls[2]
+    assert 'Sliding window' in calls[0] and 'Monotonic stack' in calls[0]   # the writer sees the pattern list          # the repair saw why the first one failed
 
 
 async def test_a_block_opened_while_it_was_written_is_followed_by_the_next(monkeypatch):
@@ -198,13 +208,13 @@ async def test_a_block_opened_while_it_was_written_is_followed_by_the_next(monke
     def fake_make(spec):
         n = len(written)
         written.append(spec['block'])
-        q = {'id': f'q{n}', 'key': f'ai:q{n}', 'category': spec['category'], 'block': spec['block'], 'title': f'T{n}',
+        q = {'id': f'q{n}', 'key': f'ai:q{n}', 'pattern': spec['pattern'], 'block': spec['block'], 'title': f'T{n}',
              'difficulty': spec['difficulty'], 'created_at': n, 'seen_at': None, 'status': 'ready'}
         if n == 0:
             q['seen_at'] = 1.0       # the learner opened the first block before it was finished
         return q
     monkeypatch.setattr(sprint_gen, 'make', fake_make)
-    sprint_gen._busy.add(('u', 'Trees'))
-    await sprint_gen.write_block('u', 'Trees', ['Medium'], [])
-    assert written == ['trees-1'] * S.BLOCK_SIZE + ['trees-2'] * S.BLOCK_SIZE
-    assert ('u', 'Trees') not in sprint_gen._busy
+    sprint_gen._busy.add(('u', 'tree'))
+    await sprint_gen.write_block('u', 'tree', ['Medium'], [])
+    assert written == ['tree-1'] * S.BLOCK_SIZE + ['tree-2'] * S.BLOCK_SIZE
+    assert ('u', 'tree') not in sprint_gen._busy

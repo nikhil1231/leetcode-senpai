@@ -1,15 +1,17 @@
-"""AI-written sprint questions: original LeetCode-style statements in one of the sprint categories, written a block at a
-time per category and each checked before the next one is written.
+"""AI-written sprint questions: original LeetCode-style statements for one of the sprint patterns, written a block at a
+time per pattern and each checked before the next one is written.
 
 Writing: one model call returns one question as JSON (title, statement HTML with examples and constraints, the signal
 that points at the pattern, the approach). Checking, cheapest first, stopping at the first failure:
 1. structure: the statement has two examples and constraints, fits the length, and neither it nor the title names
-   the technique (sprint.LEAK); the title is not one already used in that category or taken from LeetCode;
-2. a blind solve: a second call sees only the statement and the category list, picks the pattern, works each example's
+   the technique (sprint.LEAK); the title is not one already used for that pattern or taken from LeetCode;
+2. a blind solve: a second call sees only the statement and the pattern list, picks the pattern, works each example's
    output out from its input, and says whether the statement is well posed. The question passes when that pattern is
    the intended one, every example checks out, nothing is missing, and the difficulty is within one step.
 A failed question gets one repair round (the writer sees what failed); a second failure drops it. Three failures in a
-row stop the block. Records live under tracks/sprint_ai; sprint.needs_block decides when a category gets a new block.
+row stop the block. Records live under tracks/sprint_ai (`pattern`, and its home `category`; records from before
+patterns have only the category and count under its own pattern); sprint.needs_block decides when a pattern gets a
+new block.
 
 Generation never blocks a round: rounds use whatever is ready and fill the rest with real problems."""
 import asyncio
@@ -18,6 +20,7 @@ import secrets
 import time
 
 from . import sprint as S
+from . import sprint_patterns as P
 from .coding import model_io
 from .concurrency.generate import clean_html
 from .store import get_store
@@ -29,9 +32,9 @@ PARALLEL = 2
 MAX_FAILURES = 3
 MAX_BLOCKS = 3
 
-_busy: set = set()      # (uid, category) being written
+_busy: set = set()      # (uid, pattern) being written
 _sem = None
-errors: dict = {}       # (uid, category) -> last failure
+errors: dict = {}       # (uid, pattern) -> last failure
 
 WRITER = (
     "You write original coding-interview problems in the style of LeetCode, for an engineer practising pattern "
@@ -42,7 +45,7 @@ WRITER = (
 )
 CHECKER = (
     "You are a strong competitive programmer reviewing a new interview problem before it is published. Read it as a "
-    "candidate would, decide which technique category solves it best within its constraints, work out each example's "
+    "candidate would, decide which technique solves it best within its constraints, work out each example's "
     "output yourself from its input, and report honestly whether anything is ambiguous, missing or wrong. Reply with one "
     "JSON object only."
 )
@@ -63,8 +66,8 @@ def generating(uid):
     return {c for (u, c) in _busy if u == uid}
 
 
-def status(uid, store, categories=None):
-    out = S.ai_status(questions(store), generating(uid), categories)
+def status(uid, store, patterns=None):
+    out = S.ai_status(questions(store), generating(uid), patterns)
     for c, row in out.items():
         if errors.get((uid, c)):
             row['error'] = errors[(uid, c)]
@@ -76,11 +79,17 @@ def available():
 
 
 # ---- writing --------------------------------------------------------------------------------------------------------
+def _pattern_list():
+    return '\n'.join(f"- {p['label']}: {p['about']}" for p in P.PATTERNS)
+
+
 def writer_prompt(spec):
+    pat = P.BY_ID[spec['pattern']]
     parts = [
-        f"Write one {spec['difficulty']} problem whose intended solution belongs to the category \"{spec['category']}\".",
-        f"The categories a reader chooses from are: {', '.join(S.CATEGORIES)}. Make \"{spec['category']}\" clearly the best "
-        "fit, so a strong candidate would not reasonably pick another one first.",
+        f"Write one {spec['difficulty']} problem whose intended solution uses the pattern \"{pat['label']}\" "
+        f"({pat['about']})",
+        f"The patterns a reader chooses from are:\n{_pattern_list()}\nMake \"{pat['label']}\" clearly the best fit, so a "
+        "strong candidate would not reasonably pick another one first.",
         "Do not name the technique or its data structure anywhere in the title or statement (no 'sliding window', 'two "
         "pointers', 'heap', 'priority queue', 'trie', 'prefix tree', 'dynamic programming', 'DP', 'memoisation', "
         "'backtracking', 'greedy', 'binary search' (a binary search tree is fine), 'BFS', 'DFS', 'topological', "
@@ -105,7 +114,7 @@ def writer_prompt(spec):
         "",
         "Reply with JSON keys: \"title\" (a few words, LeetCode style, not naming the technique), \"statement_html\", "
         "\"signal\" (one or two sentences for the reader after they answer: the clue in this statement that points at "
-        "the category, and why), \"approach\" (two or three sentences: the intended solution), \"complexity\" (time and "
+        "the pattern, and why), \"approach\" (two or three sentences: the intended solution), \"complexity\" (time and "
         "space), \"tags\" (2 to 4 LeetCode topic tag names, such as Array, String, Hash Table, Sliding Window, Tree).",
     ]
     return '\n'.join(parts)
@@ -121,7 +130,7 @@ def assemble(spec, data, model):
     qid = 'sq_' + secrets.token_hex(6)
     return {
         'kind': 'ai_question', 'id': qid, 'key': 'ai:' + qid, 'status': 'ready', 'source': 'ai',
-        'category': spec['category'], 'block': spec['block'], 'difficulty': spec['difficulty'],
+        'pattern': spec['pattern'], 'category': P.home(spec['pattern']), 'block': spec['block'], 'difficulty': spec['difficulty'],
         'title': title, 'statement_html': html[:12000],
         'signal': str(data.get('signal') or '').strip()[:600], 'approach': str(data.get('approach') or '').strip()[:800],
         'complexity': str(data.get('complexity') or '').strip()[:160],
@@ -154,9 +163,9 @@ def structure_problems(title, html, spec):
 # ---- checking -------------------------------------------------------------------------------------------------------
 def checker_prompt(q):
     return (
-        f"Categories: {', '.join(S.CATEGORIES)}.\n\n"
+        f"Patterns:\n{_pattern_list()}\n\n"
         f"Problem:\n{q['statement_html']}\n\n"
-        "Reply with JSON keys: \"category\" (exactly one name from the list: the technique you would use first), "
+        "Reply with JSON keys: \"pattern\" (exactly one name from the list: the technique you would use first), "
         "\"also\" (other names from the list that also solve it within the constraints, possibly empty), \"difficulty\" "
         "(Easy, Medium or Hard, as LeetCode would rate it), \"examples\" (for each example: {\"n\": 1, \"computed\": your "
         "output worked out from the input, \"matches\": true or false}), \"well_posed\" (true if the statement fully "
@@ -168,9 +177,10 @@ def checker_prompt(q):
 def check(q, reply):
     """Pure: the checker's reply -> (ok, problems, also)."""
     problems = []
-    cat = reply.get('category')
-    if cat != q['category']:
-        problems.append(f"a blind solver read it as {cat or 'nothing'}, not {q['category']}")
+    said = reply.get('pattern') or reply.get('category')
+    got, want = P.resolve(said), q['pattern']
+    if got != want:
+        problems.append(f"a blind solver read it as {P.label(got) if got else said or 'nothing'}, not {P.label(want)}")
     examples = reply.get('examples') or []
     if len(examples) < 2:
         problems.append('the solver could not check two examples')
@@ -183,7 +193,7 @@ def check(q, reply):
     want, got = S.DIFFICULTIES.index(q['difficulty']), reply.get('difficulty')
     if got in S.DIFFICULTIES and abs(S.DIFFICULTIES.index(got) - want) > 1:
         problems.append(f'it reads as {got}, not {q["difficulty"]}')
-    also = [c for c in reply.get('also') or [] if c in S.CATEGORIES and c != q['category']]
+    also = [p for p in dict.fromkeys(map(P.resolve, reply.get('also') or [])) if p and p != want]
     return not problems, problems, also
 
 
@@ -208,7 +218,7 @@ def make(spec):
         reply, checker_model = model_io.ask_json(AREA, CHECKER, checker_prompt(q), timeout=300)
         ok, problems, also = check(q, reply)
         if ok:
-            q['accepted'] = S.accepted(q['category'], q['tags'], also)
+            q['accepted'] = P.accepted(q['pattern'], q['tags'], q['title'], also)
             q['verify'] = {'checker_model': checker_model, 'difficulty': reply.get('difficulty'), 'also': also,
                            'approach': str(reply.get('approach') or '')[:400], 'attempts': attempt + 1}
             return q
@@ -217,66 +227,67 @@ def make(spec):
 
 
 # ---- the block queue ------------------------------------------------------------------------------------------------
-def _spec(store, category, difficulty, block, catalog_titles):
-    qs = [q for q in store.list_track_records(TRACK) if q.get('category') == category]
+def _spec(store, pattern, difficulty, block, catalog_titles):
+    qs = [q for q in store.list_track_records(TRACK) if S.pattern_of(q) == pattern]
     recent = sorted(qs, key=lambda q: -(q.get('created_at') or 0))
     discarded = [f"{q['title']}: {q.get('discard_reason') or 'reported as a poor question'}"
                  for q in recent if q.get('status') == 'discarded'][:4]
-    return {'category': category, 'difficulty': difficulty, 'block': block,
+    return {'pattern': pattern, 'difficulty': difficulty, 'block': block,
             'avoid': [q['title'] for q in recent[:15]] + catalog_titles[:25],
             'taken_titles': [q['title'] for q in qs] + catalog_titles, 'discarded': discarded}
 
 
-async def write_block(uid, category, difficulties, catalog_titles):
-    """Write blocks for one category until one waits unopened. A block opened while it was still being written (the
+async def write_block(uid, pattern, difficulties, catalog_titles):
+    """Write blocks for one pattern until one waits unopened. A block opened while it was still being written (the
     learner saw its first question) is followed by the next as soon as it finishes. At most MAX_BLOCKS per kick."""
     store = get_store(uid)
     try:
         for _ in range(MAX_BLOCKS):
-            if not await _write_one_block(uid, store, category, difficulties, catalog_titles):
+            if not await _write_one_block(uid, store, pattern, difficulties, catalog_titles):
                 break
-            if not S.needs_block([q for q in questions(store) if q.get('category') == category]):
+            if not S.needs_block([q for q in questions(store) if S.pattern_of(q) == pattern]):
                 break
     except Exception:
         log.exception('sprint: block writer crashed')
     finally:
-        _busy.discard((uid, category))
+        _busy.discard((uid, pattern))
 
 
-async def _write_one_block(uid, store, category, difficulties, catalog_titles):
+async def _write_one_block(uid, store, pattern, difficulties, catalog_titles):
     """-> True when at least one question was written."""
-    block = S.next_block_id(category, store.list_track_records(TRACK))
+    block = S.next_block_id(pattern, store.list_track_records(TRACK))
     failures = written = 0
     for difficulty in S.block_difficulties(difficulties):
         if failures >= MAX_FAILURES:
             break
         async with _lock():
-            spec = _spec(store, category, difficulty, block, catalog_titles)
+            spec = _spec(store, pattern, difficulty, block, catalog_titles)
             try:
                 q = await asyncio.to_thread(make, spec)
             except Exception as e:   # logged and counted, never served
                 failures += 1
-                errors[(uid, category)] = f'{type(e).__name__}: {e}'[:300]
-                log.info('sprint: question for %s (%s) failed: %s', category, difficulty, e)   # routine: shown in setup, not as a toast
+                errors[(uid, pattern)] = f'{type(e).__name__}: {e}'[:300]
+                log.info('sprint: question for %s (%s) failed: %s', pattern, difficulty, e)   # routine: shown in setup, not as a toast
                 if isinstance(e, model_io.OutputLimitError):
                     break
                 continue
         failures = 0
         written += 1
-        errors.pop((uid, category), None)
+        errors.pop((uid, pattern), None)
         store.put_track_record(TRACK, q['id'], q)
         log.info('sprint: wrote %s question "%s" in %s', difficulty, q['title'], block)
     return written > 0
 
 
-def kick(uid, store, categories, difficulties, catalog_titles=None):
-    """Start a block for every category that has no unopened one. Returns the categories started. Never awaited."""
+def kick(uid, store, patterns, difficulties, catalog_titles=None):
+    """Start a block for every pattern that has no unopened one. Returns the patterns started. Never awaited.
+    catalog_titles: {pattern: real problem titles}, which a new question may not reuse."""
     if not available():
         return []
     qs = questions(store)
     started = []
-    for c in categories:
-        if (uid, c) in _busy or not S.needs_block([q for q in qs if q.get('category') == c]):
+    for c in patterns:
+        if c not in P.BY_ID or (uid, c) in _busy or not S.needs_block([q for q in qs if S.pattern_of(q) == c]):
             continue
         _busy.add((uid, c))
         try:
@@ -289,13 +300,13 @@ def kick(uid, store, categories, difficulties, catalog_titles=None):
 
 
 def mark_seen(store, key):
-    """Record that an AI question was shown. -> its category when this opened its block, else None."""
+    """Record that an AI question was shown. -> its pattern when this opened its block, else None."""
     qid = key[3:] if key.startswith('ai:') else key
     q = store.get_track_record(TRACK, qid)
     if not q or q.get('seen_at'):
         return None
     store.put_track_record(TRACK, qid, {**q, 'seen_at': time.time()}, expected_revision=q.get('revision'))
-    return q['category']
+    return S.pattern_of(q)
 
 
 def discard(store, key, reason=''):

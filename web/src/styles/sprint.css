@@ -31,6 +31,8 @@
 .sp-seg button.sp-diff-medium.sel { color: var(--medium); background: rgba(245, 181, 68, .12); box-shadow: inset 0 0 0 1px rgba(245, 181, 68, .4); }
 .sp-seg button.sp-diff-hard.sel { color: var(--hard); background: rgba(251, 113, 133, .12); box-shadow: inset 0 0 0 1px rgba(251, 113, 133, .4); }
 
+.sp-groups { display: flex; flex-direction: column; gap: 12px; }
+.sp-group-name { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .sp-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 8px; }
 .sp-cat {
   position: relative; display: grid; gap: 3px; padding: 9px 11px 11px; overflow: hidden; text-align: left;
@@ -88,9 +90,11 @@
 .sp-prompt { max-height: 64vh; overflow: auto; }
 
 .sp-answer, .sp-feedback { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-elev); }
-.sp-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 16px; }
+.sp-picker { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.sp-pick-group { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; }
+.sp-pick-group-name { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: .02em; }
 .sp-picker button {
-  display: flex; align-items: center; min-width: 0; padding: 7px 9px; text-align: left;
+  display: flex; align-items: center; min-width: 0; padding: 5px 8px; text-align: left;
   border: 1px solid var(--line-hi); border-radius: 8px; background: var(--panel); color: var(--text-2);
   font: inherit; font-size: 12.5px; cursor: pointer; transition: border-color .12s var(--ease), background .12s var(--ease);
 }

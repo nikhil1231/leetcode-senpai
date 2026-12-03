@@ -1,5 +1,5 @@
 "use client";
-import { aiReady, poolSize, weakest, type Prefs, type Setup as SetupData } from "./model";
+import { aiReady, grouped, labelOf, poolSize, weakest, type Prefs, type Setup as SetupData } from "./model";
 
 const ago = (ts?: number | null) => {
   if (!ts) return "";
@@ -16,25 +16,26 @@ function Seg<T extends string | number>({ label, value, options, fmt, onChange }
   );
 }
 
-// The pre-round screen: difficulty, length, time per rep, categories and AI questions. Every change is saved, so the
+// The pre-round screen: difficulty, length, time per rep, patterns (in their groups) and AI questions. Every change is saved, so the
 // next round starts with one click (or Enter).
 export function SprintSetup({ data, prefs, onChange, onStart, starting }: { data: SetupData; prefs: Prefs; onChange: (p: Prefs) => void; onStart: () => void; starting: boolean }) {
-  const all = data.categories.map((c) => c.name);
-  const selected = new Set(prefs.categories.length ? prefs.categories : all);
-  const pool = poolSize(data.categories, prefs);
+  const all = data.patterns.map((p) => p.id);
+  const selected = new Set(prefs.patterns.length ? prefs.patterns : all);
+  const pool = poolSize(data.patterns, prefs);
   const ai = aiReady(data.ai, [...selected]);
   const toggleDiff = (d: string) => {
     const has = prefs.difficulties.includes(d);
     if (has && prefs.difficulties.length === 1) return;
     onChange({ ...prefs, difficulties: data.difficulties.filter((x) => (x === d ? !has : prefs.difficulties.includes(x))) });
   };
-  const toggleCat = (c: string) => {
-    if (!prefs.categories.length) { onChange({ ...prefs, categories: [c] }); return; }   // from "all", a click narrows to that one
+  const toggle = (id: string) => {
+    if (!prefs.patterns.length) { onChange({ ...prefs, patterns: [id] }); return; }   // from "all", a click narrows to that one
     const next = new Set(selected);
-    if (next.has(c)) next.delete(c); else next.add(c);
-    onChange({ ...prefs, categories: next.size === all.length || next.size === 0 ? [] : all.filter((x) => next.has(x)) });
+    if (next.has(id)) next.delete(id); else next.add(id);
+    onChange({ ...prefs, patterns: next.size === all.length || next.size === 0 ? [] : all.filter((x) => next.has(x)) });
   };
-  const weak = weakest(data.categories);
+  const weak = weakest(data.patterns);
+  const names = (ids: string[]) => ids.map((id) => labelOf(id, data.patterns));
   return (
     <div className="sp-setup" onKeyDown={(e) => { if (e.key === "Enter" && (e.target as HTMLElement).tagName !== "BUTTON" && pool > 0 && !starting) onStart(); }}>
       <p className="sp-lead">Read each statement, name the pattern that solves it, and say in a few words what gave it away. You see the answer straight after each rep, and the ones you miss come back in a later round.</p>
@@ -48,36 +49,40 @@ export function SprintSetup({ data, prefs, onChange, onStart, starting }: { data
       </div>
 
       <div className="sp-field">
-        <div className="sp-label-row"><span className="sp-label">Categories <span className="sp-muted">{prefs.categories.length ? `${prefs.categories.length} of ${all.length}` : "all, click one to narrow down"}</span></span>
+        <div className="sp-label-row"><span className="sp-label">Patterns <span className="sp-muted">{prefs.patterns.length ? `${prefs.patterns.length} of ${all.length}` : "all, click one to narrow down"}</span></span>
           <span className="sp-links">
-            <button type="button" className="sp-link" onClick={() => onChange({ ...prefs, categories: [] })}>All</button>
-            <button type="button" className="sp-link" onClick={() => onChange({ ...prefs, categories: weak })} aria-label="Weakest 5" title={weak.join(", ")}>Weakest 5</button>
+            <button type="button" className="sp-link" onClick={() => onChange({ ...prefs, patterns: [] })}>All</button>
+            <button type="button" className="sp-link" onClick={() => onChange({ ...prefs, patterns: weak })} aria-label="Weakest 5" title={names(weak).join(", ")}>Weakest 5</button>
           </span></div>
-        <div className="sp-cats" role="group" aria-label="Categories">{data.categories.map((c) => {
-          const n = prefs.difficulties.reduce((m, d) => m + (c.pool[d] || 0), 0);
-          const on = selected.has(c.name);
-          return (
-            <button key={c.name} type="button" aria-pressed={on} aria-label={`${c.name}: ${c.answered ? `${c.correct} of ${c.answered} right lately` : "new"}, ${n} problems`} className={`sp-cat${on ? " sel" : ""}${n ? "" : " is-empty"}`} onClick={() => toggleCat(c.name)}>
-              <span className="sp-cat-name">{c.name}</span>
-              <span className="sp-cat-meta">{c.answered ? <span title="Correct in recent sprints">{c.correct}/{c.answered} right</span> : <span>new</span>}<span>{n.toLocaleString()} problems</span></span>
-              {c.answered > 0 && <span className="sp-cat-bar" aria-hidden="true"><i style={{ width: `${Math.round((100 * c.correct) / c.answered)}%` }} /></span>}
-            </button>);
-        })}</div>
+        <div className="sp-groups">{grouped(data.patterns).map((g) => (
+          <div key={g.group} role="group" aria-label={g.group}>
+            <span className="sp-group-name">{g.group}</span>
+            <div className="sp-cats">{g.items.map(({ pattern: c }) => {
+              const n = prefs.difficulties.reduce((m, d) => m + (c.pool[d] || 0), 0);
+              const on = selected.has(c.id);
+              return (
+                <button key={c.id} type="button" aria-pressed={on} title={c.about} aria-label={`${c.label}: ${c.answered ? `${c.correct} of ${c.answered} right lately` : "new"}, ${n} problems`} className={`sp-cat${on ? " sel" : ""}${n ? "" : " is-empty"}`} onClick={() => toggle(c.id)}>
+                  <span className="sp-cat-name">{c.label}</span>
+                  <span className="sp-cat-meta">{c.answered ? <span title="Correct in recent sprints">{c.correct}/{c.answered} right</span> : <span>new</span>}<span>{n.toLocaleString()} problems</span></span>
+                  {c.answered > 0 && <span className="sp-cat-bar" aria-hidden="true"><i style={{ width: `${Math.round((100 * c.correct) / c.answered)}%` }} /></span>}
+                </button>);
+            })}</div>
+          </div>))}</div>
       </div>
 
       <div className={`sp-ai${prefs.ai ? " is-on" : ""}${data.ai.available ? "" : " is-off"}`}>
         <label className="sp-switch">
           <input type="checkbox" role="switch" checked={prefs.ai} disabled={!data.ai.available} onChange={(e) => onChange({ ...prefs, ai: e.target.checked })} />
           <span className="sp-switch-track" aria-hidden="true"><i /></span>
-          <span><b>AI-written questions</b><span className="sp-muted"> Original LeetCode-style problems in the same categories, mixed in with real ones.</span></span>
+          <span><b>AI-written questions</b><span className="sp-muted"> Original LeetCode-style problems for the same patterns, mixed in with real ones.</span></span>
         </label>
         {!data.ai.available ? <p className="sp-note">No model is configured, so rounds use LeetCode problems only.</p>
           : prefs.ai && (
             <p className="sp-note">
-              {ai.ready ? <>{ai.ready} ready across {ai.categoriesReady} {ai.categoriesReady === 1 ? "category" : "categories"}. </> : <>None ready yet; this round uses real problems until they are. </>}
-              {ai.writing.length > 0 && <span className="sp-writing"><span className="spinner spinner-sm" /> Writing {ai.writing.length > 3 ? `${ai.writing.slice(0, 3).join(", ")} and ${ai.writing.length - 3} more` : ai.writing.join(", ")}. </span>}
-              They are written {data.ai.block_size || 5} at a time per category, and each is solved blind by a second model before you see it. Opening a batch starts the next one.
-              {ai.errors.length > 0 && <span className="sp-warn"> Last attempt failed for {ai.errors.join(", ")}.</span>}
+              {ai.ready ? <>{ai.ready} ready across {ai.patternsReady} {ai.patternsReady === 1 ? "pattern" : "patterns"}. </> : <>None ready yet; this round uses real problems until they are. </>}
+              {ai.writing.length > 0 && <span className="sp-writing"><span className="spinner spinner-sm" /> Writing {ai.writing.length > 3 ? `${names(ai.writing.slice(0, 3)).join(", ")} and ${ai.writing.length - 3} more` : names(ai.writing).join(", ")}. </span>}
+              They are written {data.ai.block_size || 5} at a time per pattern, and each is solved blind by a second model before you see it. Opening a batch starts the next one.
+              {ai.errors.length > 0 && <span className="sp-warn"> Last attempt failed for {names(ai.errors).join(", ")}.</span>}
             </p>)}
       </div>
 
