@@ -201,6 +201,27 @@ async def grade_plan(store, attempt_id):
     return _merge_enrichment(store, attempt, fields), None
 
 
+async def grade_drill_plan(store, slug, approach, time_target=None, space_target=None):
+    """Grade a plan-drill plan (no code follows it) with the same grader as a
+    solve's plan. Returns (grade, canonical, error); grade is None without an
+    LLM, and canonical is whatever key ideas are cached or can be made."""
+    settings = store.get_settings()
+    problem = store.get_problem(slug) or {}
+    canonical = await coach.ensure_canonical(store, slug) if llm.enabled(settings) else problem.get("canonical_summary")
+    if not llm.enabled(settings):
+        return None, canonical, None
+    res, err = await llm.extract_or_error("grade_plan", {
+        "title": problem.get("title", slug), "difficulty": problem.get("difficulty"),
+        "category": problem.get("neetcode_category"),
+        "canonical": ", ".join((canonical or {}).get("key_ideas", [])) or None,
+        "canon_time": (canonical or {}).get("time"), "canon_space": (canonical or {}).get("space"),
+        "predicted_approach": approach,
+        "complexity_target_time": time_target, "complexity_target_space": space_target,
+        "plan_held": None, "note": None, "code": None, "lang": None,
+    }, settings=settings)
+    return (normalize_plan_grade(res) if res else None), canonical, (None if res else err or "grading returned no result")
+
+
 def normalize_process_review(res):
     return {
         "diagnosis": (res.get("diagnosis") or "")[:400],

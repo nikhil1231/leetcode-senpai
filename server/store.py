@@ -743,7 +743,7 @@ class FirestoreStore:
     KNOWLEDGE = ('knowledge_events', 'knowledge_misconceptions', 'tutor_sessions', 'tutor_memory', 'drip',
                  'study_sessions', 'wall_posters', 'wall_images', 'podcast_episodes', 'podcast_audio',
                  'ripple_runs', 'ripple_drafts', 'ripple_scenarios', 'ripple_reviews',
-                 'nightshift_runs', 'page_notes')
+                 'nightshift_runs', 'page_notes', 'plan_drills')
 
     def _knowledge(self, coll):
         if coll not in self.KNOWLEDGE:

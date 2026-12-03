@@ -11,7 +11,7 @@ export interface HomeAlt { title: string; why?: string; onClick: () => void }
 // supplies content; this owns the arrangement.
 export function SectionHome({ section, next, alts = [], extra, below, note, stats, details }: {
   section: SectionId;
-  next: { kicker?: string; title: string; why?: ReactNode; button: ReactNode };
+  next?: { kicker?: string; title: string; why?: ReactNode; button: ReactNode };
   alts?: HomeAlt[]; extra?: ReactNode; below?: ReactNode; note?: ReactNode; stats?: Stat[]; details?: [string, string];
 }) {
   const meta = SECTIONS[section];
@@ -24,11 +24,11 @@ export function SectionHome({ section, next, alts = [], extra, below, note, stat
       </header>
       <div className="sh-layout">
         <div className="sh-main">
-          <section className="hub-next">
+          {next && <section className="hub-next">
             <span className="hub-kicker">{next.kicker || "Next step"}</span><h3>{next.title}</h3>
             {next.why && <p>{next.why}</p>}
             <div className="sd-actions">{next.button}</div>
-          </section>
+          </section>}
           {alts.length > 0 && (
             <div className="hub-alts" role="group" aria-label="Other options">
               {alts.map((a) => (

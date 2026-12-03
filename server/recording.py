@@ -633,7 +633,8 @@ def timeline_for_llm(events, max_chars=TIMELINE_MAX_CHARS, offset_ms=0, speech=(
             if k == "sub" and (ev.get("result") or {}).get("status") != "Accepted":
                 failed_sub = (entry, code)
         elif k == "hint":
-            entries.append([t, f"asked for a hint: \"{_one_line(ev['text'], 160)}\""
+            entries.append([t, f"asked a syntax question: \"{_one_line(ev.get('text') or '', 160)}\""
+                            if ev.get("syntax") else f"asked for a hint: \"{_one_line(ev['text'], 160)}\""
                                if ev.get("text") else f"revealed hint {ev.get('level')}", None])
         elif k == "giveup":
             if (ev.get("step") or 1) == 1:

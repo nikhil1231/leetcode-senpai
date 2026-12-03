@@ -30,7 +30,8 @@ def inferred_independence(a):
     visible, so the modal still lets you say you looked at the answer."""
     if a.get('gave_up') or a.get('unsolved'):
         return 'solution'
-    if a.get('assistance_events') or a.get('hint_level_used') or a.get('recall_hints'):
+    helped = [e for e in a.get('assistance_events') or [] if e.get('kind') != 'clarification']
+    if helped or a.get('hint_level_used') or a.get('recall_hints'):
         return 'hints'
     return 'solo'
 

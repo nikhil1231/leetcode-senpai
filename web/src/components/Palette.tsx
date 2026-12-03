@@ -7,6 +7,7 @@ import { useStartBlock } from "@/features/senpai/start";
 import { staticPages, type PageEntry } from "@/lib/pages";
 import { routeToPath } from "@/lib/sections";
 import { useToast } from "@/lib/toast";
+import { useFlow } from "@/lib/flow-store";
 import { useUi } from "@/lib/ui-store";
 
 // Command palette: Ctrl/Cmd-K (or "/") jumps to any page, lesson, simulator, exercise or problem, and runs a few actions.
@@ -29,6 +30,7 @@ export function Palette() {
   const toast = useToast();
   const start = useStartBlock();
   const loadNext = useNextLoader();
+  const { requestStart, setPlanDrill } = useFlow();
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
   const [dynamic, setDynamic] = useState<Item[] | null>(null);
@@ -39,6 +41,12 @@ export function Palette() {
     const pages: Item[] = staticPages().map((p: PageEntry) => ({ kind: "page", title: p.title, sub: p.sub, run: () => router.push(p.href) }));
     const actions: Item[] = [
       { kind: "action", title: "Do this next", sub: "Your plan's next step", run: async () => { const d = await loadNext(); if (d?.primary) start(d.primary.action); else router.push("/leetcode/senpai"); } },
+      { kind: "action", title: "Surprise me with a new problem", sub: "LeetCode · difficulty and topic hidden", run: async () => {
+        const r = await api("/surprise").catch((e: Error) => { toast(e.message); return null; });
+        if (r && !r.slug) toast("No new problems left in your core library.");
+        else if (r) requestStart({ slug: r.slug, kind: "new", title: r.title, blind: true });
+      } },
+      { kind: "action", title: "Plan drill: plan a new problem without coding it", sub: "LeetCode", run: () => setPlanDrill(true) },
       { kind: "action", title: "See interview readiness across all sections", sub: "Overview", run: () => router.push("/readiness") },
       { kind: "action", title: "Start a System Design quickfire round", sub: "Practise", run: () => router.push("/system-design/quickfire") },
       { kind: "action", title: "Start any problem by URL, number or title", sub: "LeetCode", run: () => setQuickStart(true) },
@@ -47,7 +55,7 @@ export function Palette() {
       { kind: "action", title: "Play Ripple Ops", sub: "System Design", run: () => router.push("/system-design/simulators/game~ripple") },
     ];
     return [...pages, ...actions];
-  }, [router, start, loadNext, setQuickStart]);
+  }, [router, start, loadNext, setQuickStart, requestStart, setPlanDrill, toast]);
 
   const build = async () => {
     if (dynamic) return;

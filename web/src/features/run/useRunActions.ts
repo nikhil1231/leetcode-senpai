@@ -6,9 +6,9 @@ import { useRun, type Active } from "@/lib/run-store";
 import { useToast } from "@/lib/toast";
 import { leetcodeProblemUrl } from "@/lib/format";
 
-export interface StartBody { slug: string; kind: string; plan_status?: string; plan_time_sec?: number | null; surface: string; interview?: boolean;
+export interface StartBody { slug: string; kind: string; plan_status?: string; plan_time_sec?: number | null; surface: string; interview?: boolean; blind?: boolean;
   predicted_approach?: string | null; complexity_target_time?: string | null; complexity_target_space?: string | null; planned_edge_cases?: string[] }
-export interface Ctx { slug: string; kind: string; title?: string; url?: string; content_html?: string; editor?: Active }
+export interface Ctx { slug: string; kind: string; title?: string; url?: string; content_html?: string; editor?: Active; blind?: boolean; plan?: string }
 
 // The run about to start, from what the plan modal holds: enough to switch to it now. Server-only fields (hints,
 // takeaway, plan check) arrive with the start's answer.
@@ -18,7 +18,7 @@ export function pendingRun(ctx: Ctx, body: StartBody) {
     session_id: null, slug: ctx.slug, kind: ctx.kind, title: ctx.title || ctx.slug, url: ctx.url || leetcodeProblemUrl(ctx.slug),
     started_at: Math.floor(Date.now() / 1000), elapsed_sec: 0, plan_sec: body.plan_time_sec || 0, is_paused: false, paused_at: null, paused_sec: 0,
     hint_level: 0, hints_available: false, give_up_available: false, plan_status: body.plan_status, surface: body.surface, interview: !!body.interview,
-    par_sec: e ? e.par_sec : null, takeaway: null, plan_check_available: false, plan_check: null,
+    par_sec: e && !body.blind ? e.par_sec : null, blind: !!body.blind, takeaway: null, plan_check_available: false, plan_check: null,
   };
   const editor = e && body.surface === "editor" ? {
     available: e.available, can_judge: e.can_judge, content_html: ctx.content_html, starter_code: e.starter_code, example_testcases: e.example_testcases,

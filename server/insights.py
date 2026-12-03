@@ -281,6 +281,56 @@ def failure_mode_attempts(tag, problems, attempts, enrichments):
     return rows
 
 
+# ---- stuck notes: your own recurring mistakes, for the solve page's info tip ----
+TAG_TEXT = {'misread': 'Misreading the problem', 'wrong_pattern': 'Reaching for the wrong pattern',
+            'off_by_one': 'Off-by-one errors', 'edge_case': 'Missed edge cases',
+            'wrong_ds': 'Choosing the wrong data structure', 'tle': 'Too slow (time limit exceeded)',
+            'impl_bug': 'Implementation bugs', 'syntax': 'Syntax slips'}
+# SQL and concurrency questions test the language, not problem solving: their slips aren't the pattern to watch.
+_KNOWLEDGE_CATEGORIES = ('SQL', 'Concurrency')
+
+
+def _algorithmic(problem):
+    return not str((problem or {}).get('neetcode_category') or '').startswith(_KNOWLEDGE_CATEGORIES)
+
+
+def stuck_notes(problems, attempts, enrichments, plan_drills=(), tags=3, examples=2, missed=4):
+    """Your most common mistakes on algorithm problems, each with its latest
+    examples, and the key steps your recent plans lacked. Data only, no LLM:
+    tags and summaries come from the enrichments, missed steps from plan grades
+    (solves and plan drills alike)."""
+    prob = {p.get('slug'): p for p in problems if p.get('slug')}
+    by_id = {a.get('id'): a for a in attempts if a.get('id')}
+    seen = {}
+    steps = []
+    for e in enrichments:
+        a = by_id.get(e.get('attempt_id'))
+        if not a or not _algorithmic(prob.get(a.get('slug'))):
+            continue
+        at = a.get('solved_at') or 0
+        title = (prob.get(a.get('slug')) or {}).get('title') or a.get('slug')
+        for t in _tags_of(e):
+            if t == 'syntax':
+                continue
+            seen.setdefault(t, []).append((at, title, _norm_text(e.get('mistake_summary'))))
+        step = _norm_text((e.get('plan_grade') or {}).get('missing_step'))
+        if step:
+            steps.append((at, title, step))
+    for d in plan_drills:
+        step = _norm_text((d.get('grade') or {}).get('missing_step'))
+        if step and _algorithmic(prob.get(d.get('slug'))):
+            steps.append((d.get('at') or 0, (prob.get(d.get('slug')) or {}).get('title') or d.get('slug'), step))
+    ranked = sorted(seen.items(), key=lambda kv: (-len(kv[1]), -max(x[0] for x in kv[1])))[:tags]
+    out = []
+    for tag, rows in ranked:
+        rows.sort(key=lambda x: x[0], reverse=True)
+        ex = [{'title': t, 'note': n} for _, t, n in rows if n][:examples]
+        out.append({'tag': tag, 'text': TAG_TEXT.get(tag, tag.replace('_', ' ').capitalize()),
+                    'count': len(rows), 'examples': ex})
+    steps.sort(key=lambda x: x[0], reverse=True)
+    return {'tags': out, 'missed_steps': [{'title': t, 'step': s} for _, t, s in steps[:missed]]}
+
+
 # ---- prediction accuracy --------------------------------------------------------
 def prediction_accuracy(problems, attempts, enrichments):
     """Per category: correct / partial / wrong counts from prediction verdicts."""
@@ -678,6 +728,59 @@ def mock_score_trend(mocks):
              "score": m["score"]} for m in done]
 
 
+def week_summary(problems, attempts, design_records=(), now=None, days=7):
+    """Where the last week's practice went: runs by kind, minutes at the editor
+    against minutes away, help asked for on algorithm problems against SQL and
+    concurrency (a syntax answer isn't help), the topics of new problems, and
+    System Design sessions. The week before is alongside for comparison."""
+    import time as _time
+    now = int(now if now is not None else _time.time())
+    prob = {p["slug"]: p for p in problems}
+    first = {}
+    for a in attempts:   # a run is new if it's your first at the problem, whatever the session was called
+        k = a.get("kind") or a.get("source")
+        if k not in ("sprint", "recall") and a.get("slug"):
+            first[a["slug"]] = min(first.get(a["slug"], float("inf")), a.get("solved_at") or 0)
+
+    def window(start, end):
+        runs = {"new": 0, "review": 0, "sprint": 0, "recall": 0}
+        active_ms = away_ms = 0
+        help_ = {"algorithm": 0, "knowledge": 0}
+        topics = {}
+        for a in attempts:
+            at = a.get("solved_at") or 0
+            if not start <= at < end:
+                continue
+            kind = a.get("kind") or a.get("source")
+            if kind not in ("sprint", "recall"):
+                kind = "new" if at <= first.get(a.get("slug"), 0) else "review"
+            runs[kind] += 1
+            r = a.get("recording") if isinstance(a.get("recording"), dict) else {}
+            dur, away = r.get("duration_ms") or 0, min(r.get("away_ms") or 0, r.get("duration_ms") or 0)
+            active_ms += dur - away
+            away_ms += away
+            p = prob.get(a.get("slug"))
+            helped = sum(1 for e in a.get("assistance_events") or [] if e.get("kind") != "clarification")
+            help_["algorithm" if _algorithmic(p) else "knowledge"] += helped
+            if kind == "new" and p and p.get("neetcode_category"):
+                topics[p["neetcode_category"]] = topics.get(p["neetcode_category"], 0) + 1
+        return runs, active_ms, away_ms, help_, topics
+
+    start = now - days * 86400
+    runs, active_ms, away_ms, help_, topics = window(start, now)
+    prev_runs, prev_active, _, prev_help, _ = window(start - days * 86400, start)
+    sd = [d for d in design_records if d.get("kind") == "session" and (d.get("updated_at") or 0) >= start]
+    last_sd = max((d.get("updated_at") or 0 for d in design_records if d.get("kind") == "session"), default=0)
+    return {
+        "days": days, "runs": runs, "prev_runs": prev_runs,
+        "active_min": round(active_ms / 60000), "away_min": round(away_ms / 60000), "prev_active_min": round(prev_active / 60000),
+        "help": help_, "prev_help": prev_help,
+        "new_topics": [{"category": c, "count": n} for c, n in sorted(topics.items(), key=lambda kv: (-kv[1], kv[0]))],
+        "design": {"sessions": len(sd), "minutes": round(sum(d.get("elapsed_sec") or 0 for d in sd) / 60),
+                   "last_at": last_sd or None},
+    }
+
+
 # ---- aggregator -----------------------------------------------------------------
 def build(store, today=None):
     problems = store.list_problems()
@@ -700,4 +803,5 @@ def build(store, today=None):
         "confidence_calibration": confidence_calibration(problems, attempts, reviews),
         "mock_trend": mock_score_trend(mocks),
         "habits": solve_habits(problems, attempts, enrichments, config.SOLVE_PAR_SEC),
+        "week": week_summary(problems, attempts, store.list_design_records()),
     }

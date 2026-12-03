@@ -160,6 +160,34 @@ function FailureModes({ modes }: { modes: Record<string, number> }) {
   );
 }
 
+// The last seven days at a glance: what kind of practice it was, how much of the editor time was spent at it, and
+// where the help went. Algorithm help is the number to watch; SQL and concurrency help is mostly about syntax.
+function Week({ w }: { w?: Any }) {
+  if (!w) return null;
+  const r = w.runs || {}, pr = w.prev_runs || {};
+  const total = Object.values(r).reduce((a: number, b) => a + Number(b), 0) as number;
+  if (!total && !w.design?.sessions) return <p className="empty">Nothing practised in the last seven days. A random new problem from the Today page is a quick way back in.</p>;
+  const vs = (before: number) => (before ? <span className="small"> (last week {before})</span> : null);
+  const away = w.active_min + w.away_min ? Math.round((100 * w.away_min) / (w.active_min + w.away_min)) : 0;
+  const stats: [string, React.ReactNode][] = [
+    ["New problems", <>{r.new || 0}{vs(pr.new || 0)}</>],
+    ["Reviews", <>{r.review || 0}{vs(pr.review || 0)}</>],
+    ["Sprint reps and recalls", (r.sprint || 0) + (r.recall || 0)],
+    ["Minutes at the editor", <>{w.active_min}{vs(w.prev_active_min)}</>],
+    ["Minutes away mid-solve", <span className={away >= 40 ? "is-over" : ""}>{w.away_min}{away ? <span className="small"> ({away}% of the clock)</span> : null}</span>],
+    ["Hints on algorithm problems", <>{w.help.algorithm}{vs(w.prev_help.algorithm)}</>],
+    ["Hints on SQL and concurrency", w.help.knowledge],
+    ["System Design sessions", w.design.sessions ? <>{w.design.sessions} <span className="small">({w.design.minutes} min)</span></> : <span className="is-over">none{w.design.last_at ? <span className="small"> (last {shortLocalDate(w.design.last_at)})</span> : null}</span>],
+  ];
+  const topics: Any[] = w.new_topics || [];
+  return (
+    <>
+      <dl className="plan-stats">{stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {topics.length > 0 && <p className="small">New problems came from {topics.slice(0, 5).map((t) => `${t.category}${t.count > 1 ? ` (${t.count})` : ""}`).join(", ")}{topics.length > 5 ? ` and ${topics.length - 5} more topics` : ""}.</p>}
+    </>
+  );
+}
+
 export function InsightsPage() {
   useHeading(...TAB_TITLES.insights);
   const q = useQuery({ queryKey: ["api", "/insights"], queryFn: () => api("/insights") });
@@ -169,6 +197,7 @@ export function InsightsPage() {
   const evidence: Any[] = d.topic_evidence || [];
   return (
     <>
+      <div className="panel-box week-box"><h3>Where your week went</h3><Week w={d.week} /></div>
       <div className="columns"><Panel title="Review forecast (30 days)"><Forecast fc={d.forecast} /></Panel><Panel title="Pace"><Pace p={d.pace} /></Panel></div>
       <div className="columns">
         <Panel title="Topic evidence">{!evidence.length ? <p className="empty">No topics covered yet.</p> : (

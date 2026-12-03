@@ -1,4 +1,5 @@
 "use client";
+import { InfoTip } from "@/components/ui/InfoTip";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -33,6 +34,26 @@ const setPref = (k: string, v: boolean) => { try { localStorage.setItem("sd-live
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const workedHref = (id: string) => `/system-design/simulators/design~${encodeURIComponent(id)}`;
 const KIND: Record<string, string> = { question: "Question", pushback: "Pushback", scenario: "Scenario", redirect: "Moving on", wrap: "Wrapping up" };
+
+// The opening five minutes, from what your graded answers kept leaving out: numbers stated as assumptions, a target
+// with a window, scope, and how each rule is actually enforced.
+const OPENING = [
+  ["Scope", "the core features, and what's out of scope (non-goals)."],
+  ["Numbers", "users, requests per second at peak, data size and growth, each said as an assumption. What changes at 10×?"],
+  ["Targets", "an SLO with a number and a measurement window (99.9% of requests under 200 ms over 30 days), measured where users feel it."],
+  ["Invariants", "the rules that must never break (one seat, one holder) and the mechanism that enforces each: a constraint, a conditional write, an idempotency key. More capacity doesn't."],
+  ["Storage", "raw size × replication factor, plus room for indexes and overhead."],
+  ["Start simple", "would one well-sized database with a replica and backups meet the targets? Add each piece only when a number demands it."],
+];
+
+function OpeningChecklist() {
+  return (
+    <InfoTip label="Opening checklist">
+      <span className="info-tip-head">Before you draw anything</span>
+      <ol>{OPENING.map(([k, v]) => <li key={k}><b>{k}:</b> {v}</li>)}</ol>
+    </InfoTip>
+  );
+}
 
 export function LivePage({ id, caseId }: { id?: string; caseId?: string }) {
   useHeading("Live interview", "System Design");
@@ -304,6 +325,7 @@ function Live({ rec, setRec, strokes, available }: { rec: Interview; setRec: (r:
           <h2 id="sd-heading" tabIndex={-1}>{rec.title}</h2>
         </div>
         <div className="sl-controls">
+          <OpeningChecklist />
           <span className={`sl-clock${over ? " is-over" : ""}`} aria-label="Time">{clock(elapsed)} / {rec.minutes}:00</span>
           {available.voice && listenSupported() && (
             <button type="button" className={`button sl-mic is-${mic}${speaking ? " is-hearing" : ""}`} aria-pressed={mic === "on"}

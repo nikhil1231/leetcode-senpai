@@ -21,6 +21,7 @@ import { PredictModal } from "./PredictModal";
 import { QuickStartModal } from "./QuickStartModal";
 import { RecallModal } from "./RecallModal";
 import { SprintModal } from "./SprintModal";
+import { PlanDrillModal } from "./PlanDrillModal";
 import { useRunActions } from "./useRunActions";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -132,7 +133,7 @@ export function FlowHost() {
         const existing = status.activities[0];
         if (existing) { await returnToActivity(existing); toast("Finish or end the active session first."); return; }
         if (r.mode === "recall") { flow.openRecall({ slug: r.slug, title: r.title, category: r.category, attemptId: r.recallAttemptId, gradingStatus: r.gradingStatus, kind: r.kind }); return; }
-        if (r.kind !== "mock") { setPredict({ slug: r.slug, kind: r.kind, title: r.title, category: r.category, interview: r.interview }); return; }
+        if (r.kind !== "mock") { setPredict({ slug: r.slug, kind: r.kind, title: r.title, category: r.category, interview: r.interview, blind: r.blind, plan: r.plan }); return; }
         await startSession({ slug: r.slug, kind: r.kind, surface: "editor" });
       } catch (e) { toast((e as Error).message); }
     })();
@@ -149,6 +150,7 @@ export function FlowHost() {
       {flow.recall && <RecallModal req={flow.recall} onClose={() => { flow.openRecall(null); qc.invalidateQueries(); }} />}
       {flow.annotate && <AnnotateModal key={`${flow.annotate.id}|${flow.annotate.submission_id ?? ""}`} initial={flow.annotate} onClose={closeAnnotate} />}
       {flow.sprintOpen && <SprintModal onClose={() => flow.setSprint(false)} />}
+      {flow.planDrillOpen && <PlanDrillModal onClose={() => flow.setPlanDrill(false)} />}
       {flow.mockOpen && <MockModal onClose={() => flow.setMock(false)} />}
       {flow.detailId && <DetailModal id={flow.detailId} onClose={() => flow.openDetail(null)} />}
       {flow.learning && <LearningModal learning={flow.learning} onClose={() => flow.openLearning(null)} />}

@@ -162,6 +162,8 @@ class StartSession(BaseModel):
     surface: Literal["editor", "leetcode"] = "leetcode"
     # A plain editor with capped Runs (config.INTERVIEW_RUN_LIMIT). Mocks always.
     interview: bool = False
+    # Started from "Surprise me": the run hides the difficulty and its pace, as an interview would.
+    blind: bool = False
 
 
 class PauseSession(BaseModel):
@@ -1209,6 +1211,72 @@ def api_insights(uid: str = Depends(auth.require_user)):
     return insights.build(get_store(uid))
 
 
+@app.get("/api/surprise")
+def api_surprise(uid: str = Depends(auth.require_user)):
+    """A random new core problem, for a blind start: only the slug and title,
+    so the client can't show the difficulty or topic before the run."""
+    store = get_store(uid)
+    pool = scheduler.surprise_pool(store.list_problems(), store.list_attempts())
+    if not pool:
+        return {"slug": None}
+    p = random.choice(pool)
+    return {"slug": p["slug"], "title": p.get("title", p["slug"]), "left": len(pool)}
+
+
+class PlanDrillSubmit(BaseModel):
+    slug: str
+    approach: str = Field(..., min_length=1, max_length=4000)
+    complexity_time: str | None = Field(None, max_length=80)
+    complexity_space: str | None = Field(None, max_length=80)
+    elapsed_sec: float | None = Field(None, ge=0)
+
+
+@app.get("/api/plan-drill/next")
+def api_plan_drill_next(uid: str = Depends(auth.require_user)):
+    """A random new problem to plan, not one drilled in the last 30 days.
+    Title only, so the drill is blind like "Surprise me"."""
+    store = get_store(uid)
+    cutoff = int(time.time()) - 30 * 86400
+    recent = {d.get("slug") for d in store.list_knowledge("plan_drills") if (d.get("at") or 0) >= cutoff}
+    pool = scheduler.surprise_pool(store.list_problems(), store.list_attempts())
+    pool = [p for p in pool if p["slug"] not in recent] or pool
+    if not pool:
+        return {"slug": None}
+    p = random.choice(pool)
+    return {"slug": p["slug"], "title": p.get("title", p["slug"])}
+
+
+@app.post("/api/plan-drill")
+async def api_plan_drill(body: PlanDrillSubmit, uid: str = Depends(auth.require_user)):
+    """Plan only: write how you'd solve a new problem, have it graded as an
+    interviewer would, see the key ideas. Nothing is scheduled and the problem
+    stays new; the plan and its grade are kept for your mistake notes."""
+    store = get_store(uid)
+    prob = store.get_problem(body.slug)
+    if not prob:
+        raise HTTPException(404, "unknown problem")
+    grade, canonical, err = await enrich.grade_drill_plan(
+        store, body.slug, body.approach.strip(), body.complexity_time, body.complexity_space)
+    now = int(time.time())
+    doc = {"slug": body.slug, "at": now, "approach": body.approach.strip(),
+           "complexity_time": body.complexity_time, "complexity_space": body.complexity_space,
+           "elapsed_sec": body.elapsed_sec, "grade": grade, "grading_error": err}
+    store.put_knowledge("plan_drills", f"{now}-{secrets.token_hex(4)}", doc)
+    return {"grade": grade, "grading_error": err, "llm": llm.enabled(store.get_settings()),
+            "key_ideas": (canonical or {}).get("key_ideas") or [],
+            "optimal_time": (canonical or {}).get("time"), "optimal_space": (canonical or {}).get("space"),
+            "title": prob.get("title"), "difficulty": prob.get("difficulty"), "category": prob.get("neetcode_category")}
+
+
+@app.get("/api/stuck-notes")
+def api_stuck_notes(uid: str = Depends(auth.require_user)):
+    """Your recurring mistakes on algorithm problems and the steps your plans
+    lacked: data only, for the solve page's info tip."""
+    store = get_store(uid)
+    return insights.stuck_notes(store.list_problems(), store.list_attempts(), store.list_enrichments(),
+                                store.list_knowledge('plan_drills'))
+
+
 @app.get("/api/failure-mode/{tag}")
 def api_failure_mode(tag: str, uid: str = Depends(auth.require_user)):
     store = get_store(uid)
@@ -1276,7 +1344,10 @@ def _active_payload(prob, s, settings):
         "paused_at": paused_at, "paused_sec": s.get("paused_sec", 0) or 0,
         "is_paused": bool(paused_at),
         "title": prob.get("title", s["slug"]), "url": prob.get("url"),
-        "difficulty": prob.get("difficulty"),
+        "difficulty": None if s.get("blind") else prob.get("difficulty"),
+        "blind": bool(s.get("blind")),
+        # SQL and concurrency test the language: the stuck checklist is for problem solving.
+        "knowledge": not insights._algorithmic(prob),
         "hint_level": s.get("hint_level", 0),
         # Only the hints already given, so a reload keeps them on screen.
         "hints": _hints_given(prob, s),
@@ -1291,7 +1362,7 @@ def _active_payload(prob, s, settings):
         "surface": s.get("surface") or "leetcode",
         "interview": bool(s.get("interview")),
         # Optimizing an Accepted isn't a solve against the clock.
-        "par_sec": (None if s.get("kind") == "optimize"
+        "par_sec": (None if s.get("kind") == "optimize" or s.get("blind")
                     else config.SOLVE_PAR_SEC.get(prob.get("difficulty"))),
         "takeaway": s.get("takeaway"),
         "optimizes": s.get("optimizes"),
@@ -1372,6 +1443,7 @@ def api_session_start(body: StartSession, bg: BackgroundTasks,
         "surface": body.surface,
         "lang": _editor_lang(prob, _remembered_langs(settings)) if body.surface == "editor" else None,
         "interview": body.surface == "editor" and (body.interview or body.kind == "mock"),
+        "blind": body.blind,
         # A first look at a problem outside the library: evidence you can solve unseen ones.
         "unseen": catalog.is_unseen(body.slug, store.list_problems(), store.list_attempts(),
                                     store.get_catalog_status()),
@@ -1488,17 +1560,20 @@ async def api_session_hint(body: Optional[HintRequest] = None,
                     "llm": llm.enabled(settings), "available": _hints_available(prob, s, settings)}
         hint = {"text": ladder[rung], "marks": [], "src": "ladder"}
         rung += 1
-    level = s.get("hint_level", 0) + 1
-    log_.append({"text": hint["text"], "src": hint["src"]})
+    # A syntax answer is a lookup, not help with the problem: it's logged as a
+    # clarification and doesn't count toward hint_level or independence.
+    syntax = bool(hint.get("syntax"))
+    level = s.get("hint_level", 0) + (0 if syntax else 1)
+    log_.append({"text": hint["text"], "src": hint["src"], **({"syntax": True} if syntax else {})})
     events = list(s.get('assistance_events') or [])
-    events.append({'kind': 'conceptual_hint', 'source': hint['src'], 'at': int(time.time())})
+    events.append({'kind': 'clarification' if syntax else 'conceptual_hint', 'source': hint['src'], 'at': int(time.time())})
     store.update_session(s['id'], {'assistance_events': events})
     chat.append({"role": "coach", "text": hint["text"],
                  "t": plans.plan_sec(s) + poller.run_clock(s, int(time.time()))})
     store.update_session(s["id"], {"hint_level": level, "hint_log": log_, "ladder_rung": rung, "chat": chat})
-    _log_server_event(store, s, {"k": "hint", "level": level, "text": hint["text"]})
+    _log_server_event(store, s, {"k": "hint", "level": level, "text": hint["text"], **({"syntax": True} if syntax else {})})
     s = {**s, "hint_level": level, "hint_log": log_, "ladder_rung": rung}
-    return {"hint": hint["text"], "marks": hint["marks"], "level": level, "chat": chat,
+    return {"hint": hint["text"], "marks": hint["marks"], "level": level, "chat": chat, "syntax": syntax,
             "available": _hints_available(prob, s, settings)}
 
 

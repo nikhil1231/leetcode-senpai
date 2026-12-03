@@ -3177,3 +3177,50 @@ body.section-track .foot-chips { display: none; }
   .discover-table .problem-actions { display: flex; gap: 8px; }
   .discover-table .problem-action .button { width: auto; flex: 1; }
 }
+
+/* Info tip: a "?" circle with a short reference card on hover or focus. */
+.info-tip { position: relative; display: inline-flex; vertical-align: middle; }
+.info-tip-dot { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-hi); background: transparent; color: var(--muted);
+  font: 600 12px/1 inherit; display: inline-grid; place-items: center; cursor: help; padding: 0; }
+.info-tip-dot:hover, .info-tip-dot:focus-visible { color: var(--text); border-color: var(--accent-line); }
+.info-tip-card { position: absolute; top: calc(100% + 8px); z-index: 40; width: min(340px, 80vw); padding: 12px 14px; border-radius: 10px;
+  background: var(--panel2); border: 1px solid var(--line-hi); color: var(--text-2); font-size: 12.5px; line-height: 1.5; text-align: left;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); opacity: 0; visibility: hidden; transition: opacity 0.12s; pointer-events: none; }
+.info-tip.is-end .info-tip-card { right: 0; }
+.info-tip.is-start .info-tip-card { left: 0; }
+.info-tip.is-up .info-tip-card { top: auto; bottom: calc(100% + 8px); max-height: 70vh; overflow-y: auto; }
+.info-tip:hover .info-tip-card, .info-tip:focus-within .info-tip-card { opacity: 1; visibility: visible; pointer-events: auto; }
+.info-tip-card b { color: var(--text); }
+.info-tip-card ol, .info-tip-card ul { margin: 4px 0 8px; padding-left: 18px; }
+.info-tip-card li { margin: 2px 0; }
+.info-tip-card .info-tip-head { display: block; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 8px 0 2px; }
+.info-tip-card .info-tip-head:first-child { margin-top: 0; }
+
+/* The stuck checklist, shown once a run before its first hint. */
+.stuck-check { border: 1px solid var(--accent-line); background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+.stuck-check ol { margin: 6px 0 10px; padding-left: 18px; }
+.stuck-check li { margin: 3px 0; }
+.stuck-check-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.coach-head .info-tip { margin-left: 6px; }
+
+/* Today: the three ways to start practising, in place of the "Do this next" card. */
+.practice-launch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.practice-tile { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 16px 18px; border-radius: 14px; cursor: pointer;
+  background: var(--panel); border: 1px solid var(--line); color: var(--text); font: inherit; }
+.practice-tile b { font-size: 16px; }
+.practice-tile small { font-size: 12.5px; color: var(--text-2); line-height: 1.45; }
+.practice-tile:hover, .practice-tile:focus-visible { border-color: var(--accent-line); }
+.practice-tile.is-primary { background: linear-gradient(160deg, var(--accent-soft), var(--panel)); border-color: var(--accent-line); }
+.practice-tile[aria-busy="true"] { opacity: 0.7; cursor: progress; }
+@media (max-width: 860px) { .practice-launch { grid-template-columns: 1fr; } }
+
+/* Plan drill: the statement on the left, the plan and its grade on the right. */
+.overlay-card.plan-drill > .modal-titlebar,
+.overlay-card.plan-drill > .plan-drill-wide { grid-column: 1 / -1; }
+.overlay-card.plan-drill > .plan-drill-statement { grid-column: 1; grid-row: 2 / span 8; position: sticky; top: 0; }
+.overlay-card.plan-drill > :not(.modal-titlebar):not(.plan-drill-wide):not(.plan-drill-statement) { grid-column: 2; }
+.overlay-card.plan-drill #plan-drill-text { min-height: 160px; }
+@media (max-width: 1180px) {
+  .overlay-card.plan-drill > * { grid-column: 1 / -1 !important; grid-row: auto !important; position: static; }
+}
+.week-box { margin-bottom: 18px; }

@@ -1158,6 +1158,14 @@ def build_daily_queue(problems, attempts, reviews, settings, today=None, enrichm
             "goal": goal, "date": today}
 
 
+def surprise_pool(problems, attempts):
+    """Every core problem you could start blind: in the DSA library, never
+    attempted, and open by the curriculum. "Surprise me" picks one at random."""
+    attempted = {a["slug"] for a in _solved_attempts(attempts)}
+    return [p for p in problems if p.get("slug") not in attempted and _dsa_library(p)
+            and curriculum.eligible(p, problems, attempts)]
+
+
 def _new_item(p, cat, score):
     return {
         "slug": p["slug"], "title": p["title"], "difficulty": p.get("difficulty", "Unknown"),

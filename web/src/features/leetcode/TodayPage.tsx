@@ -134,6 +134,18 @@ export function TodayPage() {
   const llm = useOverview().data?.llm_enabled ?? false;
   const start = useStartFlow();
   const setSprint = useFlow((s) => s.setSprint);
+  const setPlanDrill = useFlow((s) => s.setPlanDrill);
+  const requestStart = useFlow((s) => s.requestStart);
+  const [surprising, setSurprising] = useState(false);
+  // A random new core problem, started blind: no difficulty, topic or pace until it's done, as in an interview.
+  const surprise = async () => {
+    setSurprising(true);
+    try {
+      const r = await api("/surprise");
+      if (!r.slug) toast("No new problems left in your core library. Import a pack in Discover.");
+      else requestStart({ slug: r.slug, kind: "new", title: r.title, blind: true });
+    } catch (e) { toast((e as Error).message); } finally { setSurprising(false); }
+  };
   const openLearning = useFlow((s) => s.openLearning);
   const openAnnotate = useFlow((s) => s.openAnnotate);
   const query = useQuery({
@@ -160,17 +172,7 @@ export function TodayPage() {
 
   const go = (it: Any) => it.unrated ? openAnnotate(it.unrated) : start(it.slug, it.kind, it.mode || "", it.title, it.category || "", it.recall_attempt_id || null, it.grading_status || null);
   const waiting = (board as Any[]).filter((s) => s.key === "overdue" || s.key === "due").reduce((n, s) => n + s.count, 0);
-  const due: Any[] = (board as Any[]).filter((s) => s.key === "overdue" || s.key === "due").flatMap((s) => s.items.map((it: Any) => ({ ...it, overdue: s.key === "overdue" })));
-  const queue = [...due, ...q.new, ...(q.drills || [])];
-  const lead = queue[0], second = queue[1];
-  const kicker = (it: Any) => (due.includes(it) ? (it.overdue ? "Overdue review" : "Review due") : laneOf(it) === "drill" ? "Focused drill" : "New problem");
-  const whyOf = (it: Any) => {
-    const d = dueLabel(it.due_date, q.date, it.overdue);
-    if (it.mode === "recall") return `A quick recall${d ? ", " + d.text.toLowerCase() : ""}: say the approach from memory, then check it.`;
-    if (due.includes(it)) return `A review${d ? ", " + d.text.toLowerCase() : ""}: solve it again from scratch.`;
-    if (laneOf(it) === "drill") return it.reason || "Short practice on something you recently got wrong.";
-    return `A new ${it.difficulty ? String(it.difficulty).toLowerCase() + " " : ""}problem from a topic you have covered less.`;
-  };
+
   const importOne = async (slug: string) => { await api("/import/problem", "POST", { slug }); toast("Imported."); qc.invalidateQueries(); };
   const recovery = q.learning_recovery;
 
@@ -195,24 +197,27 @@ export function TodayPage() {
   return (
     <>
       <SectionHome section="leetcode"
-        next={lead ? { kicker: kicker(lead), title: lead.title, why: whyOf(lead), button: <button type="button" className="button is-primary" onClick={() => go(lead)}>{lead.unrated ? "Rate" : lead.mode === "recall" ? "Recall" : "Start"}</button> }
-          : { kicker: "Next step", title: "Nothing is due", why: "Every review is done for now. Import a pack in Discover, or run a sprint.", button: <button type="button" className="button is-primary" onClick={() => router.push("/leetcode/discover")}>Open Discover</button> }}
-        alts={[...(second ? [{ title: second.title, why: kicker(second), onClick: () => go(second) }] : []), { title: "Sprint round", why: "Several quick problems against the clock.", onClick: () => setSprint(true) }]}
+        extra={<div className="practice-launch" role="group" aria-label="Start practising">
+          <button id="btn-surprise" className="practice-tile is-primary" type="button" disabled={surprising} aria-busy={surprising || undefined} onClick={() => void surprise()}>
+            <b>Surprise me</b><small>A random new problem, blind: no difficulty or topic until you&apos;re done.</small></button>
+          <button id="btn-plan-drill" className="practice-tile" type="button" onClick={() => setPlanDrill(true)}>
+            <b>Plan drill</b><small>New problems, plan only: get from the pattern to an idea you could code.</small></button>
+          <button id="btn-sprint-launch" className="practice-tile" type="button" onClick={() => setSprint(true)}>
+            <b>Sprint round</b><small>Name the pattern for several problems against the clock.</small></button>
+        </div>}
         stats={[["Reviews due", waiting, waiting > 0], ["New queued", q.new.length]]} />
       <div className="today-shell">
         <div className="today-grid">
-          <Section title="Reviews due" count={waiting} extraClass="today-section-primary"
-            desc="Every scheduled review, grouped by when it is due. A card stays in “Due now” for a week before it counts as overdue.">
-            {board.length ? <div className="q-board">{board.map(segment)}</div> : <p className="empty">No reviews scheduled yet — solve a few problems.</p>}
+          <Section title="New problems" count={q.new.length} extraClass="today-section-primary" desc="Problems you haven't solved yet, picked from topics you have covered least.">
+            {q.new.length ? <ul className="q-list">{q.new.map((it: Any) => <QueueRow key={it.slug} it={it} q={q} onStart={go} />)}</ul> : <p className="empty">Nothing queued. Import a pack in Discover.</p>}
           </Section>
           <div className="today-side">
-            <Section title="New problems" count={q.new.length} desc="Problems you haven't solved yet, picked from topics you have covered least. Reviews still come first.">
-              {q.new.length ? <ul className="q-list">{q.new.map((it: Any) => <QueueRow key={it.slug} it={it} q={q} onStart={go} />)}</ul> : <p className="empty">Nothing queued. Import a pack in Discover.</p>}
+            <Section title="Reviews due" count={waiting}
+              desc="Every scheduled review, grouped by when it is due. A card stays in “Due now” for a week before it counts as overdue.">
+              {board.length ? <div className="q-board">{board.map(segment)}</div> : <p className="empty">No reviews scheduled yet. Solve a few problems.</p>}
             </Section>
             <Section title="Focused drills" count={q.drills?.length || 0} desc="Short practice on problems you recently got wrong or found slow.">
               <div className="drill-tiles">
-                <button className="drill-tile" type="button" id="btn-start-sprint" onClick={() => setSprint(true)}>
-                  <span className="drill-tile-glyph" aria-hidden="true"><Icon id="i-drill" className="" /></span><span className="drill-tile-title">Sprint round</span></button>
                 {recovery && (
                   <button className="drill-tile learning-recovery" type="button" onClick={() => openLearning({ type: "sequence", sequence: recovery.sequence })}>
                     <span className="drill-tile-glyph" aria-hidden="true"><Icon id="i-focus" className="" /></span><span className="drill-tile-title">{recovery.title}</span></button>

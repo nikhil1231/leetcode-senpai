@@ -598,6 +598,22 @@ def test_the_coach_chat_answers_what_you_say_and_keeps_the_conversation(client, 
     assert client.store.get_session(sid)["chat"] == chat
 
 
+def test_a_syntax_answer_is_a_clarification_not_a_hint(client, monkeypatch):
+    _coach(monkeypatch, {"live_hint": {"kind": "syntax", "hint": "`IS NULL`, as in `WHERE referee_id IS NULL`.", "marks": []}})
+    sid = _start(client)
+    client.get(f"/api/editor/state?session_id={sid}")
+    r = client.post("/api/session/hint", json={"code": WRONG, "message": "how to check is null"}).json()
+    assert r["syntax"] is True and r["level"] == 0
+    s = client.store.get_session(sid)
+    assert s["hint_level"] == 0 and [e["kind"] for e in s["assistance_events"]] == ["clarification"]
+    assert [e.get("syntax") for e in _events(client, sid) if e["k"] == "hint"] == [True]
+    # Without a message of yours to answer, "syntax" is ignored: it was a hint.
+    r = client.post("/api/session/hint", json={"code": WRONG}).json()
+    assert r["syntax"] is False and r["level"] == 1
+    from server import assessment
+    assert assessment.inferred_independence({"assistance_events": [{"kind": "clarification"}]}) == "solo"
+
+
 def test_on_leetcodes_page_hints_are_the_ladder_and_run_out(client):
     client.store.upsert_problem({"slug": "two-sum", "hint_ladder": ["one"]})
     client.post("/api/session/start", json={"slug": "two-sum"})

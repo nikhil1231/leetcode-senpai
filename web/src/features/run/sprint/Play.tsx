@@ -104,7 +104,7 @@ export function SprintPlay({ rep, index, total, answers, statement, patterns, se
             <div className="sp-head-tags">
               {rep.source === "ai" && <span className="tag sp-ai-tag" title="Written for you and checked by a second model">AI question</span>}
               {rep.returning && !feedback && <span className="tag" title="You missed this before">Back again</span>}
-              <DifficultyBadge difficulty={rep.difficulty} />
+              {feedback && <DifficultyBadge difficulty={rep.difficulty} />}
             </div>
           </div>
           <div className="recall-statement sp-prompt">

@@ -109,7 +109,8 @@ async def live_hint(prob, s, code, chat, last_judged, minutes, settings=None):
     text = " ".join(((res or {}).get("hint") or "").split())
     if not text:
         return None
-    return {"text": text, "marks": parse_marks(res.get("marks"), code)}
+    return {"text": text, "marks": parse_marks(res.get("marks"), code),
+            "syntax": res.get("kind") == "syntax" and bool(chat) and chat[-1].get("role") == "me"}
 
 
 async def give_up_step(prob, s, code, steps, track, last_judged, settings=None):

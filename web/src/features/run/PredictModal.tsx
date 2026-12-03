@@ -20,7 +20,7 @@ export function PredictModal({ ctx, onClose }: { ctx: Ctx & { interview?: boolea
   const { startSession } = useRunActions();
   const opened = useRef(Date.now());
   const [now, setNow] = useState(Date.now());
-  const [approach, setApproach] = useState("");
+  const [approach, setApproach] = useState(ctx.plan || "");
   const [time, setTime] = useState("");
   const [space, setSpace] = useState("");
   const [interview, setInterview] = useState(() => { try { return ctx.interview || localStorage.getItem(KEY) === "1"; } catch { return !!ctx.interview; } });
@@ -48,7 +48,7 @@ export function PredictModal({ ctx, onClose }: { ctx: Ctx & { interview?: boolea
     const body: StartBody = {
       slug: ctx.slug, kind: ctx.kind, plan_status: status, plan_time_sec: status === "skipped" ? null : sec,
       ...(status === "planned" ? { predicted_approach: approach.trim() || null, complexity_target_time: time.trim() || null, complexity_target_space: space.trim() || null } : {}),
-      surface, interview: surface === "editor" && interview,
+      surface, interview: surface === "editor" && interview, ...(ctx.blind ? { blind: true } : {}),
     };
     // Opened from the click itself: nothing is awaited before this, so the browser still honours it.
     const tabOpened = surface === "leetcode" && Boolean(window.open(full.url || leetcodeProblemUrl(ctx.slug), "_blank", "noopener"));

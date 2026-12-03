@@ -5,6 +5,8 @@ import { create } from "zustand";
 export interface StartRequest {
   slug: string; kind: string; mode?: string; title?: string; category?: string;
   recallAttemptId?: string | null; gradingStatus?: string | null; interview?: boolean;
+  // A blind start hides the difficulty and pace; `plan` prefills the plan (from a plan drill).
+  blind?: boolean; plan?: string;
 }
 export interface TutorLaunch { section: string; lesson?: string; mode?: string; focus?: string }
 
@@ -15,10 +17,12 @@ interface FlowState {
   quickfireTopic: string | null;
   teach: string | null;
   sprintOpen: boolean;
+  planDrillOpen: boolean;
   mockOpen: boolean;
   detailId: string | null;
   recall: { slug: string; title?: string; category?: string; attemptId?: string | null; gradingStatus?: string | null; kind?: string } | null;
   setSprint: (v: boolean) => void;
+  setPlanDrill: (v: boolean) => void;
   setMock: (v: boolean) => void;
   openDetail: (id: string | null) => void;
   openRecall: (r: FlowState["recall"]) => void;
@@ -34,8 +38,8 @@ interface FlowState {
 
 export const useFlow = create<FlowState>((set) => ({
   annotate: null, openAnnotate: (annotate) => set({ annotate }),
-  preloadEditor: null, start: null, learning: null, tutorQueue: null, quickfireTopic: null, teach: null, sprintOpen: false, mockOpen: false, detailId: null, recall: null,
-  setSprint: (sprintOpen) => set({ sprintOpen }), setMock: (mockOpen) => set({ mockOpen }),
+  preloadEditor: null, start: null, learning: null, tutorQueue: null, quickfireTopic: null, teach: null, sprintOpen: false, planDrillOpen: false, mockOpen: false, detailId: null, recall: null,
+  setSprint: (sprintOpen) => set({ sprintOpen }), setPlanDrill: (planDrillOpen) => set({ planDrillOpen }), setMock: (mockOpen) => set({ mockOpen }),
   openDetail: (detailId) => set({ detailId }), openRecall: (recall) => set({ recall }),
   requestStart: (start) => set({ start }),
   openLearning: (learning) => set({ learning }),

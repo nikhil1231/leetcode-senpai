@@ -1,6 +1,6 @@
 "use client";
 import { settleVoice } from "@/lib/voice";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { fmtTime } from "@/lib/format";
@@ -14,6 +14,33 @@ import { useEditorUi, useLayout } from "@/features/editor/editor-store";
 import { useRunActions } from "./useRunActions";
 import { CoachSidebar, coachWidth } from "@/features/editor/CoachSidebar";
 import { Chat, type ChatMessage } from "@/components/chat/Chat";
+import { InfoTip } from "@/components/ui/InfoTip";
+
+// What to try before a hint, from where your own solves stalled: you usually name the right family, then reach for
+// your own invention instead of the standard tool, or push one direction too long.
+const STUCK_STEPS = [
+  "Say the brute force out loud, and what makes it too slow.",
+  "Run the list: would sorting help? Would working from the other end? Is there a standard algorithm for this (a heap, Dijkstra, union-find, BFS from every source at once, topological sort)?",
+  "Trace the smallest interesting example by hand, writing down what each step needs to know.",
+];
+
+function StuckNotes() {
+  const [open, setOpen] = useState(false);
+  const notes = useQuery({ queryKey: ["api", "stuck-notes"], queryFn: () => api("/stuck-notes"), enabled: open, staleTime: 10 * 60_000 });
+  const d: Any = notes.data;
+  return (
+    <InfoTip label="Your common mistakes" up onOpen={() => setOpen(true)}>
+      <span className="info-tip-head">Before a hint</span>
+      <ol>{STUCK_STEPS.map((t, i) => <li key={i}>{t}</li>)}</ol>
+      <span className="info-tip-head">Where your solves usually go wrong</span>
+      {!d ? <span>Loading your mistakes…</span> : !d.tags.length ? <span>Not enough graded solves yet to see a pattern.</span> : (
+        <ul>{d.tags.map((t: Any) => <li key={t.tag}><b>{t.text}</b> ({t.count}){t.examples.length > 0 && <>: {t.examples.map((e: Any) => `${e.title}, ${e.note}`).join("; ")}</>}</li>)}</ul>
+      )}
+      {d?.missed_steps?.length > 0 && <><span className="info-tip-head">Key steps your recent plans lacked</span>
+        <ul>{d.missed_steps.map((m: Any, i: number) => <li key={i}>{m.title}: {m.step}</li>)}</ul></>}
+    </InfoTip>
+  );
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -49,7 +76,11 @@ export function ActiveRun({ onSolved }: { onSolved: (res: Any) => void }) {
   const [giveArmed, armGive, disarmGive] = useArmed();
   const [endArmed, armEnd, disarmEnd] = useArmed();
   const [busy, setBusy] = useState<string | null>(null);
+  // The stuck checklist shows once per run, before its first hint: one click past it, never a wall.
+  const [checklist, setChecklist] = useState<"shown" | "done" | null>(null);
   const pauseReq = useRef(0);
+  const runId = active?.session_id;
+  useEffect(() => { setChecklist(null); }, [runId]);
 
   // One tick a second drives the clock and its nudges.
   useEffect(() => { const t = setInterval(() => force((n) => n + 1), 1000); return () => clearInterval(t); }, []);
@@ -57,7 +88,7 @@ export function ActiveRun({ onSolved }: { onSolved: (res: Any) => void }) {
   useEffect(() => {
     if (!active || active.kind === "optimize") return;
     if (elapsed >= 35 * 60 && !nudgeShown.solution) setNudge("solution", "⏱️ 35 min in. Giving up now is a smart move — hear the approach, write it yourself, and it comes back in 2 days. That's the plan, not a failure.");
-    else if (elapsed >= 20 * 60 && !nudgeShown.hint && !active.hint_level) setNudge("hint", "💡 20 min in. Stuck? Ask for a hint before pushing further.");
+    else if (elapsed >= 20 * 60 && !nudgeShown.hint && !active.hint_level) setNudge("hint", "💡 20 min in. Stuck? Say the brute force, try sorting, the other end or a standard algorithm, and trace a tiny example. Still stuck after that? Ask for a hint.");
   }, [elapsed, active, nudgeShown, setNudge]);
   useEffect(() => {
     if (!menu) return;
@@ -188,6 +219,14 @@ export function ActiveRun({ onSolved }: { onSolved: (res: Any) => void }) {
       <CoachSidebar model={overview?.llm_enabled ? overview.llm_model : "off"}>
         <div className="active-notes" onClick={(e) => e.stopPropagation()}>
           {critique && <div id="plan-check-panel" className="plan-critique"><div className="plan-critique-title"><span>Plan check</span><span>{verdict}</span></div>{items.length ? <ul>{items.map((i, n) => <li key={n}>{i}</li>)}</ul> : <p className="small">No specific concerns.</p>}</div>}
+          {checklist === "shown" && (
+            <div id="stuck-check" className="stuck-check"><b>Before the hint, about three minutes:</b>
+              <ol>{STUCK_STEPS.map((t, i) => <li key={i}>{t}</li>)}</ol>
+              <div className="stuck-check-actions">
+                <button id="btn-stuck-back" className="button is-small is-primary" type="button" onClick={() => setChecklist(null)}>Back to it</button>
+                <button id="btn-stuck-hint" className="button is-small" type="button" onClick={() => { setChecklist("done"); void askCoach(); }}>I&apos;ve tried these, give me the hint</button>
+              </div></div>
+          )}
           {nudge && <div id="nudge" className="nudge">{nudge}<button id="btn-nudge-close" className="nudge-close" type="button" aria-label="Close" title="Close" onClick={() => setNudge(null)}>&times;</button></div>}
           {walk && (
             <div id="give-up-panel" className="give-up-panel"><div className="note-head"><span>Walkthrough</span><span className="note-meta">{walk.done ? "that's all of it" : "write each step, then ask for the next"}</span></div>
@@ -211,10 +250,14 @@ export function ActiveRun({ onSolved }: { onSolved: (res: Any) => void }) {
               try { const offer = await api("/learning/recovery"); if (!offer.sequence) toast("No focused lesson is available for this problem yet."); else useFlow.getState().openLearning({ type: "sequence", sequence: offer.sequence }); } catch (e) { toast((e as Error).message); } }}
               svg={<><path d="M2 9l10-5 10 5-10 5z" /><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5" /></>} />
             <IconBtn id="btn-hint" label={chat.some((m) => m.role === "coach") ? "Another hint" : "Ask for a hint"} hidden={!active.hints_available} className="hint-btn" disabled={Boolean(coachPending) || starting} busy={Boolean(coachPending)}
-              onClick={() => askCoach()} svg={<><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" /></>} />
+              onClick={() => {
+                if (!checklist && !active.knowledge && !optimizing && !active.hint_level && !chat.some((m) => m.role === "coach")) { setChecklist("shown"); return; }
+                setChecklist((c) => (c === "shown" ? "done" : c)); void askCoach();
+              }} svg={<><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" /></>} />
             <IconBtn id="btn-give-up" label={giveArmed ? "Sure? Click again" : "Give up"} hidden={!active.give_up_available || Boolean(walk)} className="give-up-btn" disabled={starting || busy === "walk"} busy={busy === "walk"}
               onClick={async () => { if (!giveArmed) { armGive(); return; } disarmGive(); await giveUpStep(); }} svg={<><path d="M4 22V4" /><path d="M4 4h13l-2 4 2 4H4" /></>} />
           </div>
+          {!active.knowledge && !optimizing && <StuckNotes />}
           <IconBtn id="btn-end-run" label={endArmed ? "Sure? Click again" : optimizing ? "Stop optimizing" : "End"} hidden={!active.end_available} className="end-btn" disabled={starting || busy === "end"} busy={busy === "end"}
             onClick={() => { if (!endArmed) { armEnd(); return; } disarmEnd(); void endRun(); }} svg={<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />} />
           <div className="run-menu">

@@ -749,3 +749,65 @@ def test_planning_counts_against_pace_and_the_solve_time_trend():
     assert (h["over_pace_rate"], h["timed"]) == (1.0, 1)
     trend = insights.time_to_solve_trend(problems, attempts)
     assert [pt["median_min"] for pt in trend["Easy"]] == [17.0]
+
+
+def test_stuck_notes_ranks_algorithm_mistakes_and_skips_sql():
+    problems = [{"slug": "car-fleet", "title": "Car Fleet", "neetcode_category": "Stack"},
+                {"slug": "network-delay-time", "title": "Network Delay Time", "neetcode_category": "Advanced Graphs"},
+                {"slug": "rising-temperature", "title": "Rising Temperature", "neetcode_category": "SQL Joins"}]
+    attempts = [{"id": "a1", "slug": "car-fleet", "solved_at": 100},
+                {"id": "a2", "slug": "network-delay-time", "solved_at": 200},
+                {"id": "a3", "slug": "car-fleet", "solved_at": 300},
+                {"id": "a4", "slug": "rising-temperature", "solved_at": 400}]
+    enrichments = [
+        {"attempt_id": "a1", "mistake_tags": ["wrong_pattern"], "mistake_summary": "Forgot to sort by position."},
+        {"attempt_id": "a2", "mistake_tags": ["wrong_pattern", "tle"], "mistake_summary": "DFS instead of Dijkstra.",
+         "plan_grade": {"missing_step": "a min-heap of arrival times"}},
+        {"attempt_id": "a3", "mistake_tags": ["edge_case", "syntax"], "mistake_summary": None},
+        {"attempt_id": "a4", "mistake_tags": ["impl_bug", "impl_bug"], "mistake_summary": "join on the date"},
+    ]
+    drills = [{"slug": "car-fleet", "at": 500, "grade": {"missing_step": "sort by position first"}},
+              {"slug": "rising-temperature", "at": 600, "grade": {"missing_step": "self join"}}]
+    out = insights.stuck_notes(problems, attempts, enrichments, drills)
+    assert [t["tag"] for t in out["tags"]] == ["wrong_pattern", "edge_case", "tle"]
+    top = out["tags"][0]
+    assert top["count"] == 2 and top["text"] == "Reaching for the wrong pattern"
+    assert [e["title"] for e in top["examples"]] == ["Network Delay Time", "Car Fleet"]
+    assert out["tags"][1]["examples"] == []
+    assert out["missed_steps"] == [{"title": "Car Fleet", "step": "sort by position first"},
+                                   {"title": "Network Delay Time", "step": "a min-heap of arrival times"}]
+
+
+def test_stuck_notes_empty():
+    assert insights.stuck_notes([], [], []) == {"tags": [], "missed_steps": []}
+
+
+def test_week_summary_splits_runs_time_help_and_design():
+    now = 1_000_000_000
+    day = 86400
+    problems = [{'slug': 'two-sum', 'neetcode_category': 'Arrays & Hashing'},
+                {'slug': 'big-countries', 'neetcode_category': 'SQL - Select'}]
+    attempts = [
+        {'slug': 'two-sum', 'kind': 'new', 'solved_at': now - day,
+         'recording': {'duration_ms': 1_200_000, 'away_ms': 600_000},
+         'assistance_events': [{'kind': 'conceptual_hint'}, {'kind': 'clarification'}]},
+        {'slug': 'big-countries', 'kind': 'review', 'solved_at': now - 2 * day,
+         'assistance_events': [{'kind': 'conceptual_hint'}, {'kind': 'conceptual_hint'}]},
+        {'slug': 'two-sum', 'kind': 'sprint', 'solved_at': now - 3 * day},
+        {'slug': 'two-sum', 'kind': 'review', 'solved_at': now - 9 * day,
+         'recording': {'duration_ms': 300_000}},
+    ]
+    design = [{'kind': 'session', 'updated_at': now - day, 'elapsed_sec': 1800},
+              {'kind': 'session', 'updated_at': now - 20 * day, 'elapsed_sec': 600}]
+    w = insights.week_summary(problems, attempts, design, now=now)
+    assert w['runs'] == {'new': 1, 'review': 1, 'sprint': 1, 'recall': 0}
+    assert w['prev_runs']['new'] == 1
+    assert (w['active_min'], w['away_min'], w['prev_active_min']) == (10, 10, 5)
+    assert w['help'] == {'algorithm': 1, 'knowledge': 2}
+    assert w['new_topics'] == [{'category': 'SQL - Select', 'count': 1}]   # two-sum was first tried nine days ago
+    assert w['design'] == {'sessions': 1, 'minutes': 30, 'last_at': now - day}
+
+
+def test_week_summary_empty():
+    w = insights.week_summary([], [], now=10 ** 9)
+    assert w['runs']['new'] == 0 and w['design'] == {'sessions': 0, 'minutes': 0, 'last_at': None}

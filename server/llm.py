@@ -147,6 +147,7 @@ class HintLadder(BaseModel):
 
 class LiveHint(BaseModel):
     # Flat, like PlanGrade: marks are "line: note" strings, parsed in coach.py.
+    kind: Literal["hint", "syntax"] = Field("hint", description="'syntax' only when the reply just answers how to write something in the language")
     hint: str = Field("", description="1-3 short spoken sentences, under 60 words")
     marks: list[str] = Field(default_factory=list, description="0-2 items, each '<line number>: <note under 8 words>'")
 
@@ -702,6 +703,15 @@ TASKS: dict[str, Task] = {
         "repeat one or re-ask the same question in new words. If they're still "
         "on the same point after two of your replies, make the probe a notch more "
         "concrete (a small case to trace, the part of their code to look at). "
+        "SYNTAX QUESTIONS ARE NOT HINTS. When their last message only asks how "
+        "to write something in the language or library (\"how do I check for "
+        "null\", \"what's the syntax for min of three\", \"how to cast to "
+        "float\", \"what's this syntax error\"), answer it directly and "
+        "completely, like a colleague would: the keyword, function or a one-line "
+        "snippet, in backticks. Set kind='syntax'. This is only for how to write "
+        "something they already know they want; a question about what to do "
+        "(\"how do I handle uniqueness?\", \"which join?\") is about the idea, so "
+        "probe as usual with kind='hint'.\n"
         "Stop short of a full walkthrough: they have a separate Give up button "
         "for that. Not every reply needs to end in a question; a confirmation and "
         "a pointer (\"Right, and now each pair needs its count, or 0.\") is often "
