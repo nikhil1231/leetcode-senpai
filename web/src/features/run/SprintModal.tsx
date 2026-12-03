@@ -166,11 +166,10 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
   const subtitle = stage === "setup" ? "Name the pattern from the statement alone"
     : stage === "play" ? `Rep ${index + 1} of ${reps.length}` : stage === "summary" ? "Round complete" : "";
   return (
-    <div className="overlay">
-      <div className="overlay-card sprint-wide" role="dialog" aria-modal="true" aria-labelledby="sprint-heading">
-        <div className="modal-titlebar"><div><h2 className="modal-title" id="sprint-heading">Pattern sprint</h2><p id="sprint-progress" className="small">{subtitle}</p></div>
-          <button id="btn-close-sprint" className="button is-ghost icon-button" type="button" aria-label="Close" title="Close" onClick={close}>&times;</button></div>
-        <div id="sprint-body">
+    <div className="sprint-screen" role="dialog" aria-modal="true" aria-labelledby="sprint-heading">
+        <header className="sp-bar"><h2 className="sp-title" id="sprint-heading">Pattern sprint</h2><p id="sprint-progress" className="sp-muted">{subtitle}</p>
+          <button id="btn-close-sprint" className="button is-ghost icon-button" type="button" aria-label="Close" title="Close" onClick={close}>&times;</button></header>
+        <div id="sprint-body" className={`sp-body is-${stage}`}>
           {stage === "loading" && <Loader message="Opening the sprint..." />}
           {stage === "setup" && (setup.data && prefs
             ? <SprintSetup data={setup.data} prefs={prefs} onChange={changePrefs} starting={starting} onStart={() => void start({ prefs })} />
@@ -186,7 +185,6 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
               onRetry={() => void start({ only_keys: answers.filter((a) => a.verdict !== "correct").map((a) => a.key) })}
               onNew={() => { setRound(null); setAnswers([]); setStage("setup"); }} onDone={onClose} />)}
         </div>
-      </div>
     </div>
   );
 }

@@ -160,9 +160,22 @@ def test_structure_checks_reject_leaks_missing_sections_and_taken_titles():
     assert '<script>' not in q['statement_html'] and q['key'] == 'ai:' + q['id'] and q['seen_at'] is None
 
 
+def test_long_story_set_ups_are_rejected_and_framings_rotate():
+    story = '<p>' + 'The gallery keeps a ledger of every lantern it lends. ' * 15 + '</p>'
+    assert any('before the examples' in p for p in sprint_gen.structure_problems('Prices', story + STATEMENT, SPEC))
+    prompts = [sprint_gen.writer_prompt({**SPEC, 'frame': f}) for f in sprint_gen.FRAMES]
+    assert all('Framing:' in p for p in prompts) and sum('Plain: no story' in p for p in prompts) >= 3
+
+
+def test_unseen_questions_from_older_writing_rules_are_not_served():
+    old, seen_old = {'status': 'ready'}, {'status': 'ready', 'seen_at': 5.0}
+    new, dropped = {'status': 'ready', 'gen': sprint_gen.GEN}, {'status': 'discarded', 'gen': sprint_gen.GEN}
+    assert [sprint_gen.current(q) for q in (old, seen_old, new, dropped)] == [False, True, True, False]
+
+
 def test_a_blind_check_must_agree_on_the_pattern_examples_and_difficulty():
     q = {'pattern': 'sliding_window', 'difficulty': 'Medium'}
-    good = {'pattern': 'Sliding window', 'also': ['Two pointers', 'Bogus'], 'difficulty': 'Hard',
+    good = {'pattern': 'Sliding window', 'also': ['Two pointers', 'Bogus', 'Sliding window'], 'difficulty': 'Medium',
             'examples': [{'n': 1, 'matches': True}, {'n': 2, 'matches': True}], 'well_posed': True, 'issues': []}
     assert sprint_gen.check(q, good) == (True, [], ['two_pointers'])
     ok, problems, _ = sprint_gen.check(q, {**good, 'pattern': 'Two pointers'})
@@ -170,6 +183,9 @@ def test_a_blind_check_must_agree_on_the_pattern_examples_and_difficulty():
     ok, problems, _ = sprint_gen.check(q, {**good, 'examples': [{'n': 1, 'matches': True}, {'n': 2, 'matches': False}]})
     assert not ok and 'example 2' in problems[0]
     assert not sprint_gen.check({**q, 'difficulty': 'Easy'}, good)[0]
+    ok, problems, _ = sprint_gen.check(q, {**good, 'difficulty': 'Hard'})    # harder than its label fails
+    assert not ok and 'too hard' in problems[0]
+    assert sprint_gen.check(q, {**good, 'difficulty': 'Easy'})[0]           # a step easier is fine
     assert not sprint_gen.check(q, {**good, 'well_posed': False, 'issues': ['k may be 0']})[0]
 
 
@@ -209,7 +225,7 @@ async def test_a_block_opened_while_it_was_written_is_followed_by_the_next(monke
         n = len(written)
         written.append(spec['block'])
         q = {'id': f'q{n}', 'key': f'ai:q{n}', 'pattern': spec['pattern'], 'block': spec['block'], 'title': f'T{n}',
-             'difficulty': spec['difficulty'], 'created_at': n, 'seen_at': None, 'status': 'ready'}
+             'difficulty': spec['difficulty'], 'created_at': n, 'seen_at': None, 'status': 'ready', 'gen': sprint_gen.GEN}
         if n == 0:
             q['seen_at'] = 1.0       # the learner opened the first block before it was finished
         return q

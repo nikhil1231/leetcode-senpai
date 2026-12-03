@@ -3214,7 +3214,7 @@ def _seed_ai(store, qid="sq_1", category="Trees", seen=None):
         "kind": "ai_question", "id": qid, "key": "ai:" + qid, "status": "ready", "source": "ai", "category": category,
         "block": "trees-1", "difficulty": "Medium", "title": "Orchard Paths", "statement_html": "<p>Orchard</p>",
         "signal": "Every node's answer depends on its path from the root.", "accepted": [category, "Graphs"],
-        "tags": ["Tree"], "created_at": 1, "seen_at": seen})
+        "tags": ["Tree"], "created_at": 1, "seen_at": seen, "gen": 2})   # no pattern: a record from before patterns
 
 
 def test_sprint_setup_lists_patterns_pools_and_ai_state(client, monkeypatch):

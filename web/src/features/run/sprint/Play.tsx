@@ -121,9 +121,9 @@ export function SprintPlay({ rep, index, total, answers, statement, patterns, se
                 {groups.map((g) => (
                   <div key={g.group} className="sp-pick-group">
                     <span className="sp-pick-group-name">{g.group}</span>
-                    {g.items.map(({ pattern: p, index: i }) => (
+                    <div className="sp-pick-items">{g.items.map(({ pattern: p, index: i }) => (
                       <button key={p.id} type="button" role="radio" aria-checked={category === p.id} className={category === p.id ? "sel" : ""} title={p.about}
-                        onClick={() => { setCategory(p.id); whyRef.current?.focus(); }}><kbd>{keyFor(i)}</kbd>{p.label}</button>))}
+                        onClick={() => { setCategory(p.id); whyRef.current?.focus(); }}><kbd>{keyFor(i)}</kbd>{p.label}</button>))}</div>
                   </div>))}
               </div>
               <label className="sp-label" htmlFor="sprint-why">What gave it away <span className="sp-muted">optional</span></label>

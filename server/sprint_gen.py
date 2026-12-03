@@ -13,9 +13,16 @@ row stop the block. Records live under tracks/sprint_ai (`pattern`, and its home
 patterns have only the category and count under its own pattern); sprint.needs_block decides when a pattern gets a
 new block.
 
+Questions should read like LeetCode's own: mostly a plain "given an array nums" statement, a short one, and only as
+hard as the label says. Each one gets a framing (FRAMES, rotated through a block) so a block does not settle into one
+story world, the prose before the examples is capped, and the checker rejecting a question as harder than its label
+fails it. GEN versions the writing rules: an unseen question written under older rules is no longer served (it stays
+stored), so a change here refills the pool.
+
 Generation never blocks a round: rounds use whatever is ready and fill the rest with real problems."""
 import asyncio
 import logging
+import re
 import secrets
 import time
 
@@ -31,6 +38,20 @@ TRACK = 'sprint_ai'
 PARALLEL = 2
 MAX_FAILURES = 3
 MAX_BLOCKS = 3
+GEN = 2
+PROSE_LIMIT = 700       # characters of statement before Example 1
+
+# How a question is framed, rotated through a block. Plain statements come up most, as they do on LeetCode.
+FRAMES = [
+    "Plain: no story. Talk directly about the input, as most LeetCode problems do (\"Given an integer array nums...\", "
+    "\"You are given a string s...\", \"Given the root of a binary tree...\").",
+    "A short software setting in one sentence (requests to a server, log lines, deploys, a cache, user sessions), then "
+    "straight to the input.",
+    "Plain: no story. Talk directly about the input.",
+    "A short everyday setting in one sentence (trains, a shop, a calendar, a delivery route, a game board), then "
+    "straight to the input.",
+    "Plain: no story. Talk directly about the input.",
+]
 
 _busy: set = set()      # (uid, pattern) being written
 _sem = None
@@ -58,8 +79,13 @@ def _lock():
     return _sem
 
 
+def current(q):
+    """Servable under today's writing rules: written under them, or already seen (kept so a missed one can return)."""
+    return q.get('status') != 'discarded' and ((q.get('gen') or 1) >= GEN or bool(q.get('seen_at')))
+
+
 def questions(store):
-    return [q for q in store.list_track_records(TRACK) if q.get('status') != 'discarded']
+    return [q for q in store.list_track_records(TRACK) if current(q)]
 
 
 def generating(uid):
@@ -87,7 +113,9 @@ def writer_prompt(spec):
     pat = P.BY_ID[spec['pattern']]
     parts = [
         f"Write one {spec['difficulty']} problem whose intended solution uses the pattern \"{pat['label']}\" "
-        f"({pat['about']})",
+        f"({pat['about']}) in its standard form.",
+        f"Framing: {spec.get('frame') or FRAMES[0]} Keep the statement before the examples to three or four short "
+        "sentences. No themed worlds of museums, galleries, lanterns, kilns, workshops, chimes or printing.",
         f"The patterns a reader chooses from are:\n{_pattern_list()}\nMake \"{pat['label']}\" clearly the best fit, so a "
         "strong candidate would not reasonably pick another one first.",
         "Do not name the technique or its data structure anywhere in the title or statement (no 'sliding window', 'two "
@@ -96,9 +124,13 @@ def writer_prompt(spec):
         "'union find', 'monotonic', 'bitmask', 'hash map' and so on). Signal it through the input shape, the "
         "constraints and what is asked.",
         f"Difficulty {spec['difficulty']} means what it means on LeetCode: "
-        + {'Easy': 'one standard idea applied directly, small reasoning steps.',
-           'Medium': 'a standard technique with a twist or a non-obvious state to track.',
-           'Hard': 'a technique combined with a second idea, or a demanding invariant, within tight constraints.'}[spec['difficulty']],
+        + {'Easy': "the textbook use of the pattern, which someone who has learnt it spots within a few seconds "
+                   "(the level of Two Sum, Valid Parentheses or Climbing Stairs).",
+           'Medium': "a typical LeetCode Medium: the pattern in its usual form with one extra thing to track. No "
+                     "reductions, virtual nodes, second techniques or arithmetic traps (the level of Daily "
+                     "Temperatures, Koko Eating Bananas or Course Schedule).",
+           'Hard': 'a technique combined with a second idea, or a demanding invariant, within tight constraints.'}[spec['difficulty']]
+        + " Do not make it harder than that.",
     ]
     if spec.get('avoid'):
         parts.append('Do not reuse these problems or their scenarios: ' + '; '.join(spec['avoid']) + '.')
@@ -110,7 +142,8 @@ def writer_prompt(spec):
         "<sub>: what to compute and the function signature in words, then <p><strong>Example 1:</strong></p> and "
         "<p><strong>Example 2:</strong></p> (a third is fine), each a <pre> with Input:, Output: and a short "
         "Explanation:, then <p><strong>Constraints:</strong></p> as a <ul> of <code> bounds. The constraints must make "
-        "the intended complexity necessary (a brute force should be too slow where that matters).",
+        "the intended complexity necessary (a brute force should be too slow where that matters). Short, ordinary "
+        "variable names (nums, s, grid, edges, k).",
         "",
         "Reply with JSON keys: \"title\" (a few words, LeetCode style, not naming the technique), \"statement_html\", "
         "\"signal\" (one or two sentences for the reader after they answer: the clue in this statement that points at "
@@ -135,7 +168,7 @@ def assemble(spec, data, model):
         'signal': str(data.get('signal') or '').strip()[:600], 'approach': str(data.get('approach') or '').strip()[:800],
         'complexity': str(data.get('complexity') or '').strip()[:160],
         'tags': [str(t)[:40] for t in (data.get('tags') or [])][:4],
-        'created_at': time.time(), 'seen_at': None, 'model': model,
+        'created_at': time.time(), 'seen_at': None, 'model': model, 'gen': GEN,
     }
 
 
@@ -151,6 +184,9 @@ def structure_problems(title, html, spec):
         out.append('the statement needs Example 1 and Example 2')
     if 'constraints' not in lower:
         out.append('the statement has no Constraints section')
+    prose = len(re.sub(r'<[^>]+>', '', html[:lower.find('example 1')] if 'example 1' in lower else ''))
+    if prose > PROSE_LIMIT:
+        out.append(f'the description before the examples is {prose} characters; keep it under {PROSE_LIMIT}')
     leak = S.LEAK.search(title) or S.LEAK.search(html)
     if leak:
         out.append(f'"{leak.group(0)}" names the technique')
@@ -190,9 +226,9 @@ def check(q, reply):
                         + ' gives a different output when worked from its input')
     if not reply.get('well_posed'):
         problems.append('not well posed: ' + ('; '.join(map(str, reply.get('issues') or [])) or 'no reason given'))
-    want, got = S.DIFFICULTIES.index(q['difficulty']), reply.get('difficulty')
-    if got in S.DIFFICULTIES and abs(S.DIFFICULTIES.index(got) - want) > 1:
-        problems.append(f'it reads as {got}, not {q["difficulty"]}')
+    level, rated = S.DIFFICULTIES.index(q['difficulty']), reply.get('difficulty')
+    if rated in S.DIFFICULTIES and not 0 <= level - S.DIFFICULTIES.index(rated) <= 1:
+        problems.append(f'it reads as {rated}, not {q["difficulty"]}' + (' (too hard: simplify it)' if S.DIFFICULTIES.index(rated) > level else ''))
     also = [p for p in dict.fromkeys(map(P.resolve, reply.get('also') or [])) if p and p != want]
     return not problems, problems, also
 
@@ -227,12 +263,12 @@ def make(spec):
 
 
 # ---- the block queue ------------------------------------------------------------------------------------------------
-def _spec(store, pattern, difficulty, block, catalog_titles):
+def _spec(store, pattern, difficulty, block, catalog_titles, index=0):
     qs = [q for q in store.list_track_records(TRACK) if S.pattern_of(q) == pattern]
     recent = sorted(qs, key=lambda q: -(q.get('created_at') or 0))
     discarded = [f"{q['title']}: {q.get('discard_reason') or 'reported as a poor question'}"
                  for q in recent if q.get('status') == 'discarded'][:4]
-    return {'pattern': pattern, 'difficulty': difficulty, 'block': block,
+    return {'pattern': pattern, 'difficulty': difficulty, 'block': block, 'frame': FRAMES[index % len(FRAMES)],
             'avoid': [q['title'] for q in recent[:15]] + catalog_titles[:25],
             'taken_titles': [q['title'] for q in qs] + catalog_titles, 'discarded': discarded}
 
@@ -257,11 +293,11 @@ async def _write_one_block(uid, store, pattern, difficulties, catalog_titles):
     """-> True when at least one question was written."""
     block = S.next_block_id(pattern, store.list_track_records(TRACK))
     failures = written = 0
-    for difficulty in S.block_difficulties(difficulties):
+    for index, difficulty in enumerate(S.block_difficulties(difficulties)):
         if failures >= MAX_FAILURES:
             break
         async with _lock():
-            spec = _spec(store, pattern, difficulty, block, catalog_titles)
+            spec = _spec(store, pattern, difficulty, block, catalog_titles, index)
             try:
                 q = await asyncio.to_thread(make, spec)
             except Exception as e:   # logged and counted, never served

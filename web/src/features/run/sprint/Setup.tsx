@@ -55,15 +55,16 @@ export function SprintSetup({ data, prefs, onChange, onStart, starting }: { data
             <button type="button" className="sp-link" onClick={() => onChange({ ...prefs, patterns: weak })} aria-label="Weakest 5" title={names(weak).join(", ")}>Weakest 5</button>
           </span></div>
         <div className="sp-groups">{grouped(data.patterns).map((g) => (
-          <div key={g.group} role="group" aria-label={g.group}>
+          <div key={g.group} className="sp-group" role="group" aria-label={g.group}>
             <span className="sp-group-name">{g.group}</span>
             <div className="sp-cats">{g.items.map(({ pattern: c }) => {
               const n = prefs.difficulties.reduce((m, d) => m + (c.pool[d] || 0), 0);
               const on = selected.has(c.id);
               return (
-                <button key={c.id} type="button" aria-pressed={on} title={c.about} aria-label={`${c.label}: ${c.answered ? `${c.correct} of ${c.answered} right lately` : "new"}, ${n} problems`} className={`sp-cat${on ? " sel" : ""}${n ? "" : " is-empty"}`} onClick={() => toggle(c.id)}>
+                <button key={c.id} type="button" aria-pressed={on} title={`${c.about}\n${c.answered ? `${c.correct} of ${c.answered} right lately` : "New"}, ${n.toLocaleString()} problems`} aria-label={`${c.label}: ${c.answered ? `${c.correct} of ${c.answered} right lately` : "new"}, ${n} problems`} className={`sp-cat${on ? " sel" : ""}${n ? "" : " is-empty"}`} onClick={() => toggle(c.id)}>
                   <span className="sp-cat-name">{c.label}</span>
-                  <span className="sp-cat-meta">{c.answered ? <span title="Correct in recent sprints">{c.correct}/{c.answered} right</span> : <span>new</span>}<span>{n.toLocaleString()} problems</span></span>
+                  <span className="sp-cat-meta" title={`${c.answered ? `${c.correct} of ${c.answered} right in recent sprints` : "Not answered yet"}, ${n.toLocaleString()} problems`}>
+                    {c.answered ? `${c.correct}/${c.answered}` : "new"} · {n.toLocaleString()}</span>
                   {c.answered > 0 && <span className="sp-cat-bar" aria-hidden="true"><i style={{ width: `${Math.round((100 * c.correct) / c.answered)}%` }} /></span>}
                 </button>);
             })}</div>

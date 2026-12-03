@@ -1590,7 +1590,6 @@ body.has-active-session .topic-start, body.has-active-session .topic-recall { di
 .grading-text { color: var(--muted); font-size: 13px; animation: gradetext 1.5s var(--ease) infinite; }
 @keyframes gradetext { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
 
-.overlay-card.sprint-wide { width: min(1180px, 96vw); }
 
 /* ---------------------------------------------------------------------------
    14. Detail / mock / playbook / settings
