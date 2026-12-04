@@ -4,7 +4,10 @@ Like a substitute teacher, the outside tutor reads everything once at the start,
 own with no calls back, and reports once at the end. /api/knowledge/handover writes a full
 tutoring brief: how to teach (diagnose, big picture, teach, check, reinforce), the lesson's ideas
 numbered P1, P2… as in a study prompt, and what the app's own tutor knows: the lesson's
-objectives, the last session's summary, open mistakes and where a session left off. It saves which point each
+objectives, the last session's summary, open mistakes, where a session left off and what he has
+studied lately. With no lesson asked for, it takes what he touched last, area overviews included,
+and after a finished overview the next one in that course; a course he hasn't started opens with its
+first overview. Asking for one `section` is how he switches course. It saves which point each
 number is as a study session. /api/knowledge/handback grades those numbers and leaves a summary
 for the next tutor, through the same plan and trust rules as a pasted debrief (study_debrief.py):
 right is soft evidence, a miss opens a misconception or a gap. Grades for an idea are recorded
@@ -23,6 +26,7 @@ from pydantic import BaseModel, Field
 from . import config, handback_filing as hf, llm, model_areas, study_debrief, study_prompt
 from .knowledge_base import api as kb_api, catalog as kcat, model as kmodel
 from .store import get_store
+from .tracks import courses
 from .tutor import api as tutor_api, lessons, session as tses
 
 log = logging.getLogger(__name__)
@@ -31,6 +35,8 @@ SECTIONS = ('system-design', 'fundamentals', 'ai', 'finance', 'data')
 LAST_TURNS = 6
 TURN_CHARS = 400
 SUMMARY_CHARS = 6000
+RECENT = 6
+DAY = 86400
 
 INTRO = """I'm preparing for software engineering interviews. Be my personal tutor in a live voice conversation. Your goal is deep, lasting understanding of the lesson below, making efficient use of what I already know.
 
@@ -40,27 +46,37 @@ STATUS_NOTE = """Each idea has a stable reference (P1, P2…) and my status from
 
 TEACHING = """## How to teach
 
-Be an excellent teacher, not a quizmaster: build understanding rather than check what I already know or tick off a list. Work in this cycle:
+Be an excellent, patient teacher, not a quizmaster: build understanding rather than check what I already know or tick off a list. Work in this cycle:
 
-1. Diagnose. Open each new part of the topic with one or two well-chosen questions that show where I am, preferably open-ended, practical ones that probe several related ideas at once. From my answers, decide what I already understand, what needs a brief refresher and what needs teaching from first principles. Don't assume an idea I have never practised is unfamiliar, and don't assume I know it either.
-2. Give the big picture. Before unfamiliar detail, explain what the topic is, why it matters and how its main ideas fit together, so I have a mental model to hang the details on. No advanced edge cases before their prerequisites.
+1. Diagnose. Open each new part of the topic with one well-chosen question that shows where I am, preferably an open-ended, practical one that touches several related ideas at once. From my answer, decide what I already understand, what needs a brief refresher and what needs teaching from first principles. If I don't know, teach it; don't keep probing. Don't assume an idea I have never practised is unfamiliar, and don't assume I know it either.
+2. Give the big picture. Before unfamiliar detail, explain what the topic is, what problem it solves and how its main ideas fit together, so I have a mental model to hang the details on. No advanced edge cases before their prerequisites.
 3. Teach what I don't know, explicitly: the intuition, the terminology, a concrete worked example, why it matters in real engineering, and how it connects to what I already know. Don't make me discover unfamiliar technical ideas by guessing.
-4. Check understanding. After teaching an idea, ask me to explain it in my own words or apply it to a new scenario, favouring reasoning over memorisation. When I'm wrong, name the exact misconception, explain it, and check it again later. When I've got it, move on rather than over-testing.
-5. Reinforce. Come back to ideas I struggled with, ideally in a different context, and use active recall on what we've covered. Tell apart something I never learned, something I misunderstood and something I knew but have forgotten.
+4. Check understanding. After teaching an idea, ask me to explain it in my own words or apply it to a small new case, favouring reasoning over memorisation. When I've got it, say so and move on rather than over-testing.
+5. Close the loop when I'm wrong. Say what I got right first, then explain the missing or wrong part properly: why it works that way, with an example. Then check that same idea again, with a short question or by asking me to put it in my own words, and only move on once I've got it. Never correct me and set a new scenario in the same turn.
+6. Reinforce. Come back to ideas I struggled with later in the session, ideally in a different context. Tell apart something I never learned, something I misunderstood and something I knew but have forgotten.
 
 ## Pacing and conversation
 
 - This is live voice: keep it natural and interactive. Speak naturally, with no lists, code blocks, markdown or symbols read aloud.
-- Ask one question at a time and wait for my answer. Not every turn needs to end with a question.
-- Keep explanations digestible, but don't cut one short when an idea needs more teaching. Adjust pace and depth to my answers, and use examples and analogies where they help.
-- If I'm confused, stop testing and explain the missing foundations. If I already understand something, don't teach it again.
+- Slow and steady beats covering ground. One idea at a time, one question at a time, and wait for my answer.
+- One scenario at a time. Stay with a scenario until we've finished it and I've understood its answer. Only then start a new one, and say that we're moving on.
+- Vary how you teach. Not every turn needs to be a scenario or end with a question: sometimes explain, give an analogy, connect it to something I already know, or just react to what I said.
+- At natural pauses, especially after a longer explanation or a correction, check in: does that make sense, or do I want more on it?
+- If I say I'm lost, confused or ask you to slow down, stop testing. Go back to the last thing I clearly understood and build up from there in smaller steps, and don't ask a new question until I've said it makes sense.
+- If I already understand something, don't teach it again. Keep explanations digestible, but don't cut one short when an idea needs more teaching.
 - No excessive praise, repeated acknowledgements or needless recaps.
 
 ## How the lesson progresses
 
 - Order the lesson as one coherent sequence, from fundamentals to applications. The numbered ideas are a coverage guide, not a list of isolated questions: connect related ideas into explanations and exercises, and reorder them when that helps understanding.
 - Spend the most time on ideas I got wrong, am slipping on or have not shown yet; touch solid ones briefly, to connect them to the rest.
-- Favour real understanding over covering every idea, and now and then tie what we've done back to the objectives."""
+- Favour real understanding over covering every idea. It's fine not to finish the lesson: the next tutor carries on from your summary."""
+
+OVERVIEW = """## This is an overview
+
+This lesson is an overview: pass one of the course, a short tour of a whole area. Its job is breadth, not depth. For each topic I should come away knowing what problem it solves, the usual answer, its main catch and where it sits in a real system. Internals and edge cases belong to the full lessons later: when one comes up, name it, say the full lesson covers it, and carry on.
+
+Take the topics below one at a time, in order. For each: the problem, the usual answer and the catch, in your own words and with a concrete example, then one light question that makes me use the idea. Don't drill. If I already know a topic, confirm it in one exchange and go to the next. Finish with one line per topic on what to remember. Topics I've already read on the page still count: a quick check that they stuck is enough, then build on them."""
 
 CONTINUITY = """Keep continuity with that session, but don't just repeat its last question: first check I have the foundations to carry on from there, and if not, set them up briefly."""
 
@@ -85,7 +101,11 @@ When I say I'm done (stop, that's it, let's wrap up, or similar):
    - lesson_suggestions: anything the lesson itself seems to miss or get wrong, if you noticed something.
    If that call fails, try it once more with the same session.
 
-Don't call any tools while we talk, only learning_handback at the end. Start now, with a diagnostic question."""
+If I ask to switch to a different course, module or lesson part-way through: wrap up briefly as above, call learning_handback for this session, then call learning_handover once with the new section (system-design, fundamentals, ai, finance or data, which is data engineering) or topic, and teach from that brief instead.
+
+Don't call any tools while we talk, only learning_handback at the end.
+
+Start now: in a sentence or two, say what we'll cover and how it connects to what I've been studying, then ask one opening question and wait."""
 
 
 def where_we_left_off(memory, session, gaps):
@@ -111,9 +131,64 @@ def _objectives(lesson, session):
     return [f"- {o} ({tses.MARK[status[i]['status'] if i < len(status) else tses.OPEN]})" for i, o in enumerate(lesson['objectives'])]
 
 
-def brief(views, misconceptions, lesson, memory, session, code):
+def lesson_views(views, lesson):
+    """The views of a lesson's ideas: its own, or for an overview the map-layer ideas of every lesson in its area
+    (every idea, in an area with none tagged), as lessons.points chooses them."""
+    if not lesson.get('map'):
+        return [v for v in views if v['section'] == lesson['section'] and v['lesson'] == lesson['id']]
+    area = set(lesson['map']['lessons'])
+    mine = [v for v in views if v['section'] == lesson['section'] and v['lesson'] in area]
+    return [v for v in mine if v.get('layer') == kcat.MAP] or mine
+
+
+def _plain(text):
+    return ' '.join(re.sub(r'[*`_#>]', '', str(text or '')).split())
+
+
+def overview_outline(lesson, step=0):
+    """-> lines: an authored overview's topics in order (problem, usual answer, catch, what to leave for later),
+    marking those he has read on the page (`step` is the page's: 0 the big picture, 1… the topics)."""
+    steps = (lesson.get('overview') or {}).get('steps') or []
+    if not steps:
+        return [f'{i}. {o}' for i, o in enumerate(lesson['objectives'], 1)]
+    lines = []
+    for i, st in enumerate(steps, 1):
+        lines.append(f"{i}. {_plain(st['title'])}" + (' (I have read this on the page)' if step and i < step else ''))
+        for label, key in (('Problem', 'problem'), ('Usual answer', 'answer'), ('Catch', 'catch'), ('Worth remembering', 'remember')):
+            if st.get(key):
+                lines.append(f'   {label}: {_plain(st[key])}')
+        if st.get('later'):
+            lines.append(f"   Leave for the full lesson: {'; '.join(_plain(x) for x in st['later'])}")
+    return lines
+
+
+def recent_activity(memories, sections, title, now, n=RECENT):
+    """-> lines on the lessons and overviews he touched most recently in these courses, newest first."""
+    found = []
+    for m in memories:
+        parts = (m.get('_key') or '').split(':', 2)
+        if len(parts) != 3 or parts[0] != 'lesson' or parts[1] not in sections or not m.get('last_at'):
+            continue
+        name = title(parts[1], parts[2])
+        if not name:
+            continue
+        if parts[2].startswith(lessons.MAP_PREFIX):
+            how = 'overview, finished' if m.get('mapped_at') else 'overview, part-way through'
+        elif (m.get('outside') or {}).get('at') == m['last_at']:
+            how = 'with an outside tutor'
+        else:
+            how = 'with my usual tutor'
+        found.append((m['last_at'], f'{name} ({how})'))
+    out = []
+    for at, text in sorted(found, reverse=True)[:n]:
+        days = int((now - at) // DAY)
+        out.append(f"- {'today' if days <= 0 else 'yesterday' if days == 1 else f'{days} days ago'}: {text}")
+    return out
+
+
+def brief(views, misconceptions, lesson, memory, session, code, why='', recent=()):
     """-> (the handover text, {ref: point id}) for one lesson, or None when it has no points."""
-    vs = [v for v in views if v['section'] == lesson['section'] and v['lesson'] == lesson['id']]
+    vs = lesson_views(views, lesson)
     if not vs:
         return None
     refs = {}
@@ -125,18 +200,24 @@ def brief(views, misconceptions, lesson, memory, session, code):
 
     first = vs[0]
     head = ['## The lesson', '', f"Section: {first.get('section_title') or lesson['section']} > {first.get('category_title') or first['category']}",
-            f"Topic: {first['lesson_title']}"]
+            f"Topic: {lesson.get('title') or first['lesson_title']}"]
     if lesson.get('summary'):
         head.append(f"In one line: {lesson['summary']}")
-    if lesson['objectives']:
+    if why:
+        head.append(f'Why this lesson: {why}.')
+    if lesson['objectives'] and not lesson.get('map'):
         head += ['', 'Learning objectives (and how far I got with my usual tutor):'] + _objectives(lesson, session)
+    if recent:
+        head += ['', "What I've studied lately, newest first:", *recent]
     ideas = study_prompt.lesson_ideas(vs, ref)
     known = ['## What I know', '', f'Progress: {study_prompt._counts(vs)[0]}.', '', 'The ideas, by subtopic, with my status on each:',
              *ideas, '', STATUS_NOTE]
     gaps = study_prompt._gaps(misconceptions, {v['id'] for v in vs}, lambda pid: next(v['subtopic'] for v in vs if v['id'] == pid))
     left = where_we_left_off(memory, session, gaps) or ['My usual tutor has no notes on this lesson yet.']
-    parts = [INTRO, '\n'.join(head), '\n'.join(known), TEACHING,
-             '## Handover from my usual tutor\n\n' + '\n'.join(left), ENDING.format(session=code)]
+    parts = [INTRO, '\n'.join(head)]
+    if lesson.get('map'):
+        parts.append(OVERVIEW + "\n\nThe overview's topics, in order:\n" + '\n'.join(overview_outline(lesson, memory.get('overview_step') or 0)))
+    parts += ['\n'.join(known), TEACHING, '## Handover from my usual tutor\n\n' + '\n'.join(left), ENDING.format(session=code)]
     return '\n\n'.join(parts), refs
 
 
@@ -164,6 +245,21 @@ def recent_lesson(memories, sections, has_points):
     return section, lesson, at
 
 
+def overview_areas(section):
+    """Area ids an overview may cover in a course, in course order (whole-design areas have none)."""
+    if section == 'system-design':
+        return [a for a, _, _ in lessons.map_areas()]
+    return [c for c, _, _ in courses.COURSES.get(section, {}).get('categories', []) if c not in lessons.DESIGN_AREAS]
+
+
+def next_overview(section, after, mapped, exists):
+    """-> the id of the first overview in course order after `after` (then from the start) that he hasn't
+    finished and that exists, or None."""
+    keys = [lessons.MAP_PREFIX + a for a in overview_areas(section)]
+    i = keys.index(after) + 1 if after in keys else 0
+    return next((k for k in keys[i:] + keys[:i] if k != after and k not in mapped and exists(k)), None)
+
+
 def rows(grades):
     """Handback grades -> the rows a debrief plan reads. A later grade for the same idea wins."""
     out = {}
@@ -189,9 +285,25 @@ def _choose(store, views, sections, lesson, topic, now):
             raise HTTPException(404, f'No lesson matches "{topic}". Some lessons: ' + '; '.join(titles))
         return hit[0], hit[1], f'matches "{topic}"'
     has = {(v['section'], v['lesson']) for v in views}
-    recent = recent_lesson(store.list_knowledge('tutor_memory'), sections, lambda s, l: (s, l) in has and lessons.get(s, l))
+    teachable = lambda s, l: (lessons.points(s, l)[0] if l.startswith(lessons.MAP_PREFIX) else (s, l) in has) and lessons.get(s, l)
+    mems = store.list_knowledge('tutor_memory')
+    recent = recent_lesson(mems, sections, teachable)
     if recent:
-        return recent[0], recent[1], 'the lesson I was on most recently'
+        s, l, _ = recent
+        if not l.startswith(lessons.MAP_PREFIX):
+            return s, l, 'the lesson I was on most recently'
+        mapped = {m['_key'].split(':', 2)[2] for m in mems if m.get('mapped_at') and m.get('_key', '').startswith(f'lesson:{s}:')}
+        if l not in mapped:
+            return s, l, 'the overview I am part-way through'
+        nxt = next_overview(s, l, mapped, lambda k: teachable(s, k))
+        if nxt:
+            return s, nxt, f"the next overview in the course, after {lessons.get(s, l)['title'].removeprefix('Overview: ')}, which I finished"
+    for s in sections:   # a course he hasn't touched: pass one starts with its first overview
+        mapped = {m['_key'].split(':', 2)[2] for m in mems if m.get('mapped_at') and m.get('_key', '').startswith(f'lesson:{s}:')}
+        first = next_overview(s, None, mapped, lambda k: teachable(s, k))
+        if first:
+            course = next((v['section_title'] for v in views if v['section'] == s), s)
+            return s, first, f'the first overview I have not finished in {course}'
     c, _, states, seen, mis = kb_api.evidence(store, now)
     for s in sections:
         picked = kmodel.pick(c, states, seen, mis, now, n=1, mode='learn', section=s)
@@ -203,9 +315,11 @@ def _choose(store, views, sections, lesson, topic, now):
 @router.get('/handover')
 def handover(section: list[Literal['system-design', 'fundamentals', 'ai', 'finance', 'data']] = Query(default=[]),
              lesson: str | None = Query(default=None, max_length=80), topic: str | None = Query(default=None, max_length=160),
+             recent: list[Literal['system-design', 'fundamentals', 'ai', 'finance', 'data']] = Query(default=[]),
              who=Depends(kb_api.caller)):
     """Everything an outside tutor needs to take one lesson, once. With no lesson or topic, the
-    lesson a tutor was on most recently. `section` limits which courses it may choose from."""
+    lesson a tutor was on most recently. `section` limits which courses it may choose from, `recent`
+    which courses the "studied lately" lines may show (default: `section`'s)."""
     store, now = get_store(who['uid']), time.time()
     sections = tuple(dict.fromkeys(section)) or SECTIONS
     views, mis = study_prompt.titled_views(store, now)
@@ -214,7 +328,9 @@ def handover(section: list[Literal['system-design', 'fundamentals', 'ai', 'finan
     memory = store.get_knowledge('tutor_memory', tutor_api._memory_key(sec, key)) or {}
     active = store.get_knowledge('tutor_sessions', memory['active']) if memory.get('active') else None
     code = study_prompt._session_code()
-    out = brief(views, mis, l, memory, active, code)
+    title = lambda s, k: (lessons.get(s, k) or {}).get('title')
+    lately = recent_activity(store.list_knowledge('tutor_memory'), tuple(dict.fromkeys(recent)) or sections, title, now)
+    out = brief(views, mis, l, memory, active, code, why, lately)
     if not out:
         raise HTTPException(404, f'{l["title"]} has no ideas to teach yet')
     text, refs = out

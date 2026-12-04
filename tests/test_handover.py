@@ -112,10 +112,72 @@ def test_handover_then_handback_records_once_and_tells_the_app_tutor(client):
 def test_handover_choices_and_errors(client):
     http, _ = client
     first = http.get('/api/knowledge/handover', params={'section': 'system-design'}).json()
-    assert first['chosen'] == 'what to learn next' and lessons.get('system-design', first['lesson'])
+    assert first['lesson'] == 'map-' + ho.overview_areas('system-design')[0] and first['chosen'].startswith('the first overview')
     by_topic = http.get('/api/knowledge/handover', params={'topic': 'cache-aside'}).json()
     assert by_topic['lesson'] == 'cache-aside'
     assert http.get('/api/knowledge/handover', params={'topic': 'zzqq nothing'}).status_code == 404
     assert http.get('/api/knowledge/handover', params={'lesson': 'cache-aside', 'section': 'ai'}).status_code == 404
     assert http.post('/api/knowledge/handback', json={'session': 'zzzzzz', 'grades': []}).status_code == 404
     assert http.get('/api/knowledge/handover/zzzzzz').status_code == 404
+
+
+def test_an_overview_brief_teaches_breadth_from_its_outline_with_recent_study():
+    ov = {'section': 'system-design', 'id': 'map-c1', 'title': 'Overview: Cat c1', 'summary': '', 'objectives': ['x'],
+          'map': {'area': 'c1', 'lessons': ['a', 'b']},
+          'overview': {'steps': [{'title': 'Cache **reads**', 'problem': 'DB slow', 'answer': 'Cache aside', 'catch': 'Stale data',
+                                  'later': ['Stampedes']}, {'title': 'Edges', 'problem': 'p'}]}}
+    views = [{**x, 'layer': 1 if x['id'] != 'a2' else 2} for x in VIEWS]
+    text, refs = ho.brief(views, [], ov, {'overview_step': 2}, None, 'x', why='the overview I am part-way through',
+                          recent=['- today: Overview: Cat c1 (overview, part-way through)'])
+    assert set(refs.values()) == {'a1', 'b1'}   # map-layer ideas across the area's lessons
+    assert 'Topic: Overview: Cat c1' in text and 'Why this lesson: the overview I am part-way through.' in text
+    assert "What I've studied lately, newest first:\n- today:" in text and '## This is an overview' in text
+    assert '1. Cache reads (I have read this on the page)\n   Problem: DB slow\n   Usual answer: Cache aside\n   Catch: Stale data\n' \
+           '   Leave for the full lesson: Stampedes\n2. Edges\n' in text
+    assert 'Learning objectives' not in text
+    assert 'Never correct me and set a new scenario in the same turn' in text and 'One scenario at a time' in text
+
+
+def test_recent_activity_names_overviews_and_lessons_newest_first():
+    now = 10 * ho.DAY
+    mems = [{'_key': 'lesson:system-design:a', 'last_at': now - 3 * ho.DAY},
+            {'_key': 'lesson:system-design:map-c1', 'last_at': now - 100, 'overview_step': 3},
+            {'_key': 'lesson:system-design:map-c2', 'last_at': now - ho.DAY - 5, 'mapped_at': 1},
+            {'_key': 'lesson:ai:z', 'last_at': now}, {'_key': 'lesson:system-design:gone', 'last_at': now}]
+    title = lambda s, k: None if k == 'gone' else k.upper()
+    assert ho.recent_activity(mems, ('system-design',), title, now) == [
+        '- today: MAP-C1 (overview, part-way through)', '- yesterday: MAP-C2 (overview, finished)', '- 3 days ago: A (with my usual tutor)']
+
+
+def test_next_overview_skips_finished_ones_and_wraps_round():
+    areas = ['map-' + a for a in ho.overview_areas('system-design')]
+    assert ho.next_overview('system-design', areas[0], {areas[0], areas[1]}, lambda k: True) == areas[2]
+    assert ho.next_overview('system-design', areas[-1], {areas[-1]}, lambda k: True) == areas[0]
+    assert ho.next_overview('system-design', areas[0], set(areas), lambda k: True) is None
+
+
+def test_handover_follows_the_overviews_not_an_old_lesson(client):
+    http, store = client
+    store.put_knowledge('tutor_memory', 'lesson:system-design:cache-aside', {'last_at': 100, 'summary': 'Old lesson.'})
+    store.put_knowledge('tutor_memory', 'lesson:system-design:map-caching', {'last_at': 200, 'overview_step': 3})
+    h = http.get('/api/knowledge/handover', params={'section': 'system-design'}).json()
+    assert h['lesson'] == 'map-caching' and h['chosen'] == 'the overview I am part-way through' and h['ideas'] > 0
+    assert '## This is an overview' in h['brief'] and '(I have read this on the page)' in h['brief']
+    assert "What I've studied lately" in h['brief'] and 'Cache-aside' in h['brief']
+
+    store.put_knowledge('tutor_memory', 'lesson:system-design:map-caching', {'last_at': 200, 'overview_step': 9, 'mapped_at': 200})
+    h = http.get('/api/knowledge/handover', params={'section': 'system-design'}).json()
+    areas = ['map-' + a for a in ho.overview_areas('system-design')]
+    assert h['lesson'] == areas[areas.index('map-caching') + 1] and h['chosen'].startswith('the next overview in the course')
+
+
+def test_switching_course_starts_its_first_overview_and_keeps_recent_study_from_the_others(client):
+    http, store = client
+    store.put_knowledge('tutor_memory', 'lesson:finance:map-ledgers', {'last_at': 200, 'overview_step': 9, 'mapped_at': 200})
+    h = http.get('/api/knowledge/handover', params={'section': 'data', 'recent': ['finance', 'data']}).json()
+    assert h['section'] == 'data' and h['lesson'] == 'map-' + ho.overview_areas('data')[0]
+    assert h['chosen'].startswith('the first overview I have not finished in ')
+    assert 'Overview: Ledgers and financial state (overview, finished)' in h['brief']
+    assert 'call learning_handover once with the new section' in h['brief']
+    alone = http.get('/api/knowledge/handover', params={'section': 'data'}).json()
+    assert 'Ledgers' not in alone['brief']   # recent study defaults to the courses asked for
