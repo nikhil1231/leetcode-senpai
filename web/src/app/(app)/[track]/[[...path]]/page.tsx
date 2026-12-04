@@ -3,7 +3,7 @@ import { CodingPage } from "@/features/coding/CodingPage";
 import { ExperiencePage } from "@/features/experience/ExperiencePage";
 import { TrackRoute } from "@/features/legacy-routes/TrackRoute";
 
-const TRACKS = ["fundamentals", "ai", "experience", "practical", "finance"];
+const TRACKS = ["fundamentals", "ai", "experience", "practical", "finance", "data"];
 
 export default async function Page({ params }: { params: Promise<{ track: string; path?: string[] }> }) {
   const { track, path = [] } = await params;

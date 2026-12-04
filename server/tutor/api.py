@@ -134,7 +134,7 @@ def overview(store=Depends(store_for)):
 
 
 @router.get('/next')
-def next_step(section: Literal['system-design', 'fundamentals', 'ai', 'finance'], store=Depends(store_for)):
+def next_step(section: Literal['system-design', 'fundamentals', 'ai', 'finance', 'data'], store=Depends(store_for)):
     """The one thing to do next in a section, chosen from what you know, with two alternatives.
 
     Works without the model: the choice is deterministic; with it, lessons go through the tutor.
@@ -238,7 +238,7 @@ def _next_level(store):
     return None
 
 
-Section = Literal['system-design', 'fundamentals', 'ai', 'finance']
+Section = Literal['system-design', 'fundamentals', 'ai', 'finance', 'data']
 
 
 @router.get('/map/{area}')
@@ -391,7 +391,7 @@ def _next_from(store, section, lesson):
 
 
 class Start(BaseModel):
-    section: Literal['system-design', 'fundamentals', 'ai', 'finance']
+    section: Literal['system-design', 'fundamentals', 'ai', 'finance', 'data']
     lesson: str = Field(max_length=80)
     mode: Literal['teach', 'explain', 'critique', 'war-room', 'interview', 'cv', 'review'] = 'teach'
     key: str = Field(pattern=KEY, description='Client-made session id: a retried start opens the same session.')

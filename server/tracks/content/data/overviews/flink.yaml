@@ -1,0 +1,124 @@
+# The overview of the Flink area of the Data Engineering course. Format and rules: server/tutor/overviews.py and the
+# system design overviews (server/system_design_lessons/overviews/storage.yaml). Copy follows the Writing rules in CLAUDE.md.
+area: flink
+title: Stream processing with Flink
+minutes: 30
+intro: |
+  This tour covers the four topics in this area, one short step each. Every step follows the same pattern: a problem at Ripple, the usual answer, its main drawback, and one fact worth keeping. Each step has something to try and ends with a quick check.
+
+  Ripple uses Flink for merchant metrics, fraud features and enrichment, reading from Kafka and writing to databases, Kafka and the lakehouse. This area covers how a job runs and slows down, how it handles time, how it keeps state through failures, and the patterns most jobs are made of. The System Design lesson on stream processing is the background; the full lessons go further.
+picture:
+  title: A merchant-metrics job
+  plain: true
+  nodes:
+    - {id: kafka, label: 'Kafka: payments', kind: stream, x: 0, y: 1, note: '24 partitions'}
+    - {id: src, label: 'Source + parse (chained)', kind: worker, x: 1, y: 1, note: 'assigns watermarks'}
+    - {id: win, label: 'keyBy merchant, 1-min window', kind: worker, x: 2, y: 1, note: 'keyed state'}
+    - {id: sink, label: 'Sink: upsert to Postgres', kind: worker, x: 3, y: 1, note: 'batched writes'}
+    - {id: s3, label: 'Checkpoints in S3', kind: storage, x: 2, y: 2, note: 'state + offsets'}
+    - {id: jm, label: JobManager, kind: service, x: 2, y: 0, note: 'schedules, triggers checkpoints'}
+  edges:
+    - [kafka, src]
+    - [src, win]
+    - [win, sink]
+    - [win, s3]
+    - [jm, win]
+  paths:
+    - label: One payment through the job
+      steps:
+        - [kafka, src, 'A source subtask reads the payment and the watermark generator tracks the highest event time minus 10 s (step 2).']
+        - [src, win, 'keyBy sends it over the network to the subtask that owns its merchant''s key group (step 1).']
+        - [win, sink, 'When the watermark passes the end of the minute, the window fires its count and sum (step 2).']
+    - label: A checkpoint
+      steps:
+        - [jm, win, 'The JobManager starts checkpoint 42; sources record their offsets and send a barrier downstream (step 3).']
+        - [win, s3, 'Each operator snapshots its state when the barrier arrives on all inputs, and uploads it (step 3).']
+picture_note: |
+  Press a path to follow a record or a checkpoint. Records flow left to right; barriers flow with them; state is snapshotted to object storage.
+steps:
+  - lesson: flink-dataflow
+    title: How a Flink job runs
+    minutes: 7
+    problem: |
+      Ripple's merchant-metrics job fell 20 minutes behind. Doubling its parallelism changed nothing.
+    answer: |
+      The **JobManager** schedules **subtasks** of each operator into **slots** on **TaskManagers**. One-to-one operators are **chained** into one thread; **keyBy** sends each record to the subtask owning its **key group**, whose count is the max parallelism.
+
+      **Credit-based flow control** means a slow operator makes everything upstream wait instead of buffering without limit. In the UI, follow **backpressured** operators downstream to the first **busy** one: that's the bottleneck.
+    catch: |
+      Parallelism only helps when work spreads across keys. A hot key's records all go to one subtask; pre-aggregation or salting is the fix. And max parallelism is fixed for the life of the job's state.
+    remember: |
+      The first busy operator is the bottleneck; backpressured ones are only waiting.
+    use: flink-dataflow/b1
+    check: flink-dataflow/b2
+    later: [Slot sharing, Batching sinks, Flame graphs, Source parallelism and partitions]
+    recap: Subtasks in slots, chaining and keyBy, backpressure upstream, and finding the first busy operator.
+
+  - lesson: flink-time
+    title: Event time, watermarks and windows
+    minutes: 8
+    problem: |
+      Ripple's per-minute card spend dashboard froze for 40 minutes because one Kafka partition stopped receiving events.
+    answer: |
+      **Event-time** windows give the same result live or replayed. A **watermark** of t says no events at or before t are expected; with **bounded out-of-orderness** it trails the highest event time by a bound. A window fires when the watermark passes its end.
+
+      **Allowed lateness** keeps state so stragglers update the result, and a **side output** catches events later still.
+    catch: |
+      An operator's watermark is the **minimum** of its inputs, so one idle partition freezes every window; `withIdleness` fixes it. And the bound is a latency cost on every result.
+    remember: |
+      Watermarks are a minimum across inputs; mark idle sources.
+    use: flink-time/b1
+    check: flink-time/b3
+    later: [Watermark alignment, Session and sliding windows, Upserting late corrections, numLateRecordsDropped]
+    recap: Event time with watermarks, the bound as a latency trade, lateness and side outputs, idleness.
+
+  - lesson: flink-state
+    title: State, checkpoints and exactly-once
+    minutes: 8
+    problem: |
+      Ripple's fraud job, with 400 GB of state, had checkpoints that took eleven minutes and timed out, which stalled its transactional Kafka output.
+    answer: |
+      Keyed state lives on the heap or in **RocksDB**. **Checkpoints** send **barriers** through the stream; each operator snapshots its state when they've arrived on every input (alignment), and sources record offsets. Recovery restores the last checkpoint and rewinds the sources.
+
+      **Incremental** checkpoints upload only changed RocksDB files; **unaligned** checkpoints stop backpressure from delaying barriers.
+    catch: |
+      Exactly-once state isn't exactly-once output. Two-phase-commit sinks publish only when a checkpoint completes, so output lags by the interval, and the Kafka transaction timeout must exceed the worst checkpoint.
+    remember: |
+      Incremental for big state, unaligned for backpressure, uid on every stateful operator.
+    use: flink-state/b1
+    check: flink-state/b3
+    later: [State TTL, Savepoints and rescaling, The changelog backend, Checkpoint interval trade-offs]
+    recap: Barriers and alignment, incremental and unaligned checkpoints, savepoints with uids, two-phase-commit sinks.
+
+  - lesson: flink-patterns
+    title: Joins, dedup and enrichment
+    minutes: 7
+    problem: |
+      A one-line Flink SQL join of payments to refunds grew to 2 TB of state in three weeks.
+    answer: |
+      Pick the join by its state: **regular** joins keep both sides forever, **interval** joins only a time range, **temporal** joins the version of a table valid at each row's event time, and **lookup** joins query an external table on arrival.
+
+      **ROW_NUMBER** keep-first deduplicates (with state TTL); a non-windowed GROUP BY produces a **changelog** that needs an upsert sink.
+    catch: |
+      Lookup joins use whatever the database says at processing time, so a replay can give different answers. Temporal joins on a CDC topic are repeatable.
+    remember: |
+      Bound the state: interval joins and TTL.
+    use: flink-patterns/b4
+    check: flink-patterns/b1
+    later: [Top-N, Broadcast state for rules, Async I/O, CEP and MATCH_RECOGNIZE]
+    recap: Four joins chosen by state and semantics, ROW_NUMBER dedup, changelog sinks, and enrichment tools.
+finish:
+  check:
+    type: predict
+    prompt: |
+      A Flink job counts payments per merchant per minute in event time and writes to an exactly-once Kafka sink with 60-second checkpoints. One Kafka partition goes quiet for an hour, and the job has no idleness configured. What do read_committed consumers of the output see?
+    choices:
+      - No new windows, because the stuck watermark stops windows firing, even though checkpoints keep completing
+      - Every window on time, because checkpoints commit the output every minute
+      - Windows with only the busy partitions' events, fired on time
+      - Duplicates of earlier windows from repeated checkpoints
+    answer: 0
+    reveal: |
+      Checkpoints commit whatever has been produced, but windows only fire when the watermark passes their end, and the minimum across inputs is stuck at the quiet partition's last event. withIdleness takes the quiet partition out of the minimum.
+  text: |
+    That's the whole area. The full lessons go through each piece properly, and each should feel familiar now.

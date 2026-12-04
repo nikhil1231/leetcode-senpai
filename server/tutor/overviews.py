@@ -21,7 +21,7 @@ from ..system_design_curriculum import LESSONS as SD_LESSONS
 from ..tracks import courses
 
 SD = 'system-design'
-TRACKS = ('fundamentals', 'ai', 'finance')
+TRACKS = ('fundamentals', 'ai', 'finance', 'data')
 STEP_FIELDS = ('lesson', 'title', 'minutes', 'problem', 'answer', 'catch', 'remember', 'later', 'recap')
 
 

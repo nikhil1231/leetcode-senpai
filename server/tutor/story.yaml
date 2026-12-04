@@ -141,3 +141,9 @@ chapters:
     instruments: 'Kestrel starts trading perpetuals, futures and basis trades across its venues, and Ripple''s finance team wants every dollar of profit explained.'
     margin: Kestrel trades with leverage on every venue. Each one holds collateral against its positions, and will close them without asking if it runs short.
     custody: After an exchange collapse shakes the industry, Ripple's treasury wants to know where every dollar of Kestrel's money is, and proof that the ledger agrees with each source.
+  data:
+    kafka: 'Ripple''s events outgrow one Postgres table. Every click, payment and upload now goes through Kafka, and Priya wants to know exactly what it promises when a broker dies.'
+    flink: Ripple's fraud and live-analytics features need answers within seconds, not tomorrow morning. The batch jobs become streaming jobs, with state that has to survive a crash.
+    spark: The analysts want every event since launch in one place they can query. The nightly Spark jobs grow, slow down, and sometimes run twice.
+    k8s: Ripple's data platform moves onto its Kubernetes clusters. Brokers, Flink jobs and Spark executors are pods now, and stateful pods behave differently.
+    design: Marcus asks for the next data pipelines to be written up and defended before anyone builds them.

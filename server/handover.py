@@ -27,7 +27,7 @@ from .tutor import api as tutor_api, lessons, session as tses
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/knowledge', tags=['knowledge'])
-SECTIONS = ('system-design', 'fundamentals', 'ai', 'finance')
+SECTIONS = ('system-design', 'fundamentals', 'ai', 'finance', 'data')
 LAST_TURNS = 6
 TURN_CHARS = 400
 SUMMARY_CHARS = 6000
@@ -201,7 +201,7 @@ def _choose(store, views, sections, lesson, topic, now):
 
 
 @router.get('/handover')
-def handover(section: list[Literal['system-design', 'fundamentals', 'ai', 'finance']] = Query(default=[]),
+def handover(section: list[Literal['system-design', 'fundamentals', 'ai', 'finance', 'data']] = Query(default=[]),
              lesson: str | None = Query(default=None, max_length=80), topic: str | None = Query(default=None, max_length=160),
              who=Depends(kb_api.caller)):
     """Everything an outside tutor needs to take one lesson, once. With no lesson or topic, the

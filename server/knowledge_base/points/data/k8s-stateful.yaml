@@ -1,0 +1,107 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: k8s-stateful
+source_hash: 5d492e3baf11651a
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.k8s-stateful.statefulset-identity
+  subtopic: Deployment or StatefulSet
+  kind: mechanism
+  claim: A StatefulSet gives each pod a stable ordinal name and its own PersistentVolumeClaim from a template, reattached when the pod is replaced, and starts and updates pods in order.
+  prompt: What does a StatefulSet give each pod that a Deployment doesn't?
+  objectives:
+  - 0
+- id: data.k8s-stateful.pv-pvc-storageclass
+  subtopic: Volumes, claims and zones
+  kind: mechanism
+  claim: A PersistentVolumeClaim asks for storage, a StorageClass says how to provision it, and the bound PersistentVolume outlives the pod.
+  prompt: How do PersistentVolumes, claims and StorageClasses fit together?
+  objectives:
+  - 1
+- id: data.k8s-stateful.zonal-volumes
+  subtopic: Volumes, claims and zones
+  kind: tradeoff
+  claim: Network block volumes such as EBS attach only in their own zone, so a pod whose zone fails stays Pending until it returns; the system's own replication across zones has to cover that time.
+  prompt: Why might a StatefulSet pod stay Pending after its zone fails?
+  objectives:
+  - 1
+  requires:
+  - data.k8s-stateful.pv-pvc-storageclass
+- id: data.k8s-stateful.wait-for-first-consumer
+  subtopic: Volumes, claims and zones
+  kind: procedure
+  claim: volumeBindingMode WaitForFirstConsumer creates a volume only once its pod is scheduled, so the disk ends up in the pod's zone and spread constraints still apply.
+  prompt: Why use WaitForFirstConsumer volume binding?
+  objectives:
+  - 1
+  requires:
+  - data.k8s-stateful.zonal-volumes
+- id: data.k8s-stateful.pvc-sizing
+  subtopic: Volumes, claims and zones
+  kind: procedure
+  claim: 'Size each broker''s volume as total data across replicas divided by brokers, divided by the target fill: 72 TB over 9 brokers at 70% is 12 TB each.'
+  prompt: How do you size each broker's PVC?
+  objectives:
+  - 1
+- id: data.k8s-stateful.pdb-quorum
+  subtopic: Disruptions and quorums
+  kind: mechanism
+  claim: A PodDisruptionBudget with maxUnavailable 1 stops voluntary evictions such as node drains taking down two brokers at once, which with min.insync.replicas 2 would stop writes.
+  prompt: What does a PodDisruptionBudget with maxUnavailable 1 protect against?
+  objectives:
+  - 2
+  requires:
+  - data.k8s-stateful.statefulset-identity
+- id: data.k8s-stateful.scratch-on-local-disk
+  subtopic: Disruptions and quorums
+  kind: fact
+  claim: Spark executors should keep shuffle and spill scratch on fast local disk or emptyDir, which is fine to lose, not on network volumes.
+  prompt: Where should Spark executors keep shuffle scratch files?
+  objectives:
+  - 1
+- id: data.k8s-stateful.operators
+  subtopic: Operators
+  kind: fact
+  claim: 'Operators encode day-two work as controllers: Strimzi runs Kafka through resources like Kafka and KafkaTopic, and the Flink and Spark operators manage jobs, upgrades and savepoints.'
+  prompt: What do operators do for Kafka, Flink and Spark, and which runs Kafka?
+  objectives:
+  - 3
+items:
+  k8s-stateful-check-1-v2:
+  - data.k8s-stateful.statefulset-identity
+  k8s-stateful-check-2-v2:
+  - data.k8s-stateful.zonal-volumes
+  k8s-stateful-check-3-v2:
+  - data.k8s-stateful.wait-for-first-consumer
+  k8s-stateful-fire-1-v2:
+  - data.k8s-stateful.pdb-quorum
+  k8s-stateful-fire-2-v2:
+  - data.k8s-stateful.scratch-on-local-disk
+  k8s-stateful-fire-3-v2:
+  - data.k8s-stateful.operators
+  k8s-stateful:b3:
+  - data.k8s-stateful.pdb-quorum
+  k8s-stateful:b5:
+  - data.k8s-stateful.pvc-sizing
+  k8s-stateful:b6:
+  - data.k8s-stateful.statefulset-identity
+  - data.k8s-stateful.pdb-quorum
+  - data.k8s-stateful.wait-for-first-consumer
+  k8s-stateful:b7:
+  - data.k8s-stateful.statefulset-identity
+  - data.k8s-stateful.wait-for-first-consumer
+  - data.k8s-stateful.pdb-quorum
+  k8s-stateful:b8:
+  - data.k8s-stateful.statefulset-identity
+  - data.k8s-stateful.zonal-volumes
+  - data.k8s-stateful.pdb-quorum
+  k8s-stateful:b9:
+  - data.k8s-stateful.statefulset-identity
+  - data.k8s-stateful.zonal-volumes
+  - data.k8s-stateful.pdb-quorum

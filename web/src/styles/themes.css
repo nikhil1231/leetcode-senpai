@@ -10,6 +10,7 @@
   --sec-experience: #f6a678;
   --sec-practical: #b9d95f;
   --sec-finance: #ef8fb0;
+  --sec-data: #9d97f5;
   --sec-readiness: #e4c76b;
   --accent-rgb: 124, 134, 255;
   --accent-2-rgb: 167, 139, 250;
@@ -27,6 +28,7 @@ body[data-section="ai"]            { --h: 290; --accent: #dc8cf0; --accent-2: #f
 body[data-section="experience"]    { --h: 22;  --accent: #f6a678; --accent-2: #ffc29c; --accent-strong: #ee9158; --accent-rgb: 246, 166, 120; --accent-2-rgb: 255, 194, 156; --on-accent: #33180a; }
 body[data-section="practical"]     { --h: 78;  --accent: #b9d95f; --accent-2: #d3ec88; --accent-strong: #a3c946; --accent-rgb: 185, 217, 95;  --accent-2-rgb: 211, 236, 136; --on-accent: #1e2a07; }
 body[data-section="finance"]       { --h: 345; --accent: #ef8fb0; --accent-2: #ffb3cb; --accent-strong: #e27299; --accent-rgb: 239, 143, 176; --accent-2-rgb: 255, 179, 203; --on-accent: #330a19; }
+body[data-section="data"]          { --h: 245; --accent: #9d97f5; --accent-2: #b9b5ff; --accent-strong: #847cea; --accent-rgb: 157, 151, 245; --accent-2-rgb: 185, 181, 255; --on-accent: #120f33; }
 body[data-section="readiness"]     { --h: 45;  --accent: #e4c76b; --accent-2: #f2dc92; --accent-strong: #d8b650; --accent-rgb: 228, 199, 107; --accent-2-rgb: 242, 220, 146; --on-accent: #2b2205; }
 
 body[data-section]:not([data-section="leetcode"]) {
@@ -53,6 +55,7 @@ body[data-section="ai"] .app-logo { filter: hue-rotate(54deg); }
 body[data-section="experience"] .app-logo { filter: hue-rotate(146deg); }
 body[data-section="practical"] .app-logo { filter: hue-rotate(-158deg) saturate(.95); }
 body[data-section="finance"] .app-logo { filter: hue-rotate(109deg); }
+body[data-section="data"] .app-logo { filter: hue-rotate(9deg); }
 body[data-section="readiness"] .app-logo { filter: hue-rotate(163deg); }
 /* a hairline of the section colour across the top of the sidebar, so the place is readable at a glance */
 .sidebar { box-shadow: inset 0 2px 0 var(--accent); }
@@ -66,6 +69,7 @@ body[data-section="readiness"] .app-logo { filter: hue-rotate(163deg); }
 .section-option[data-section="experience"] { --sec: var(--sec-experience); }
 .section-option[data-section="practical"] { --sec: var(--sec-practical); }
 .section-option[data-section="finance"] { --sec: var(--sec-finance); }
+.section-option[data-section="data"] { --sec: var(--sec-data); }
 .section-option[data-section="readiness"] { --sec: var(--sec-readiness); }
 .section-option .section-option-icon { color: var(--sec); background: color-mix(in srgb, var(--sec) 14%, transparent); border-color: color-mix(in srgb, var(--sec) 32%, transparent); }
 .section-option:hover, .section-option:focus-visible { border-color: color-mix(in srgb, var(--sec) 40%, transparent); }

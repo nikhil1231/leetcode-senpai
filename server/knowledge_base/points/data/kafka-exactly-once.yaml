@@ -1,0 +1,119 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: kafka-exactly-once
+source_hash: 1c0eca715f899ae6
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.kafka-exactly-once.three-duplicates
+  subtopic: Three kinds of duplicate
+  kind: principle
+  claim: Duplicates come from producer retries, from a consumer reprocessing after a crash before committing, and from a zombie instance still running; each needs a different mechanism.
+  prompt: Where do duplicates come from in a Kafka pipeline?
+  objectives:
+  - 0
+- id: data.kafka-exactly-once.pid-and-sequence
+  subtopic: Three kinds of duplicate
+  kind: mechanism
+  claim: The broker remembers each producer id's last sequence numbers per partition and drops a batch it has already written, which removes retry duplicates.
+  prompt: How do producer ids and sequence numbers remove retry duplicates?
+  objectives:
+  - 0
+  requires:
+  - data.kafka-exactly-once.three-duplicates
+- id: data.kafka-exactly-once.offsets-in-transaction
+  subtopic: How a transaction works
+  kind: mechanism
+  claim: A transactional producer writes output records and the input offsets (sendOffsetsToTransaction) in one transaction, so output and progress commit or abort together.
+  prompt: What makes a read-process-write job's output and input progress commit together?
+  objectives:
+  - 1
+  requires:
+  - data.kafka-exactly-once.three-duplicates
+- id: data.kafka-exactly-once.markers-and-abort
+  subtopic: How a transaction works
+  kind: mechanism
+  claim: The coordinator writes commit or abort markers into every partition the transaction touched; aborted records stay in the log but read_committed consumers skip them.
+  prompt: What happens to the records an aborted transaction wrote?
+  objectives:
+  - 1
+  requires:
+  - data.kafka-exactly-once.offsets-in-transaction
+- id: data.kafka-exactly-once.read-committed-lso
+  subtopic: What readers see
+  kind: fact
+  claim: read_committed consumers read only up to the last stable offset, the first offset of the earliest still-open transaction, so a long transaction holds back every reader of that partition.
+  prompt: What is the last stable offset, and which isolation level should consumers use?
+  objectives:
+  - 1
+  requires:
+  - data.kafka-exactly-once.markers-and-abort
+- id: data.kafka-exactly-once.fencing
+  subtopic: Fencing zombies
+  kind: mechanism
+  claim: A stable transactional.id per logical instance lets the replacement's initTransactions bump the epoch, so the zombie's next write or commit fails with ProducerFencedException.
+  prompt: Why must the transactional.id be stable, and what happens to a zombie after its replacement starts?
+  objectives:
+  - 2
+  requires:
+  - data.kafka-exactly-once.offsets-in-transaction
+- id: data.kafka-exactly-once.ends-at-kafka
+  subtopic: Exactly-once beyond Kafka
+  kind: principle
+  claim: Kafka's exactly-once covers Kafka to Kafka only; writes to a database or API are outside the transaction and can repeat after a crash.
+  prompt: Where does Kafka's exactly-once guarantee stop?
+  objectives:
+  - 3
+  requires:
+  - data.kafka-exactly-once.offsets-in-transaction
+- id: data.kafka-exactly-once.external-sinks
+  subtopic: Exactly-once beyond Kafka
+  kind: procedure
+  claim: Extend exactly-once to a sink with idempotent upserts keyed on an event id, offsets stored in the same database transaction as the data, or a two-phase-commit sink.
+  prompt: How do you make writes to an external database effectively exactly once?
+  objectives:
+  - 3
+  requires:
+  - data.kafka-exactly-once.ends-at-kafka
+items:
+  kafka-exactly-once-check-1-v2:
+  - data.kafka-exactly-once.offsets-in-transaction
+  kafka-exactly-once-check-2-v2:
+  - data.kafka-exactly-once.markers-and-abort
+  kafka-exactly-once-check-3-v2:
+  - data.kafka-exactly-once.fencing
+  kafka-exactly-once-fire-1-v2:
+  - data.kafka-exactly-once.read-committed-lso
+  kafka-exactly-once-fire-2-v2:
+  - data.kafka-exactly-once.ends-at-kafka
+  kafka-exactly-once-fire-3-v2:
+  - data.kafka-exactly-once.read-committed-lso
+  kafka-exactly-once-fire-4-v2:
+  - data.kafka-exactly-once.fencing
+  kafka-exactly-once:b1:
+  - data.kafka-exactly-once.offsets-in-transaction
+  - data.kafka-exactly-once.markers-and-abort
+  kafka-exactly-once:b5:
+  - data.kafka-exactly-once.ends-at-kafka
+  - data.kafka-exactly-once.external-sinks
+  kafka-exactly-once:b7:
+  - data.kafka-exactly-once.pid-and-sequence
+  - data.kafka-exactly-once.offsets-in-transaction
+  - data.kafka-exactly-once.fencing
+  kafka-exactly-once:b8:
+  - data.kafka-exactly-once.offsets-in-transaction
+  - data.kafka-exactly-once.read-committed-lso
+  - data.kafka-exactly-once.fencing
+  kafka-exactly-once:b9:
+  - data.kafka-exactly-once.pid-and-sequence
+  - data.kafka-exactly-once.offsets-in-transaction
+  - data.kafka-exactly-once.fencing
+  kafka-exactly-once:b10:
+  - data.kafka-exactly-once.offsets-in-transaction
+  - data.kafka-exactly-once.ends-at-kafka
+  - data.kafka-exactly-once.external-sinks

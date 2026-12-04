@@ -1,0 +1,99 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: design-cdc-lakehouse
+source_hash: de1baeb673aa8911
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.design-cdc-lakehouse.clarify-cdc
+  subtopic: 1. Clarify
+  kind: procedure
+  claim: Before designing CDC, settle which tables and databases, how fresh the mirrors must be, whether full change history is needed, the update rate, and who reads the tables.
+  prompt: What do you ask first when designing CDC from databases into a lakehouse?
+  objectives:
+  - 0
+- id: data.design-cdc-lakehouse.key-by-primary-key
+  subtopic: 2. Architecture
+  kind: principle
+  claim: CDC topics are keyed by the table's primary key so every change to a row lands on one partition, in order, and a single writer subtask applies them.
+  prompt: Why are CDC topics keyed by the table's primary key?
+  objectives:
+  - 1
+  - 2
+- id: data.design-cdc-lakehouse.bronze-plus-mirror
+  subtopic: 2. Architecture
+  kind: mechanism
+  claim: The writer appends every change to a bronze change log, the audit history and replay source, and upserts a merge-on-read Iceberg mirror per source table using equality deletes.
+  prompt: Why does a CDC design keep a bronze change log as well as mirror tables?
+  objectives:
+  - 1
+  requires:
+  - data.design-cdc-lakehouse.key-by-primary-key
+- id: data.design-cdc-lakehouse.mirror-compaction
+  subtopic: 2. Architecture
+  kind: procedure
+  claim: Upserting mirrors gain a data file and a delete file per writer per commit, 720 files an hour for 12 writers committing every 2 minutes, so hot tables need hourly compaction to fold in deletes.
+  prompt: Why do hot mirror tables need frequent compaction?
+  objectives:
+  - 2
+  requires:
+  - data.design-cdc-lakehouse.bronze-plus-mirror
+- id: data.design-cdc-lakehouse.incremental-snapshot
+  subtopic: 3. Correctness
+  kind: mechanism
+  claim: Debezium's incremental snapshot reads an existing table in primary-key chunks while streaming, and uses watermarks in the change stream to drop chunk rows that a concurrent change has superseded.
+  prompt: How does an incremental snapshot avoid missing changes made while a chunk is read?
+  objectives:
+  - 2
+- id: data.design-cdc-lakehouse.schema-change-in-cdc
+  subtopic: 3. Correctness
+  kind: mechanism
+  claim: CDC sees a column rename as a dropped column and a new one, which the compatibility check catches; adding a nullable column flows through by column id.
+  prompt: What does CDC see when a service renames a replicated column, and what flows through safely?
+  objectives:
+  - 2
+- id: data.design-cdc-lakehouse.slot-risk-to-source
+  subtopic: 3. Correctness
+  kind: tradeoff
+  claim: The main operational risk to the source databases is a stalled connector's replication slot retaining WAL until the disk fills, so retained WAL is alerted on and capped.
+  prompt: What's the main operational risk a CDC pipeline poses to its source databases?
+  objectives:
+  - 3
+  requires:
+  - data.kafka-ecosystem.slot-retains-wal
+- id: data.design-cdc-lakehouse.reconcile-against-source
+  subtopic: 4. Rollout
+  kind: procedure
+  claim: Prove the mirror matches by comparing row counts and hashes of key columns between a replica snapshot at a known LSN and the mirror as of the commit covering that LSN, and roll out table by table.
+  prompt: How do you prove a CDC mirror matches its source, and how do you roll it out?
+  objectives:
+  - 3
+items:
+  design-cdc-lakehouse-check-1-v2:
+  - data.design-cdc-lakehouse.key-by-primary-key
+  design-cdc-lakehouse-check-2-v2:
+  - data.design-cdc-lakehouse.bronze-plus-mirror
+  design-cdc-lakehouse-check-3-v2:
+  - data.design-cdc-lakehouse.mirror-compaction
+  design-cdc-lakehouse-check-4-v2:
+  - data.design-cdc-lakehouse.incremental-snapshot
+  design-cdc-lakehouse-fire-1-v2:
+  - data.design-cdc-lakehouse.slot-risk-to-source
+  design-cdc-lakehouse-fire-2-v2:
+  - data.design-cdc-lakehouse.reconcile-against-source
+  design-cdc-lakehouse-fire-3-v2:
+  - data.design-cdc-lakehouse.schema-change-in-cdc
+  design-cdc-lakehouse:b3:
+  - data.design-cdc-lakehouse.mirror-compaction
+  design-cdc-lakehouse:b5:
+  - data.design-cdc-lakehouse.key-by-primary-key
+  - data.design-cdc-lakehouse.incremental-snapshot
+  - data.design-cdc-lakehouse.mirror-compaction
+  design-cdc-lakehouse:b6:
+  - data.design-cdc-lakehouse.slot-risk-to-source
+  - data.design-cdc-lakehouse.mirror-compaction

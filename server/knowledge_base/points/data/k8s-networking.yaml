@@ -1,0 +1,112 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: k8s-networking
+source_hash: 2e719eb57b1978e7
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.k8s-networking.pod-network-cni
+  subtopic: Pod networking
+  kind: mechanism
+  claim: Every pod gets its own IP address reachable from every other pod without NAT, and a CNI plugin such as Calico or Cilium provides that network.
+  prompt: What does a CNI plugin provide?
+  objectives:
+  - 0
+- id: data.k8s-networking.service-per-connection
+  subtopic: Services
+  kind: mechanism
+  claim: A ClusterIP Service gives a stable virtual IP and DNS name and balances per connection at layer 4, so long-lived connections such as gRPC or Kafka stay on one pod.
+  prompt: At what level does a Kubernetes Service balance load, and what does that mean for long-lived connections?
+  objectives:
+  - 0
+  - 1
+- id: data.k8s-networking.headless-service
+  subtopic: Services
+  kind: mechanism
+  claim: 'A headless Service (clusterIP: None) has no virtual IP; DNS returns the pod IPs, and with a StatefulSet each pod gets its own stable name such as kafka-1.kafka-headless.'
+  prompt: What does a headless Service do differently from a ClusterIP Service?
+  objectives:
+  - 1
+  requires:
+  - data.k8s-networking.service-per-connection
+- id: data.k8s-networking.exposing-services
+  subtopic: Services
+  kind: fact
+  claim: NodePort opens a port on every node, LoadBalancer provisions a cloud load balancer, and Ingress or the Gateway API route HTTP and TLS traffic, including by SNI hostname, through one entry point.
+  prompt: When do you use NodePort, LoadBalancer, Ingress or the Gateway API?
+  objectives:
+  - 1
+  requires:
+  - data.k8s-networking.service-per-connection
+- id: data.k8s-networking.kafka-per-broker-addresses
+  subtopic: Kafka's addressing problem
+  kind: principle
+  claim: Kafka clients bootstrap once, then connect directly to each partition's leader using the address the broker advertises, so a client needs a reachable address for every broker, not just one load balancer.
+  prompt: Why do Kafka clients outside the cluster need an address for every broker?
+  objectives:
+  - 2
+  requires:
+  - data.k8s-networking.headless-service
+- id: data.k8s-networking.advertised-listeners
+  subtopic: Kafka's addressing problem
+  kind: procedure
+  claim: 'advertised.listeners publishes a different address per listener: internal headless names for clients inside the cluster and a per-broker load balancer, NodePort or SNI route for clients outside.'
+  prompt: How does advertised.listeners let one broker serve clients inside and outside the cluster?
+  objectives:
+  - 2
+  requires:
+  - data.k8s-networking.kafka-per-broker-addresses
+- id: data.k8s-networking.lb-cost
+  subtopic: Kafka's addressing problem
+  kind: procedure
+  claim: 'Exposing N brokers with a load balancer each plus a bootstrap one needs N + 1 load balancers: 7 at $18 a month is $126 before data charges, which SNI routing through one entry point avoids.'
+  prompt: What does exposing Kafka with per-broker load balancers cost, and what's the cheaper option?
+  objectives:
+  - 1
+  - 2
+  requires:
+  - data.k8s-networking.advertised-listeners
+- id: data.k8s-networking.network-policies
+  subtopic: NetworkPolicies
+  kind: mechanism
+  claim: A pod no NetworkPolicy selects accepts traffic from anywhere; once a policy selects it, only traffic the policies allow gets in, so brokers should allow only their clients and each other.
+  prompt: What traffic reaches a pod with no NetworkPolicy, and how do you restrict a broker's ingress?
+  objectives:
+  - 3
+items:
+  k8s-networking-check-1-v2:
+  - data.k8s-networking.kafka-per-broker-addresses
+  k8s-networking-check-2-v2:
+  - data.k8s-networking.headless-service
+  k8s-networking-check-3-v2:
+  - data.k8s-networking.network-policies
+  k8s-networking-fire-1-v2:
+  - data.k8s-networking.pod-network-cni
+  k8s-networking-fire-2-v2:
+  - data.k8s-networking.advertised-listeners
+  k8s-networking-fire-3-v2:
+  - data.k8s-networking.service-per-connection
+  k8s-networking:b1:
+  - data.k8s-networking.kafka-per-broker-addresses
+  - data.k8s-networking.advertised-listeners
+  k8s-networking:b3:
+  - data.k8s-networking.exposing-services
+  - data.k8s-networking.headless-service
+  k8s-networking:b4:
+  - data.k8s-networking.lb-cost
+  k8s-networking:b5:
+  - data.k8s-networking.advertised-listeners
+  - data.k8s-networking.network-policies
+  k8s-networking:b6:
+  - data.k8s-networking.headless-service
+  - data.k8s-networking.advertised-listeners
+  - data.k8s-networking.network-policies
+  k8s-networking:b7:
+  - data.k8s-networking.kafka-per-broker-addresses
+  - data.k8s-networking.advertised-listeners
+  - data.k8s-networking.exposing-services

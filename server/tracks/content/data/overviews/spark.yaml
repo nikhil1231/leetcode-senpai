@@ -1,0 +1,137 @@
+# The overview of the batch and lakehouse area of the Data Engineering course. Format and rules: server/tutor/overviews.py
+# and the system design overviews (server/system_design_lessons/overviews/storage.yaml). Copy follows the Writing rules in CLAUDE.md.
+area: spark
+title: Batch, Spark and the lakehouse
+minutes: 36
+intro: |
+  This tour covers the five topics in this area, one short step each. Every step follows the same pattern: a problem at Ripple, the usual answer, its main drawback, and one fact worth keeping. Each step has something to try and ends with a quick check.
+
+  Most of Ripple's data work is batch: nightly reports, statements, training sets and the tables analysts query. This area covers how Spark runs a query and why it gets slow, how lakehouse tables are laid out, how scheduled pipelines stay correct when they rerun, and when streaming is worth its cost. The System Design lesson on batch processing is the background.
+picture:
+  title: A nightly report on the lakehouse
+  plain: true
+  nodes:
+    - {id: airflow, label: Airflow, kind: service, x: 0, y: 1, note: 'runs for {{ ds }}'}
+    - {id: driver, label: Spark driver, kind: service, x: 1, y: 1, note: 'plans stages'}
+    - {id: exec, label: Executors, kind: worker, x: 2, y: 1, note: 'tasks per partition'}
+    - {id: bronze, label: 'events (Iceberg)', kind: storage, x: 2, y: 2, note: 'Parquet, partitioned by day'}
+    - {id: gold, label: 'revenue (Iceberg)', kind: storage, x: 3, y: 1, note: 'one partition per day'}
+  edges:
+    - [airflow, driver]
+    - [driver, exec]
+    - [bronze, exec]
+    - [exec, gold]
+  paths:
+    - label: One night's run
+      steps:
+        - [airflow, driver, 'Airflow starts the run for 2 December after the day ends, passing its logical date (step 4).']
+        - [driver, exec, 'The driver turns the query into stages split at shuffles, and executors run a task per partition (step 1).']
+        - [bronze, exec, 'The scan prunes to one day''s files and the needed columns using Iceberg metadata and Parquet statistics (step 3).']
+        - [exec, gold, 'Results overwrite the 2 December partition atomically, so a retry or backfill gives the same answer (step 4).']
+picture_note: |
+  Press the path to follow one run. The scheduler names the interval, Spark plans and runs it, the table format makes reads small and writes atomic.
+steps:
+  - lesson: spark-execution
+    title: How Spark runs a query
+    minutes: 7
+    problem: |
+      Ripple's weekly report went from 4 minutes to 25 after a refactor moved its date filter into a Python UDF.
+    answer: |
+      The **driver** plans a lazy query with **Catalyst** and runs it as **jobs**, **stages** and **tasks** on **executors**. Narrow transformations stay in a stage; wide ones (groupBy, joins, orderBy) need a **shuffle**, written to disk and fetched over the network.
+
+      Read less with **filter pushdown** and **column pruning**; shuffle less by **broadcasting** small join sides (under 10 MB by default).
+    catch: |
+      Python UDFs are opaque to the optimiser, so a filter in one can't be pushed into the scan, and every row goes through Python. Check the plan's PushedFilters.
+    remember: |
+      Most cost is bytes read and bytes shuffled.
+    use: spark-execution/b1
+    check: spark-execution/b5
+    later: [Join strategies, Whole-stage codegen, Reading explain output, Pandas UDFs]
+    recap: Lazy plans, stages at shuffles, pushdown and pruning, broadcast joins, and UDF opacity.
+
+  - lesson: spark-performance
+    title: Skew, memory and tuning
+    minutes: 7
+    problem: |
+      Ripple's December statement job ran for an hour because one marketplace merchant had 30% of the payments, all in one task.
+    answer: |
+      A stage is as slow as its slowest task. **Skew** shows as a task max far above the 75th percentile. Fixes: **broadcast** the small side, **AQE**'s skew join (on by default since Spark 3.2) splits oversized partitions, or **salt** the hot key.
+
+      AQE also **coalesces** small shuffle partitions and switches joins at runtime.
+    catch: |
+      More executors and speculation don't help skew: the work is in one task's data. And off-heap memory, not the heap, is what gets containers killed.
+    remember: |
+      Compare the slowest task to the 75th percentile.
+    use: spark-performance/b1
+    check: spark-performance/b5
+    later: [Spill, Executor sizing, Small files on write, Dynamic allocation]
+    recap: Skew and its fixes, AQE at shuffle boundaries, memory regions and spill.
+
+  - lesson: lakehouse-tables
+    title: Parquet, Iceberg and Delta
+    minutes: 8
+    problem: |
+      Ripple partitioned card events by date and customer, ending up with nearly three million folders, slow planning, and readers who saw half-written overwrites.
+    answer: |
+      **Parquet** stores columns in row groups with min/max statistics, so readers skip what can't match, best when data is **clustered**. **Iceberg** and **Delta** keep an explicit list of files per **snapshot** and commit by an atomic pointer swap, giving consistent reads, **time travel**, **hidden partitioning** and schema evolution.
+
+      Updates are **copy-on-write** or **merge-on-read** with delete files.
+    catch: |
+      The tables need upkeep: **compaction** for small files and deletes, and **expiring snapshots**, or storage grows forever. Partition coarsely and cluster the rest.
+    remember: |
+      Partition by day, cluster by the common filter, compact and expire.
+    use: lakehouse-tables/b5
+    check: lakehouse-tables/b3
+    later: [The Iceberg metadata tree, Optimistic concurrency, Deletion vectors, Z-order]
+    recap: Parquet statistics, snapshots and atomic commits, hidden partitioning, COW and MOR, and maintenance.
+
+  - lesson: orchestration
+    title: Orchestration and idempotent pipelines
+    minutes: 7
+    problem: |
+      A backfill of four broken November days appended them into today's partition, because the job used date.today() and INSERT INTO.
+    answer: |
+      Each Airflow run covers a **data interval** named by its **logical date**. Tasks compute from that interval, never the clock, and **overwrite** that interval's partition (or MERGE on a key), so a retry, rerun or **backfill** gives the same result.
+
+      **Quality checks** gate publishing, ideally **write-audit-publish**.
+    catch: |
+      Overwrite alone isn't enough if the partition is today's date; and `catchup=True` turns a new DAG into dozens of runs at once.
+    remember: |
+      Every task is a function of its interval.
+    use: orchestration/b1
+    check: orchestration/b3
+    later: [Late data and rolling reruns, Asset-triggered DAGs, dbt incremental models, Dagster's assets]
+    recap: Logical dates and intervals, partition overwrite, side effects last, quality gates, catch-up control.
+
+  - lesson: batch-vs-stream
+    title: Batch, streaming or both
+    minutes: 7
+    problem: |
+      A team built a seconds-fresh Flink pipeline for a dashboard finance read on Monday mornings, while the fraud team, who needed seconds, were on an hourly batch.
+    answer: |
+      Choose by how fast the decision driven by the data must be. **Streaming** costs more to run and operate; **batch** is cheap and easy to rerun. **Kappa** keeps one streaming path and replays history; **Lambda** duplicated logic in two layers.
+
+      A **medallion** lakehouse lands raw data in bronze and picks freshness per table.
+    catch: |
+      Streaming into a lakehouse creates small files every commit, so compaction is a permanent companion job.
+    remember: |
+      Freshness follows the decision, table by table.
+    use: batch-vs-stream/b6
+    check: batch-vs-stream/b1
+    later: [Micro-batching, Incremental reads, Replay from bronze, The Dataflow model]
+    recap: Cost and freshness trade-offs, Kappa over Lambda, medallion layers with per-table freshness.
+finish:
+  check:
+    type: predict
+    prompt: |
+      A nightly Spark job reads one day from an Iceberg table partitioned by days(event_ts), joins a 30 MB merchants table, and overwrites that day's partition of the output, using the run's logical date. It's retried after failing halfway. What's the result?
+    choices:
+      - The day's partition is replaced once with the correct result; nothing is duplicated
+      - The day's rows appear twice, once from each attempt
+      - Readers saw half the first attempt's files until the retry finished
+      - The retry reads the whole table because the first attempt cleared the statistics
+    answer: 0
+    reveal: |
+      The first attempt never committed, so readers saw the old snapshot. The retry overwrites that day's partition by logical date in one atomic commit, so the result is the same as a clean run. Pruning still reads just that day, and the merchants table is small enough to broadcast.
+  text: |
+    That's the whole area. The full lessons go through each piece properly, and each should feel familiar now.

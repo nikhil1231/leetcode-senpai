@@ -4,8 +4,8 @@ Course tracks (Fundamentals, AI Engineering) reuse the system-design lesson form
 renderer; Experience (stories, behavioural drills, CV deep dives) and Practical Coding
 (multi-file exercises run in the browser) have their own content. Every track reports answer
 events to the generic knowledge ledger, so progress, mistakes and due items work the same way.
-Senpai buckets: Experience is `behavioural`; the others are the role `stack`, except Finance, which has none:
-it is role-specific prep kept out of the plan and interview readiness.
+Senpai buckets: Experience is `behavioural`; the others are the role `stack`, except Finance and Data
+Engineering, which have none: they are role-specific prep kept out of the plan and interview readiness.
 """
 
 TRACKS = {
@@ -19,4 +19,6 @@ TRACKS = {
                   'blurb': 'Build, extend, debug and review realistic code, the way practical rounds do.'},
     'finance': {'title': 'Finance', 'kind': 'course', 'bucket': None,
                 'blurb': 'Ledgers, positions and P&L, collateral and margin, custody and reconciliation for a crypto trading desk.'},
+    'data': {'title': 'Data Engineering', 'kind': 'course', 'bucket': None,
+             'blurb': 'Kafka, Flink, Spark and the lakehouse, Kubernetes for data platforms, and whole pipeline designs, in depth.'},
 }

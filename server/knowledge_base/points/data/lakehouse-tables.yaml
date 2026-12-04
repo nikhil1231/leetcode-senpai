@@ -1,0 +1,129 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: lakehouse-tables
+source_hash: 1ef7b8b21388e0a8
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.lakehouse-tables.parquet-layout
+  subtopic: Inside a Parquet file
+  kind: mechanism
+  claim: Parquet stores each column separately within row groups and keeps min and max statistics per column chunk, so readers read only needed columns and skip row groups that can't match.
+  prompt: How is a Parquet file laid out, and how do readers skip data?
+  objectives:
+  - 0
+- id: data.lakehouse-tables.clustering
+  subtopic: Inside a Parquet file
+  kind: principle
+  claim: 'Statistics only skip data when values are clustered: sorting by customer_id gives each row group a narrow range, so a customer filter skips most of them.'
+  prompt: Why does clustering by a column make filters on it faster?
+  objectives:
+  - 0
+  requires:
+  - data.lakehouse-tables.parquet-layout
+- id: data.lakehouse-tables.hive-directories-limits
+  subtopic: Why plain directories weren't enough
+  kind: principle
+  claim: Hive-style partition directories rely on listing files, so readers can see half-written overwrites, planning slows with many folders, and high-cardinality partitions such as customer_id create millions of tiny files.
+  prompt: What goes wrong with plain partitioned directories of Parquet, and why is partitioning by customer_id a mistake?
+  objectives:
+  - 1
+- id: data.lakehouse-tables.snapshot-commit
+  subtopic: Iceberg and Delta
+  kind: mechanism
+  claim: Iceberg keeps a metadata tree of snapshot, manifest list and manifests naming every file; a commit writes new metadata and atomically swaps the catalog pointer, so readers see whole snapshots and can time travel.
+  prompt: How does an Iceberg commit stay atomic on object storage?
+  objectives:
+  - 1
+  - 2
+  requires:
+  - data.lakehouse-tables.hive-directories-limits
+- id: data.lakehouse-tables.delta-log
+  subtopic: Iceberg and Delta
+  kind: fact
+  claim: Delta Lake records the table's files as add and remove actions in numbered JSON commits in the _delta_log directory, with periodic Parquet checkpoints.
+  prompt: Where does Delta Lake record which files make up a table?
+  objectives:
+  - 1
+- id: data.lakehouse-tables.optimistic-concurrency
+  subtopic: Iceberg and Delta
+  kind: mechanism
+  claim: 'Concurrent writers commit optimistically: if the pointer moved, the loser checks for conflicts with what was committed and retries on the new snapshot, so writes to different partitions both succeed.'
+  prompt: What happens when two jobs commit to the same Iceberg table at once?
+  objectives:
+  - 2
+  requires:
+  - data.lakehouse-tables.snapshot-commit
+- id: data.lakehouse-tables.hidden-partitioning
+  subtopic: Iceberg and Delta
+  kind: mechanism
+  claim: Hidden partitioning derives partitions from a column with a transform such as days(event_ts), so analysts filter on the column itself and still get pruning, and the scheme can change later.
+  prompt: What does hidden partitioning let analysts do?
+  objectives:
+  - 2
+  requires:
+  - data.lakehouse-tables.snapshot-commit
+- id: data.lakehouse-tables.cow-vs-mor
+  subtopic: Updates and deletes
+  kind: tradeoff
+  claim: Copy-on-write rewrites whole files on update, making reads fast and writes slow; merge-on-read writes small delete files and merges at read time, which suits frequent small updates such as streaming CDC.
+  prompt: When do you choose copy-on-write and when merge-on-read?
+  objectives:
+  - 3
+- id: data.lakehouse-tables.table-maintenance
+  subtopic: Keeping tables healthy
+  kind: procedure
+  claim: Compaction rewrites small files and applies delete files, snapshot expiry removes old snapshots and the files only they reference, and orphan-file cleanup removes files no snapshot names.
+  prompt: Which maintenance jobs keep an Iceberg table fast and its storage bounded?
+  objectives:
+  - 3
+  requires:
+  - data.lakehouse-tables.snapshot-commit
+- id: data.lakehouse-tables.storage-with-snapshots
+  subtopic: Keeping tables healthy
+  kind: procedure
+  claim: 'Retained snapshots keep rewritten files alive: a 20 TB table rewriting 15% a day with 7 days of snapshots holds about 20 + 7 x 3 = 41 TB.'
+  prompt: How do compaction and snapshot retention affect a table's storage?
+  objectives:
+  - 3
+  requires:
+  - data.lakehouse-tables.table-maintenance
+items:
+  lakehouse-tables-check-1-v2:
+  - data.lakehouse-tables.clustering
+  lakehouse-tables-check-2-v2:
+  - data.lakehouse-tables.snapshot-commit
+  lakehouse-tables-check-3-v2:
+  - data.lakehouse-tables.cow-vs-mor
+  lakehouse-tables-check-4-v2:
+  - data.lakehouse-tables.hidden-partitioning
+  lakehouse-tables-fire-1-v2:
+  - data.lakehouse-tables.table-maintenance
+  lakehouse-tables-fire-2-v2:
+  - data.lakehouse-tables.delta-log
+  lakehouse-tables-fire-3-v2:
+  - data.lakehouse-tables.hive-directories-limits
+  lakehouse-tables:b3:
+  - data.lakehouse-tables.optimistic-concurrency
+  lakehouse-tables:b6:
+  - data.lakehouse-tables.storage-with-snapshots
+  lakehouse-tables:b7:
+  - data.lakehouse-tables.table-maintenance
+  - data.lakehouse-tables.cow-vs-mor
+  lakehouse-tables:b8:
+  - data.lakehouse-tables.hive-directories-limits
+  - data.lakehouse-tables.table-maintenance
+  - data.lakehouse-tables.snapshot-commit
+  lakehouse-tables:b9:
+  - data.lakehouse-tables.parquet-layout
+  - data.lakehouse-tables.snapshot-commit
+  - data.lakehouse-tables.hidden-partitioning
+  lakehouse-tables:b10:
+  - data.lakehouse-tables.snapshot-commit
+  - data.lakehouse-tables.hidden-partitioning
+  - data.lakehouse-tables.table-maintenance

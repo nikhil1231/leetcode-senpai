@@ -1,0 +1,116 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: flink-state
+source_hash: bcf909ae95168175
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.flink-state.keyed-state-backends
+  subtopic: Keyed state
+  kind: tradeoff
+  claim: Keyed state lives on the JVM heap (HashMap backend), which is fast but limited by memory, or in RocksDB on local disk, which holds far more state and supports incremental checkpoints.
+  prompt: When do you choose RocksDB over the HashMap state backend?
+  objectives:
+  - 0
+- id: data.flink-state.state-ttl
+  subtopic: Keyed state
+  kind: mechanism
+  claim: State TTL expires per-key state a set time after it was last written, which bounds state for keys that stop appearing.
+  prompt: What does state TTL do?
+  objectives:
+  - 0
+  requires:
+  - data.flink-state.keyed-state-backends
+- id: data.flink-state.barriers-and-alignment
+  subtopic: Checkpoints
+  kind: mechanism
+  claim: A checkpoint injects barriers at the sources, which record their offsets; each operator snapshots its state once the barrier has arrived on every input, and recovery restores that state and rewinds the sources.
+  prompt: How do checkpoint barriers produce a consistent snapshot, and what does a checkpoint contain?
+  objectives:
+  - 1
+- id: data.flink-state.incremental-checkpoints
+  subtopic: Big state and slow barriers
+  kind: mechanism
+  claim: Incremental checkpoints upload only the RocksDB files created since the last checkpoint, so checkpoint time follows the rate of change rather than total state size.
+  prompt: What do incremental checkpoints upload, and when do they help?
+  objectives:
+  - 2
+  requires:
+  - data.flink-state.keyed-state-backends
+  - data.flink-state.barriers-and-alignment
+- id: data.flink-state.unaligned-checkpoints
+  subtopic: Big state and slow barriers
+  kind: mechanism
+  claim: Unaligned checkpoints let barriers overtake buffered records and store those in-flight buffers in the checkpoint, so backpressure no longer delays checkpoints.
+  prompt: Why do checkpoints slow down under backpressure, and what fixes it?
+  objectives:
+  - 2
+  requires:
+  - data.flink-state.barriers-and-alignment
+- id: data.flink-state.interval-replay-cost
+  subtopic: Big state and slow barriers
+  kind: tradeoff
+  claim: After a failure the job replays from the last completed checkpoint, on average about half the interval plus the checkpoint duration of input, so a longer interval means more reprocessing but less checkpoint overhead.
+  prompt: How does the checkpoint interval affect how much is reprocessed after a failure?
+  objectives:
+  - 2
+  requires:
+  - data.flink-state.barriers-and-alignment
+- id: data.flink-state.uids-and-savepoints
+  subtopic: Savepoints and rescaling
+  kind: procedure
+  claim: Savepoints are user-triggered snapshots for upgrades and rescaling; state is matched to operators by uid, so every stateful operator needs a stable uid or changing the graph loses its state.
+  prompt: Why set a uid on every stateful operator?
+  objectives:
+  - 3
+  requires:
+  - data.flink-state.barriers-and-alignment
+- id: data.flink-state.two-phase-commit-sinks
+  subtopic: Exactly-once output
+  kind: mechanism
+  claim: Exactly-once sinks write into a transaction that's committed only when the checkpoint completes, so read_committed readers see output once per interval and the Kafka transaction timeout must exceed the longest checkpoint.
+  prompt: How do two-phase-commit sinks make Flink's output exactly once, and what does that cost?
+  objectives:
+  - 3
+  requires:
+  - data.flink-state.barriers-and-alignment
+items:
+  flink-state-check-1-v2:
+  - data.flink-state.barriers-and-alignment
+  flink-state-check-2-v2:
+  - data.flink-state.unaligned-checkpoints
+  flink-state-check-3-v2:
+  - data.flink-state.two-phase-commit-sinks
+  flink-state-check-4-v2:
+  - data.flink-state.uids-and-savepoints
+  flink-state-fire-1-v2:
+  - data.flink-state.keyed-state-backends
+  flink-state-fire-2-v2:
+  - data.flink-state.incremental-checkpoints
+  flink-state-fire-3-v2:
+  - data.flink-state.state-ttl
+  flink-state:b3:
+  - data.flink-state.uids-and-savepoints
+  flink-state:b5:
+  - data.flink-state.interval-replay-cost
+  flink-state:b6:
+  - data.flink-state.incremental-checkpoints
+  - data.flink-state.unaligned-checkpoints
+  - data.flink-state.state-ttl
+  flink-state:b7:
+  - data.flink-state.two-phase-commit-sinks
+  - data.flink-state.uids-and-savepoints
+  - data.flink-state.incremental-checkpoints
+  flink-state:b8:
+  - data.flink-state.barriers-and-alignment
+  - data.flink-state.incremental-checkpoints
+  - data.flink-state.unaligned-checkpoints
+  flink-state:b9:
+  - data.flink-state.barriers-and-alignment
+  - data.flink-state.two-phase-commit-sinks
+  - data.flink-state.incremental-checkpoints

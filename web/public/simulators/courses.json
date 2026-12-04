@@ -11,6 +11,10 @@
   [
    "finance",
    "Finance"
+  ],
+  [
+   "data",
+   "Data engineering"
   ]
  ],
  "items": [
@@ -944,6 +948,215 @@
    "lessonTitle": "Triage of a reconciliation break",
    "challenges": [
     "Explain the whole 50,000"
+   ]
+  },
+  {
+   "id": "compaction",
+   "title": "Segments and the log cleaner",
+   "blurb": "Append updates and deletes for four users, then run the cleaner. Watch which records survive, which segment is never touched, and what a new consumer would rebuild from offset 0.",
+   "notes": "Compaction keeps the newest record per key in closed segments, keeps offsets unchanged (with gaps), and leaves the active segment alone. A tombstone survives one more pass, `delete.retention.ms`, so slow consumers learn about the delete before it disappears.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "kafka-storage",
+   "lessonTitle": "How Kafka stores a partition",
+   "challenges": [
+    "Run the cleaner once and see that the active segment keeps its duplicates",
+    "Delete a user, then run the cleaner until its tombstone is gone too"
+   ]
+  },
+  {
+   "id": "isr",
+   "title": "Kill a broker under different settings",
+   "blurb": "One partition, replication factor 3, leader B1. Pick what goes wrong and the producer and topic settings, and see what was acknowledged, lost or refused.",
+   "notes": "`acks=all` waits for the current ISR, which can shrink to just the leader. `min.insync.replicas=2` turns that silent risk into rejected writes, and unclean leader election off turns \"no in-sync replica\" into an offline partition rather than lost data.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "kafka-replication",
+   "lessonTitle": "Replication, ISR and what acks promises",
+   "challenges": [
+    "Lose acknowledged messages with acks=1 when the leader dies",
+    "See writes rejected instead of risked",
+    "Find settings that never lose an acknowledged message in any of the three cases"
+   ]
+  },
+  {
+   "id": "producerbatch",
+   "title": "Batch size, linger and compression",
+   "blurb": "A producer sending 500-byte records to 12 partitions on a three-broker cluster. Change the rate, linger.ms, batch.size and compression, and watch batch size, broker load, latency and bandwidth.",
+   "notes": "Brokers pay per request, so throughput comes from bigger batches, and bigger batches come from a little linger and a larger batch.size. The cost is a few milliseconds of latency. Compression works per batch, so it improves as batches grow.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "kafka-producers",
+   "lessonTitle": "Producers, batching and ordering",
+   "challenges": [
+    "At 120,000 records/s with linger.ms=0, see the brokers overloaded by small requests",
+    "Fix it with a few milliseconds of linger, keeping added latency under 20 ms",
+    "Use zstd with big batches to bring the network in under 30 MB/s at 120,000 records/s"
+   ]
+  },
+  {
+   "id": "rebalance",
+   "title": "Rebalances in a 12-partition group",
+   "blurb": "A group reads a 12-partition topic. Choose what happens and how the group is set up, and see how many rebalances it causes, how long partitions stop, and what gets processed twice.",
+   "notes": "Eager rebalancing stops every partition each time membership changes. Cooperative rebalancing pauses only what moves, static membership avoids rebalances on restarts, and committing more often limits what a lost owner has to redo.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "kafka-consumers",
+   "lessonTitle": "Consumer groups, rebalancing and lag",
+   "challenges": [
+    "Get through a rolling restart with no rebalances at all",
+    "Add a consumer while pausing no more than 12 partition-seconds",
+    "When a batch overruns max.poll.interval.ms, keep the reprocessed records under 500"
+   ]
+  },
+  {
+   "id": "eos",
+   "title": "Make a consume-transform-produce job exactly once",
+   "blurb": "A job reads order events and produces results. Choose a fault and the protections, and count the duplicates that readers or the database end up with.",
+   "notes": "The idempotent producer handles retries. Transactions handle crashes, but only together with read_committed readers, because aborted records stay in the log. Once the output is a database, Kafka's guarantee is gone and the write itself must be idempotent.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "kafka-exactly-once",
+   "lessonTitle": "Transactions and exactly-once",
+   "challenges": [
+    "With a crash and no transactions, see the reprocessed results duplicated",
+    "Survive the crash with no duplicates for readers, even though the aborted records stay in the log",
+    "Get zero duplicates when the job writes to Postgres instead of Kafka"
+   ]
+  },
+  {
+   "id": "backpressure",
+   "title": "Find the bottleneck in a merchant-metrics job",
+   "blurb": "A job reads payments from Kafka, parses them, counts per merchant in one-minute windows, and writes to a database. Change the input rate, parallelism, key skew and the sink, and see which operator limits throughput.",
+   "notes": "The first busy operator is the bottleneck; the backpressured ones upstream are only waiting. Parallelism helps when work spreads across keys. A hot key puts its records on one subtask, and only splitting the key's work (pre-aggregation, salting) helps there.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "flink-dataflow",
+   "lessonTitle": "How a Flink job runs",
+   "challenges": [
+    "Find the default job's bottleneck: lag growing and the sink busy",
+    "Clear the lag at 60,000 events/s without batching the sink",
+    "With 30% of events on one merchant, see lag that parallelism 16 or more can't clear"
+   ]
+  },
+  {
+   "id": "watermarks",
+   "title": "One-minute windows over an out-of-order stream",
+   "blurb": "25 card payments across five one-minute windows. Most arrive a few seconds late, a few are minutes late. Change the out-of-orderness bound, allowed lateness and the side output, and see when windows fire, how often they change, and what is lost.",
+   "notes": "The bound sets how long every result waits. Allowed lateness and side outputs deal with the few stragglers without making everything wait for them. A small bound plus lateness gives fast first results that get corrected.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "flink-time",
+   "lessonTitle": "Event time, watermarks and windows",
+   "challenges": [
+    "With no bound and no lateness, see events dropped",
+    "Make every window's first result complete, whatever it costs in delay",
+    "Lose no events while keeping the bound at 10 s or less"
+   ]
+  },
+  {
+   "id": "checkpoints",
+   "title": "Checkpoint a large stateful job",
+   "blurb": "A job keeps keyed state in RocksDB and uploads checkpoints at 400 MB/s. The timeout is 10 minutes. Change the interval, state size, the barrier delay from backpressure, and the checkpoint modes, and see how long checkpoints take and how fresh transactional output can be.",
+   "notes": "Incremental checkpoints make cost follow the rate of change, not the state size. Unaligned checkpoints make duration independent of backpressure. With a two-phase-commit sink, output appears only when a checkpoint completes, so the interval plus the duration is the output's delay.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "flink-state",
+   "lessonTitle": "State, checkpoints and exactly-once in Flink",
+   "challenges": [
+    "Make checkpoints time out with full snapshots of big state",
+    "With barriers delayed 5 minutes or more by backpressure, keep checkpoints under 2 minutes",
+    "Make transactional output visible within 90 seconds"
+   ]
+  },
+  {
+   "id": "stages",
+   "title": "The stages of a weekly report",
+   "blurb": "A query reads a week of a 600 GB events table, joins users (4 GB), counts by country, and sorts. Switch the parts of the plan and watch the stages, bytes read and bytes shuffled.",
+   "notes": "Reading less is the biggest win: a pushed-down filter skips files and row groups, and column pruning reads only the columns used. Then shuffle less: broadcast the small side of a join, and let partial aggregation shrink a groupBy before it moves.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "spark-execution",
+   "lessonTitle": "How Spark runs a query",
+   "challenges": [
+    "See how much a Python UDF filter costs in bytes read",
+    "Get the shuffled data under 1 GB while keeping the join",
+    "Get the whole query down to two stages"
+   ]
+  },
+  {
+   "id": "skew",
+   "title": "One hot merchant in a 200-partition join",
+   "blurb": "A join of 2 billion rows over 200 shuffle partitions on 50 cores. Change how much of the data one key has, and try the fixes, watching the slowest task against the median.",
+   "notes": "Skew is one task with most of the work; more executors don't help. Broadcasting removes the shuffle, AQE splits big partitions automatically, and salting spreads a hot key by hand at the cost of copying the other side.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "spark-performance",
+   "lessonTitle": "Skew, memory and tuning Spark jobs",
+   "challenges": [
+    "With 30% of rows on one key, see the slowest task over 50 times the median",
+    "Bring the stage under 30 seconds with salting, with 30% or more on one key",
+    "Do the same with AQE's skew join"
+   ]
+  },
+  {
+   "id": "pruning",
+   "title": "Lay out a two-year card events table",
+   "blurb": "3 TB of card events over two years, 20,000 customers. The query is one customer on one day. Choose the partitioning, file size, clustering and whether small files are compacted, and see how much is scanned and how many files exist.",
+   "notes": "Coarse partitions plus clustering beat fine partitions. Partitioning by date skips other days; clustering by customer makes file statistics skip the rest of the day. Partitioning by customer as well gives tiny files and millions of partitions that cost more to plan than they save.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "lakehouse-tables",
+   "lessonTitle": "Parquet, Iceberg and Delta tables",
+   "challenges": [
+    "Partition by date to cut the scan to a few GB",
+    "Partition by date and customer, and see the table explode into millions of files",
+    "Read under 1 GB for the query without creating small files"
+   ]
+  },
+  {
+   "id": "backfill",
+   "title": "Retries, backfills and late data for a daily job",
+   "blurb": "A daily job writes 1,000 rows for its day into a table partitioned by day. Pick what happens, how the job writes, and which date it uses, then see which days end up wrong.",
+   "notes": "Overwriting a partition makes reruns safe, but only if the partition is the run's own interval. Use the logical date for both what you read and where you write, and every kind of rerun gives the same answer.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "orchestration",
+   "lessonTitle": "Orchestration, backfills and idempotent pipelines",
+   "challenges": [
+    "See a retry double-count a day with appends",
+    "See overwrite alone fail when it writes today's date",
+    "Make the job correct for retries, backfills and late data alike"
+   ]
+  },
+  {
+   "id": "statefulset",
+   "title": "Run three Kafka brokers as a Deployment or a StatefulSet",
+   "blurb": "Three brokers, one per zone. Choose the workload type and the storage, then delete a pod, lose a zone, or scale down and up, and see what each broker comes back with.",
+   "notes": "A StatefulSet with volume claim templates gives each broker its name and its disk back. Zonal disks tie a pod to its zone, so a zone outage leaves it Pending, and the system's own replication across zones has to cover that time.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "k8s-stateful",
+   "lessonTitle": "Stateful workloads, storage and operators",
+   "challenges": [
+    "Delete a broker and see it come back with an empty disk",
+    "Lose a zone and see a broker stuck Pending because of its zonal disk",
+    "Replace a broker so it returns with its own name and its own data"
+   ]
+  },
+  {
+   "id": "lagscale",
+   "title": "Autoscale consumers through a surge",
+   "blurb": "Consumers each handle 1,500 records/s. Traffic quadruples for 30 minutes. Choose what the autoscaler watches, whether the consumers are I/O-bound, the partition count and the replica cap, and watch lag and replicas.",
+   "notes": "Scale consumers on the backlog, not on CPU, and cap them at the partition count. More partitions are what let you scale further, and they have to be planned in advance.",
+   "category": "data",
+   "categoryLabel": "Data engineering",
+   "lesson": "k8s-autoscaling",
+   "lessonTitle": "Resources, scheduling and autoscaling data workloads",
+   "challenges": [
+    "Scale on CPU with I/O-bound consumers and watch lag pass a million while replicas stay flat",
+    "Scale on lag and keep the worst lag under 2 million",
+    "See replicas pass the partition count and sit idle"
    ]
   }
  ]

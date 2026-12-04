@@ -1,4 +1,4 @@
-"""Fundamentals, AI and Finance simulators: registered, embedded in a lesson, listed in the hub, loaded in order."""
+"""Fundamentals, AI, Finance and Data Engineering simulators: registered, embedded in a lesson, listed in the hub, loaded in order."""
 import json
 import os
 import re
@@ -39,4 +39,5 @@ def test_course_scripts_load_after_their_models_and_the_shared_helpers():
         models = script.replace('-sims.js', '-models.js')
         assert order.index('sd-sims.js') < order.index(script) and order.index(models) < order.index(script) < order.index('sd-simulators.js')
     assert 'course-sims.css' in open(os.path.join(WEB, 'src', 'app', '(app)', 'layout.tsx'), encoding='utf-8').read()
-    assert 'registerFinanceSims()' in load.split('for (const name of ORDER)')[1], 'the React widgets register after the legacy modules'
+    for fn in ('registerFinanceSims()', 'registerDataSims()'):
+        assert fn in load.split('for (const name of ORDER)')[1], 'the React widgets register after the legacy modules'

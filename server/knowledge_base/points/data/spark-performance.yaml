@@ -1,0 +1,119 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: spark-performance
+source_hash: 5f228a355639f556
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.spark-performance.slowest-task
+  subtopic: The slowest task decides
+  kind: principle
+  claim: A stage finishes when its slowest task does; skew shows as a max task time and shuffle read far above the 75th percentile.
+  prompt: How do you recognise skew from a stage's task metrics?
+  objectives:
+  - 0
+- id: data.spark-performance.skew-fixes
+  subtopic: Fixing skew
+  kind: procedure
+  claim: Fix a skewed join by broadcasting the small side, letting AQE's skew join split oversized partitions, or salting the hot key with a random suffix and replicating the other side to match.
+  prompt: What are the ways to fix a skewed join?
+  objectives:
+  - 0
+  requires:
+  - data.spark-performance.slowest-task
+- id: data.spark-performance.salting
+  subtopic: Fixing skew
+  kind: mechanism
+  claim: Salting appends a random number from 0 to N-1 to the hot key on the big side and copies each matching row on the small side N times, spreading one key over N tasks.
+  prompt: How does salting fix a skewed join?
+  objectives:
+  - 0
+  requires:
+  - data.spark-performance.skew-fixes
+- id: data.spark-performance.speculation-no-help
+  subtopic: Fixing skew
+  kind: principle
+  claim: Speculation reruns a slow task elsewhere, which helps a bad node but not skew, because the copy has the same oversized data.
+  prompt: Why doesn't speculation help a skewed task?
+  objectives:
+  - 0
+  - 3
+  requires:
+  - data.spark-performance.slowest-task
+- id: data.spark-performance.aqe
+  subtopic: Adaptive query execution
+  kind: mechanism
+  claim: 'Adaptive query execution re-plans at shuffle boundaries using real sizes: it coalesces small shuffle partitions, switches to a broadcast join when a side turns out small, and splits skewed partitions.'
+  prompt: What does adaptive query execution change at runtime?
+  objectives:
+  - 1
+- id: data.spark-performance.partition-sizing
+  subtopic: Adaptive query execution
+  kind: procedure
+  claim: 'Aim for shuffle partitions of roughly 100 to 200 MB: a 1.6 TB shuffle wants about 8,000 partitions.'
+  prompt: How do you choose the number of shuffle partitions for a stage?
+  objectives:
+  - 1
+  requires:
+  - data.spark-performance.aqe
+- id: data.spark-performance.memory-and-oom
+  subtopic: Memory, spill and OOM
+  kind: mechanism
+  claim: Executors spill to disk when execution memory runs out; containers are killed when heap plus off-heap overhead exceeds the limit; driver OOM usually means collect() or a huge broadcast.
+  prompt: What causes spill, executor container kills and driver OutOfMemoryError?
+  objectives:
+  - 2
+- id: data.spark-performance.small-files
+  subtopic: Small files, dynamic allocation and speculation
+  kind: tradeoff
+  claim: repartition(N) then partitionBy(date) writes up to N files per date, 100,000 for 2,000 partitions over 50 dates; repartition by the partition column first.
+  prompt: How many files does repartition(2000) with partitionBy over 50 dates write, and how do you avoid it?
+  objectives:
+  - 3
+- id: data.spark-performance.dynamic-allocation
+  subtopic: Small files, dynamic allocation and speculation
+  kind: fact
+  claim: Dynamic allocation adds and removes executors with load, and needs an external shuffle service or shuffle tracking so removing one doesn't lose shuffle files.
+  prompt: What does dynamic allocation need to remove executors safely?
+  objectives:
+  - 3
+items:
+  spark-performance-check-1-v2:
+  - data.spark-performance.slowest-task
+  spark-performance-check-2-v2:
+  - data.spark-performance.aqe
+  spark-performance-check-3-v2:
+  - data.spark-performance.salting
+  spark-performance-check-4-v2:
+  - data.spark-performance.speculation-no-help
+  spark-performance-fire-1-v2:
+  - data.spark-performance.memory-and-oom
+  spark-performance-fire-2-v2:
+  - data.spark-performance.dynamic-allocation
+  spark-performance-fire-3-v2:
+  - data.spark-performance.small-files
+  spark-performance:b3:
+  - data.spark-performance.partition-sizing
+  spark-performance:b5:
+  - data.spark-performance.speculation-no-help
+  spark-performance:b6:
+  - data.spark-performance.slowest-task
+  - data.spark-performance.memory-and-oom
+  - data.spark-performance.small-files
+  spark-performance:b7:
+  - data.spark-performance.skew-fixes
+  - data.spark-performance.memory-and-oom
+  - data.spark-performance.small-files
+  spark-performance:b8:
+  - data.spark-performance.slowest-task
+  - data.spark-performance.aqe
+  - data.spark-performance.salting
+  spark-performance:b9:
+  - data.spark-performance.slowest-task
+  - data.spark-performance.skew-fixes
+  - data.spark-performance.aqe

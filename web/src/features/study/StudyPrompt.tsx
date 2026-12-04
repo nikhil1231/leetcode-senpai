@@ -11,7 +11,7 @@ import { Modal } from "@/components/ui/Modal";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 export interface StudyScope { section: string; category?: string; topic?: string; family?: string; lesson?: string }
-const KB = ["system-design", "fundamentals", "ai", "finance"];
+const KB = ["system-design", "fundamentals", "ai", "finance", "data"];
 const ICON = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z" /><path d="M9 10.5v3M12 9v6M15 10.5v3" /></svg>;
 
 export async function copyStudyPrompt(scope: StudyScope, toast: (m: string) => void) {

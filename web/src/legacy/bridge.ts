@@ -30,7 +30,7 @@ import { enterChatScreen, leaveChatScreen } from "@/lib/chat-screen";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const COMPLEXITIES = ["", "O(1)", "O(log n)", "O(n)", "O(n log n)", "O(n^2)", "O(n^3)", "O(2^n)", "O(n!)"];
-const TRACKS = ["fundamentals", "ai", "experience", "practical", "finance", "readiness"];
+const TRACKS = ["fundamentals", "ai", "experience", "practical", "finance", "data", "readiness"];
 const SD_TITLES: Record<string, string> = { home: "Home", practise: "Practise", curriculum: "Learn", quickfire: "Quickfire", papers: "Past papers", mistakes: "Mistakes book", drills: "Estimation drills", simulators: "Simulators", lesson: "Lesson", map: "Overview", cases: "Design cases", skills: "Skill drills", lessons: "Learn", progress: "What you know", workspace: "Design workspace", exercise: "Skill drill", setup: "Case brief" };
 
 // React inside an imperative view: a small root with the app's providers, torn down with its host element.

@@ -88,7 +88,7 @@
 
   const internalsInfo = t => window.Visualise.notes(t, { background: t.overview });
   function courseInfo(t) {
-    const section = ['ai', 'finance'].includes(t.category) ? t.category : 'fundamentals';
+    const section = ['ai', 'finance', 'data'].includes(t.category) ? t.category : 'fundamentals';
     return `<div class="vz-info">${t.notes ? `<section><h3>What to notice</h3>${window.SDBlocks ? `<div class="sd-md">${window.SDBlocks.md(t.notes)}</div>` : `<p>${esc(t.notes)}</p>`}</section>` : ''}
       ${t.challenges.length ? `<section><h3>Try this</h3><ul>${t.challenges.map(c => `<li>${esc(c)}</li>`).join('')}</ul></section>` : ''}
       <section><h3>The lesson</h3><p><a href="#/${section}/lesson/${encodeURIComponent(t.lesson)}">${esc(t.lessonTitle)} →</a></p></section></div>`;

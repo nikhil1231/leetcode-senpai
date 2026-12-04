@@ -1,0 +1,114 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: kafka-producers
+source_hash: ea4d9637bf7bc97b
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.kafka-producers.send-is-async
+  subtopic: What send() actually does
+  kind: mechanism
+  claim: send() serialises the record, picks a partition, appends it to that partition's batch in the record accumulator and returns; a sender thread ships batches, and errors arrive in the callback or future.
+  prompt: What happens between producer.send() returning and the record being acknowledged?
+  objectives:
+  - 0
+  - 3
+- id: data.kafka-producers.partitioner
+  subtopic: What send() actually does
+  kind: mechanism
+  claim: A keyed record goes to the partition given by a hash of its key; a record with no key goes to a sticky partition that changes when a batch fills.
+  prompt: How does the producer choose a partition, with and without a key?
+  objectives:
+  - 0
+- id: data.kafka-producers.linger-and-batch-size
+  subtopic: Batching, linger and compression
+  kind: tradeoff
+  claim: A batch is sent when it reaches batch.size or has waited linger.ms; a few milliseconds of linger makes batches much bigger and cuts per-request broker CPU for a little latency.
+  prompt: How do linger.ms and batch.size trade latency for throughput?
+  objectives:
+  - 1
+  requires:
+  - data.kafka-producers.send-is-async
+- id: data.kafka-producers.compression-per-batch
+  subtopic: Batching, linger and compression
+  kind: mechanism
+  claim: Compression applies to the whole batch, so bigger batches compress better, and brokers store and serve batches still compressed.
+  prompt: Why does compression work better with larger batches?
+  objectives:
+  - 1
+  requires:
+  - data.kafka-producers.linger-and-batch-size
+- id: data.kafka-producers.delivery-timeout
+  subtopic: Retries, timeouts and ordering
+  kind: fact
+  claim: delivery.timeout.ms bounds how long the producer keeps retrying a record before failing it in the callback; retries itself defaults to effectively unlimited.
+  prompt: Which setting bounds how long the producer retries a record?
+  objectives:
+  - 2
+- id: data.kafka-producers.idempotent-producer
+  subtopic: Retries, timeouts and ordering
+  kind: mechanism
+  claim: The idempotent producer, on by default since 3.0, tags each batch with a producer id and per-partition sequence number so brokers drop duplicates and reject gaps, keeping order with up to 5 in-flight requests.
+  prompt: How does the idempotent producer stop retries duplicating or reordering records?
+  objectives:
+  - 2
+  requires:
+  - data.kafka-producers.delivery-timeout
+- id: data.kafka-producers.idempotence-limits
+  subtopic: Retries, timeouts and ordering
+  kind: principle
+  claim: 'Idempotence covers one producer session: a restarted application that resends what it hadn''t confirmed creates duplicates, which need transactions or idempotent consumers.'
+  prompt: What does the idempotent producer not protect against?
+  objectives:
+  - 2
+  requires:
+  - data.kafka-producers.idempotent-producer
+- id: data.kafka-producers.buffer-full-blocks
+  subtopic: Handling failures in code
+  kind: mechanism
+  claim: When buffer.memory is full because brokers are slow, send() blocks for up to max.block.ms and then throws, which is the producer's backpressure.
+  prompt: What does send() do when the producer's buffer is full?
+  objectives:
+  - 3
+  requires:
+  - data.kafka-producers.send-is-async
+items:
+  kafka-producers-check-1-v2:
+  - data.kafka-producers.linger-and-batch-size
+  kafka-producers-check-2-v2:
+  - data.kafka-producers.idempotence-limits
+  kafka-producers-check-3-v2:
+  - data.kafka-producers.buffer-full-blocks
+  kafka-producers-fire-1-v2:
+  - data.kafka-producers.send-is-async
+  kafka-producers-fire-2-v2:
+  - data.kafka-producers.delivery-timeout
+  kafka-producers-fire-3-v2:
+  - data.kafka-producers.partitioner
+  kafka-producers-fire-4-v2:
+  - data.kafka-producers.compression-per-batch
+  kafka-producers:b2:
+  - data.kafka-producers.linger-and-batch-size
+  kafka-producers:b4:
+  - data.kafka-producers.idempotent-producer
+  kafka-producers:b6:
+  - data.kafka-producers.send-is-async
+  - data.kafka-producers.linger-and-batch-size
+  - data.kafka-producers.idempotent-producer
+  kafka-producers:b7:
+  - data.kafka-producers.linger-and-batch-size
+  - data.kafka-producers.compression-per-batch
+  - data.kafka-producers.idempotent-producer
+  kafka-producers:b8:
+  - data.kafka-producers.send-is-async
+  - data.kafka-producers.linger-and-batch-size
+  - data.kafka-producers.idempotent-producer
+  kafka-producers:b9:
+  - data.kafka-producers.send-is-async
+  - data.kafka-producers.linger-and-batch-size
+  - data.kafka-producers.idempotent-producer

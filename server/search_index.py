@@ -12,7 +12,7 @@ from .tracks import courses, practical
 
 router = APIRouter(prefix='/api', tags=['search'])
 
-COURSE_NAMES = {'fundamentals': 'Fundamentals', 'ai': 'AI Engineering', 'finance': 'Finance'}
+COURSE_NAMES = {'fundamentals': 'Fundamentals', 'ai': 'AI Engineering', 'finance': 'Finance', 'data': 'Data Engineering'}
 
 
 def lessons():

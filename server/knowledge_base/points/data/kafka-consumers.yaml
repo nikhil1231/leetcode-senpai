@@ -1,0 +1,123 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: kafka-consumers
+source_hash: a091b94f2384e124
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.kafka-consumers.group-assignment
+  subtopic: Groups and partitions
+  kind: principle
+  claim: A consumer group gives each partition to exactly one member, so parallelism is capped at the partition count and extra consumers sit idle.
+  prompt: How does a consumer group divide partitions, and what happens with more consumers than partitions?
+  objectives:
+  - 0
+- id: data.kafka-consumers.poll-interval
+  subtopic: The poll loop and what removes a member
+  kind: mechanism
+  claim: A member is removed if heartbeats stop for session.timeout.ms or if poll() isn't called within max.poll.interval.ms (5 minutes by default), and removal triggers a rebalance.
+  prompt: What gets a consumer thrown out of its group even when heartbeats are on time?
+  objectives:
+  - 1
+  requires:
+  - data.kafka-consumers.group-assignment
+- id: data.kafka-consumers.eager-vs-cooperative
+  subtopic: Eager, cooperative and static
+  kind: tradeoff
+  claim: Eager rebalancing revokes every partition from every member; cooperative sticky only moves the partitions that change owner, so the rest keep processing.
+  prompt: What does cooperative sticky rebalancing change compared with eager?
+  objectives:
+  - 2
+  requires:
+  - data.kafka-consumers.poll-interval
+- id: data.kafka-consumers.static-membership
+  subtopic: Eager, cooperative and static
+  kind: mechanism
+  claim: group.instance.id gives a member a static identity, so a restart within session.timeout.ms gets its partitions back with no rebalance.
+  prompt: What does group.instance.id enable?
+  objectives:
+  - 2
+  requires:
+  - data.kafka-consumers.eager-vs-cooperative
+- id: data.kafka-consumers.kip-848
+  subtopic: Eager, cooperative and static
+  kind: fact
+  claim: Kafka 4's consumer protocol (KIP-848) moves assignment to the broker and reconciles members one by one, removing the group-wide synchronisation barrier.
+  prompt: What does the KIP-848 consumer protocol change about rebalancing?
+  objectives:
+  - 2
+  requires:
+  - data.kafka-consumers.eager-vs-cooperative
+- id: data.kafka-consumers.commit-after-processing
+  subtopic: Committing offsets
+  kind: principle
+  claim: Committing after the effect is written gives at-least-once delivery, so a crash or rebalance replays records since the last commit and the write must be idempotent; committing first loses them instead.
+  prompt: What does committing after processing guarantee, and what must the processing do?
+  objectives:
+  - 3
+- id: data.kafka-consumers.auto-commit-with-queues
+  subtopic: Committing offsets
+  kind: mechanism
+  claim: Auto commit commits offsets of what poll() returned, so handing records to a worker queue and polling again can commit records that were never processed and lose them on a crash.
+  prompt: Why does auto commit lose records when processing happens on a separate worker pool?
+  objectives:
+  - 3
+  requires:
+  - data.kafka-consumers.commit-after-processing
+- id: data.kafka-consumers.lag-and-offset-reset
+  subtopic: Lag
+  kind: fact
+  claim: Lag is the log end offset minus the group's committed offset per partition; a new group starts at auto.offset.reset, earliest to read everything retained.
+  prompt: How is consumer lag defined, and how does a new group read everything retained?
+  objectives:
+  - 3
+- id: data.kafka-consumers.backlog-sizing
+  subtopic: Lag
+  kind: procedure
+  claim: To clear a backlog, consumers needed = (peak rate + backlog / drain time) / per-consumer rate, capped at the partition count.
+  prompt: How do you work out how many consumers clear a backlog in a given time?
+  objectives:
+  - 0
+  - 3
+  requires:
+  - data.kafka-consumers.group-assignment
+items:
+  kafka-consumers-check-1-v2:
+  - data.kafka-consumers.group-assignment
+  kafka-consumers-check-2-v2:
+  - data.kafka-consumers.poll-interval
+  kafka-consumers-check-3-v2:
+  - data.kafka-consumers.eager-vs-cooperative
+  kafka-consumers-check-4-v2:
+  - data.kafka-consumers.commit-after-processing
+  kafka-consumers-fire-1-v2:
+  - data.kafka-consumers.lag-and-offset-reset
+  kafka-consumers-fire-2-v2:
+  - data.kafka-consumers.static-membership
+  kafka-consumers-fire-3-v2:
+  - data.kafka-consumers.lag-and-offset-reset
+  kafka-consumers:b3:
+  - data.kafka-consumers.auto-commit-with-queues
+  kafka-consumers:b5:
+  - data.kafka-consumers.backlog-sizing
+  kafka-consumers:b6:
+  - data.kafka-consumers.auto-commit-with-queues
+  - data.kafka-consumers.poll-interval
+  - data.kafka-consumers.commit-after-processing
+  kafka-consumers:b7:
+  - data.kafka-consumers.eager-vs-cooperative
+  - data.kafka-consumers.static-membership
+  - data.kafka-consumers.poll-interval
+  kafka-consumers:b8:
+  - data.kafka-consumers.group-assignment
+  - data.kafka-consumers.poll-interval
+  - data.kafka-consumers.commit-after-processing
+  kafka-consumers:b9:
+  - data.kafka-consumers.eager-vs-cooperative
+  - data.kafka-consumers.static-membership
+  - data.kafka-consumers.commit-after-processing

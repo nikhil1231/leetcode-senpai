@@ -1,0 +1,133 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: kafka-storage
+source_hash: 550ac83be47ae6bf
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.kafka-storage.partition-is-log
+  subtopic: A partition on disk
+  kind: mechanism
+  claim: A partition is an append-only log on one broker, stored as segment files, each named after its first offset and paired with sparse offset and time indexes.
+  prompt: How does a broker store a partition, and how does it find the record at a given offset?
+  objectives:
+  - 0
+- id: data.kafka-storage.order-per-partition
+  subtopic: A partition on disk
+  kind: principle
+  claim: Kafka orders records only within a partition, so records that must stay in order share a key and so a partition.
+  prompt: Where does Kafka guarantee ordering, and how do you keep related records in order?
+  objectives:
+  - 0
+- id: data.kafka-storage.page-cache-serves-tail
+  subtopic: Why it's fast
+  kind: mechanism
+  claim: Brokers append sequentially and rely on the OS page cache, so consumers reading near the tail are served from memory, while a consumer far behind forces reads from disk.
+  prompt: Why does a real-time consumer rarely make a broker touch disk, and which consumer does?
+  objectives:
+  - 1
+  requires:
+  - data.kafka-storage.partition-is-log
+- id: data.kafka-storage.zero-copy-and-tls
+  subtopic: Why it's fast
+  kind: tradeoff
+  claim: Without TLS, brokers send log bytes straight from the page cache to the socket (zero-copy); TLS has to encrypt in user space, which costs CPU and loses zero-copy.
+  prompt: What does enabling TLS cost a Kafka broker apart from the handshakes?
+  objectives:
+  - 1
+  requires:
+  - data.kafka-storage.page-cache-serves-tail
+- id: data.kafka-storage.delete-retention
+  subtopic: Getting rid of old data
+  kind: mechanism
+  claim: Delete retention removes whole closed segments once they're older than retention.ms or the partition exceeds retention.bytes; a consumer further behind than retention silently skips data.
+  prompt: How does delete retention remove old data, and what happens to a consumer that falls behind it?
+  objectives:
+  - 2
+  requires:
+  - data.kafka-storage.partition-is-log
+- id: data.kafka-storage.compaction-latest-per-key
+  subtopic: Getting rid of old data
+  kind: mechanism
+  claim: Compaction keeps at least the latest record for each key, so a compacted topic can rebuild every key's current value from offset 0; compact plus delete adds an age limit on top.
+  prompt: What does log compaction keep, and when is compact-plus-delete the right policy?
+  objectives:
+  - 2
+  requires:
+  - data.kafka-storage.delete-retention
+- id: data.kafka-storage.active-segment-untouched
+  subtopic: Getting rid of old data
+  kind: fact
+  claim: Neither retention nor the log cleaner touches the active segment; only closed segments are deleted or compacted.
+  prompt: Which segment does the log cleaner never compact?
+  objectives:
+  - 0
+  - 2
+  requires:
+  - data.kafka-storage.partition-is-log
+- id: data.kafka-storage.tombstones
+  subtopic: Getting rid of old data
+  kind: mechanism
+  claim: A tombstone is a record with a null value that removes its key in a compacted topic; it is itself kept for delete.retention.ms so slow readers see the delete.
+  prompt: How do you delete a key from a compacted topic, and when does the tombstone itself go?
+  objectives:
+  - 2
+  requires:
+  - data.kafka-storage.compaction-latest-per-key
+- id: data.kafka-storage.disk-sizing
+  subtopic: Sizing the disks
+  kind: procedure
+  claim: 'Cluster disk is throughput times retention times replication factor, plus headroom: 40 MB/s for 7 days at RF 3 is about 72.6 TB.'
+  prompt: How do you size a cluster's disks for a topic from its throughput, retention and replication?
+  objectives:
+  - 3
+- id: data.kafka-storage.tiered-storage
+  subtopic: Tiered storage
+  kind: tradeoff
+  claim: Tiered storage keeps recent segments on local disk and moves older closed segments to object storage, so retention no longer sets broker disk size, at the cost of slower reads of old data.
+  prompt: What does tiered storage keep on a broker's local disk, and what does it change?
+  objectives:
+  - 3
+  requires:
+  - data.kafka-storage.delete-retention
+items:
+  kafka-storage-check-1-v2:
+  - data.kafka-storage.compaction-latest-per-key
+  kafka-storage-check-2-v2:
+  - data.kafka-storage.page-cache-serves-tail
+  kafka-storage-check-3-v2:
+  - data.kafka-storage.tombstones
+  kafka-storage-check-4-v2:
+  - data.kafka-storage.disk-sizing
+  kafka-storage-fire-1-v2:
+  - data.kafka-storage.active-segment-untouched
+  kafka-storage-fire-2-v2:
+  - data.kafka-storage.partition-is-log
+  kafka-storage-fire-3-v2:
+  - data.kafka-storage.zero-copy-and-tls
+  kafka-storage-fire-4-v2:
+  - data.kafka-storage.tiered-storage
+  kafka-storage:b1:
+  - data.kafka-storage.page-cache-serves-tail
+  kafka-storage:b4:
+  - data.kafka-storage.compaction-latest-per-key
+  - data.kafka-storage.delete-retention
+  kafka-storage:b6:
+  - data.kafka-storage.disk-sizing
+  kafka-storage:b8:
+  - data.kafka-storage.compaction-latest-per-key
+  - data.kafka-storage.tombstones
+  - data.kafka-storage.delete-retention
+  kafka-storage:b9:
+  - data.kafka-storage.partition-is-log
+  - data.kafka-storage.compaction-latest-per-key
+  - data.kafka-storage.tombstones
+  kafka-storage:b10:
+  - data.kafka-storage.partition-is-log
+  - data.kafka-storage.page-cache-serves-tail
+  - data.kafka-storage.compaction-latest-per-key

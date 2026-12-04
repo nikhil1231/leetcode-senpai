@@ -11,6 +11,7 @@ export const TRACK_VIEWS: [string, string, [string, string][]][] = [
   ["experience", "Experience", [["", "Home"], ["stories", "Story bank"], ["drill", "Timed answers"], ["dives", "Deep dives"], ["mistakes", "Mistakes book"]]],
   ["practical", "Practical Coding", [["", "Home"], ["coding", "Coding practice"], ["mistakes", "Mistakes book"]]],
   ["finance", "Finance", [["", "Home"], ["lessons", "Learn"], ["practise", "Practise"], ["progress", "What you know"]]],
+  ["data", "Data Engineering", [["", "Home"], ["lessons", "Learn"], ["practise", "Practise"], ["progress", "What you know"]]],
   ["readiness", "Overview", [["", "Interview readiness"], ["tutor", "Tutor"]]],
 ];
 

@@ -23,6 +23,7 @@ export const SECTION_ICON: Record<string, string | null> = {
   "ai": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8\"/>",
   "experience": "<path d=\"M4 5h16v11H9l-5 4z\"/><path d=\"M8 9h8M8 12h5\"/>",
   "practical": "<path d=\"M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12\"/>",
+  "data": "<ellipse cx=\"12\" cy=\"6\" rx=\"7\" ry=\"2.5\"/><path d=\"M5 6v6c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6\"/><path d=\"M5 12v6c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-6\"/>",
   "finance": "<path d=\"M4 20h16\"/><path d=\"M6 16V10M10 16V6M14 16v-4M18 16V8\"/><path d=\"M5 7l5-3 4 4 5-3\"/>"
 };
 
@@ -54,6 +55,10 @@ export const SECTION_BLURB: Record<string, [string, string]> = {
   "practical": [
     "Practical Coding",
     "Build, extend, debug & review real code"
+  ],
+  "data": [
+    "Data Engineering",
+    "Kafka, Flink, Spark & Kubernetes in depth"
   ],
   "finance": [
     "Finance",

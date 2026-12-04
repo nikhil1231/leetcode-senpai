@@ -1,0 +1,122 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: flink-patterns
+source_hash: 9658270e79d54df8
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.flink-patterns.changelog-streams
+  subtopic: Dynamic tables and changelogs
+  kind: mechanism
+  claim: A query over a stream produces a dynamic table; a non-windowed GROUP BY updates earlier results, so it emits a changelog with retractions or upserts rather than an append-only stream.
+  prompt: What kind of stream does a GROUP BY with no window produce?
+  objectives:
+  - 0
+- id: data.flink-patterns.upsert-sinks
+  subtopic: Dynamic tables and changelogs
+  kind: fact
+  claim: A changelog stream needs a sink that accepts updates, such as upsert-kafka, a JDBC table with a primary key, or an Iceberg table with upserts; a plain append sink rejects it.
+  prompt: Which sinks accept a changelog stream?
+  objectives:
+  - 0
+  requires:
+  - data.flink-patterns.changelog-streams
+- id: data.flink-patterns.regular-join-state
+  subtopic: Four kinds of join
+  kind: tradeoff
+  claim: A regular streaming join keeps both sides in state forever, because any future row could match, so it needs state TTL or bounded inputs.
+  prompt: Why does a regular streaming join need state TTL or bounded inputs?
+  objectives:
+  - 1
+- id: data.flink-patterns.interval-join
+  subtopic: Four kinds of join
+  kind: mechanism
+  claim: An interval join matches rows within a time range of each other, such as a refund within 30 days of its payment, so state is dropped as the watermark passes the range.
+  prompt: When is an interval join the right choice, and how does it bound state?
+  objectives:
+  - 1
+  requires:
+  - data.flink-patterns.regular-join-state
+- id: data.flink-patterns.temporal-join
+  subtopic: Four kinds of join
+  kind: mechanism
+  claim: A temporal join gives each row the version of a versioned table valid at the row's event time, such as the FX rate in force when the payment happened, so replays give the same result.
+  prompt: What does a temporal join return for a row, and why is it repeatable?
+  objectives:
+  - 1
+  requires:
+  - data.flink-patterns.regular-join-state
+- id: data.flink-patterns.lookup-join
+  subtopic: Four kinds of join
+  kind: tradeoff
+  claim: A lookup join queries an external table when each row arrives, so it keeps little state but uses the value at processing time, and a replay can give different answers.
+  prompt: Why prefer a temporal join on a CDC topic over a lookup join for FX rates?
+  objectives:
+  - 1
+  requires:
+  - data.flink-patterns.temporal-join
+- id: data.flink-patterns.row-number-dedup
+  subtopic: Deduplication and Top-N
+  kind: procedure
+  claim: ROW_NUMBER partitioned by the event id and ordered by time ascending, keeping row 1, deduplicates with append-only output; ordering descending keeps the latest and emits updates.
+  prompt: How do you deduplicate with ROW_NUMBER, and which ordering gives append-only output?
+  objectives:
+  - 2
+  requires:
+  - data.flink-patterns.changelog-streams
+- id: data.flink-patterns.dedup-state-sizing
+  subtopic: Deduplication and Top-N
+  kind: procedure
+  claim: 'Dedup state is unique keys per second times the TTL times bytes per entry: 20,000/s for 24 hours at 60 bytes is about 104 GB.'
+  prompt: How do you estimate the state a dedup job keeps?
+  objectives:
+  - 2
+  requires:
+  - data.flink-patterns.row-number-dedup
+- id: data.flink-patterns.broadcast-and-async
+  subtopic: Enrichment and patterns in the DataStream API
+  kind: mechanism
+  claim: Broadcast state sends a small, changing stream such as rules to every subtask; async I/O keeps many lookups in flight, because a synchronous 5 ms call caps a subtask at 200 records a second.
+  prompt: What are broadcast state and async I/O for?
+  objectives:
+  - 3
+items:
+  flink-patterns-check-1-v2:
+  - data.flink-patterns.regular-join-state
+  flink-patterns-check-2-v2:
+  - data.flink-patterns.changelog-streams
+  flink-patterns-check-3-v2:
+  - data.flink-patterns.lookup-join
+  flink-patterns-fire-1-v2:
+  - data.flink-patterns.row-number-dedup
+  flink-patterns-fire-2-v2:
+  - data.flink-patterns.broadcast-and-async
+  flink-patterns-fire-3-v2:
+  - data.flink-patterns.upsert-sinks
+  flink-patterns-fire-4-v2:
+  - data.flink-patterns.broadcast-and-async
+  flink-patterns:b1:
+  - data.flink-patterns.temporal-join
+  flink-patterns:b3:
+  - data.flink-patterns.dedup-state-sizing
+  flink-patterns:b4:
+  - data.flink-patterns.interval-join
+  - data.flink-patterns.temporal-join
+  - data.flink-patterns.lookup-join
+  flink-patterns:b5:
+  - data.flink-patterns.regular-join-state
+  - data.flink-patterns.changelog-streams
+  - data.flink-patterns.upsert-sinks
+  flink-patterns:b6:
+  - data.flink-patterns.regular-join-state
+  - data.flink-patterns.temporal-join
+  - data.flink-patterns.row-number-dedup
+  flink-patterns:b7:
+  - data.flink-patterns.temporal-join
+  - data.flink-patterns.row-number-dedup
+  - data.flink-patterns.interval-join

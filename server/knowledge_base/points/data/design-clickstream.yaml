@@ -1,0 +1,96 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: design-clickstream
+source_hash: fc94424ace47a623
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.design-clickstream.clarify-clickstream
+  subtopic: 1. Clarify
+  kind: procedure
+  claim: For clickstream, settle events per day and peak rate, which consumers need seconds and which hours, the main query patterns, and privacy and consent rules.
+  prompt: What do you clarify first when designing a clickstream pipeline?
+  objectives:
+  - 0
+- id: data.design-clickstream.client-event-id
+  subtopic: 2. Architecture
+  kind: principle
+  claim: The client generates each event's id so a resend after a lost response carries the same id, which makes deduplication downstream possible.
+  prompt: Why must the client, not the collector, generate the event id?
+  objectives:
+  - 1
+  - 2
+- id: data.design-clickstream.collector-acks-after-kafka
+  subtopic: 2. Architecture
+  kind: principle
+  claim: The stateless collector replies 200 only after Kafka acknowledges the write, so the SDK retries anything not safely stored and no event is lost.
+  prompt: Why does the collector wait for Kafka's acknowledgement before replying 200?
+  objectives:
+  - 1
+- id: data.design-clickstream.layers-and-sessions
+  subtopic: 2. Architecture
+  kind: mechanism
+  claim: Raw events land in bronze for replay; a Flink job deduplicates, flags bots and sessionises per user with 30-minute event-time session windows into silver; dbt builds gold tables, and a real-time OLAP store serves live dashboards.
+  prompt: What does each layer of a clickstream pipeline do, and how are visits found?
+  objectives:
+  - 1
+- id: data.design-clickstream.bad-events-route
+  subtopic: 3. Correctness and the hard parts
+  kind: procedure
+  claim: The collector validates each event against its declared schema version and sends failures to a bad-events topic, with a dashboard per app version, instead of dropping them.
+  prompt: Where do invalid events go in a clickstream pipeline?
+  objectives:
+  - 2
+- id: data.design-clickstream.clock-correction
+  subtopic: 3. Correctness and the hard parts
+  kind: mechanism
+  claim: The collector keeps device event time, SDK send time and server receive time, and corrects event time by the offset between send and receive time, so a wrong device clock doesn't misplace events.
+  prompt: How do you correct for a device's wrong clock?
+  objectives:
+  - 2
+  requires:
+  - data.design-clickstream.layers-and-sessions
+- id: data.design-clickstream.pii-at-collector
+  subtopic: 3. Correctness and the hard parts
+  kind: principle
+  claim: 'Personal data is reduced as early as possible: IPs are truncated at the collector, ids are pseudonymous in silver and gold, and erasure runs as deletes by user id.'
+  prompt: Why is the IP address truncated at the collector?
+  objectives:
+  - 2
+- id: data.design-clickstream.storage-estimate
+  subtopic: 4. Rollout
+  kind: procedure
+  claim: 'Estimate storage as events per day times bytes times compression ratio times days: 2 billion 1 KB events at 12% for a year is about 88 TB of bronze.'
+  prompt: How do you estimate a year of clickstream storage?
+  objectives:
+  - 3
+items:
+  design-clickstream-check-1-v2:
+  - data.design-clickstream.client-event-id
+  design-clickstream-check-2-v2:
+  - data.design-clickstream.collector-acks-after-kafka
+  design-clickstream-check-3-v2:
+  - data.design-clickstream.clock-correction
+  design-clickstream-fire-1-v2:
+  - data.design-clickstream.bad-events-route
+  design-clickstream-fire-2-v2:
+  - data.design-clickstream.layers-and-sessions
+  design-clickstream-fire-3-v2:
+  - data.design-clickstream.pii-at-collector
+  design-clickstream:b3:
+  - data.design-clickstream.storage-estimate
+  design-clickstream:b5:
+  - data.design-clickstream.clock-correction
+  design-clickstream:b6:
+  - data.design-clickstream.client-event-id
+  - data.design-clickstream.bad-events-route
+  - data.design-clickstream.pii-at-collector
+  design-clickstream:b7:
+  - data.design-clickstream.collector-acks-after-kafka
+  - data.design-clickstream.client-event-id
+  - data.design-clickstream.pii-at-collector

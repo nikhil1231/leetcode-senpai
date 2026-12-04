@@ -24,7 +24,7 @@ export const TRACK_NAV: Record<string, [string, string, string][]> = {
   practical: [["", "Home", "i-today"], ["coding", "Coding practice", "i-drill"], ["mistakes", "Mistakes book", "i-insights"]],
   readiness: [["", "Home", "i-today"], ["tutor", "Tutor", "i-tutor"]],
 };
-const TRACK_KIND: Record<string, string> = { fundamentals: "course", ai: "course", finance: "course", experience: "experience", practical: "practical", readiness: "readiness" };
+const TRACK_KIND: Record<string, string> = { fundamentals: "course", ai: "course", finance: "course", data: "course", experience: "experience", practical: "practical", readiness: "readiness" };
 const NOTES: Record<string, string[]> = {
   course: ["Read it once.", "Recall it often.", "Explain it simply."], experience: ["Specific.", "Measured.", "In the first person."],
   practical: ["Run the tests.", "Change one thing.", "Say what you see."], readiness: ["One scale.", "Six disciplines.", "No blind spots."],

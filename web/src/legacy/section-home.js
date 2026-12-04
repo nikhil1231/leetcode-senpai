@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const { escapeHtml: esc } = window.H;
-  const NAME = { leetcode: 'LeetCode', 'system-design': 'System Design', fundamentals: 'Fundamentals', ai: 'AI Engineering', experience: 'Experience', practical: 'Practical Coding', finance: 'Finance' };
+  const NAME = { leetcode: 'LeetCode', 'system-design': 'System Design', fundamentals: 'Fundamentals', ai: 'AI Engineering', experience: 'Experience', practical: 'Practical Coding', finance: 'Finance', data: 'Data Engineering' };
   const TAGLINE = {
     leetcode: 'Coding problems, and the reviews that are due.',
     'system-design': 'Designing systems and explaining the trade-offs.',
@@ -15,6 +15,7 @@
     experience: 'Your past projects, told as interview answers.',
     practical: 'Building, extending, debugging and reviewing real code.',
     finance: 'Ledgers, positions, margin and reconciliation for a crypto trading desk.',
+    data: 'Kafka, Flink, Spark, the lakehouse and Kubernetes, in the depth data pipeline interviews go to.',
   };
 
   // The readiness card arrives a moment after the markup. A redraw starts it from what it

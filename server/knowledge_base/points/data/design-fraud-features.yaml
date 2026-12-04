@@ -1,0 +1,100 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: design-fraud-features
+source_hash: 36e7a768c970a336
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.design-fraud-features.clarify-fraud
+  subtopic: 1. Clarify
+  kind: procedure
+  claim: For fraud features, settle the scoring latency budget, how fresh features must be, exactly how each feature is defined, and the number of cards and payments per second.
+  prompt: What do you clarify first when designing streaming fraud features?
+  objectives:
+  - 0
+- id: data.design-fraud-features.minute-buckets
+  subtopic: 2. Architecture
+  kind: mechanism
+  claim: Rather than sliding windows, which would put each event in hundreds of windows, each card's state keeps per-minute buckets and sums the last 5, 60 or 1,440 of them.
+  prompt: Why keep per-minute buckets in state instead of sliding windows for rolling counts?
+  objectives:
+  - 1
+  requires:
+  - data.flink-time.sliding-window-cost
+- id: data.design-fraud-features.online-store
+  subtopic: 2. Architecture
+  kind: procedure
+  claim: After each event the job upserts the card's feature vector into an online key-value store read in single-digit milliseconds; size it as cards times bytes per entry times replicas, 50 million x 300 bytes x 2 = 30 GB.
+  prompt: How are streaming features served to the scorer, and how do you size the store?
+  objectives:
+  - 1
+- id: data.design-fraud-features.current-payment-excluded
+  subtopic: 2. Architecture
+  kind: principle
+  claim: Streaming features can't include the payment being scored, because the scorer runs before the event is published, so the scorer adds request-time features itself.
+  prompt: Why can't streaming features include the payment currently being scored?
+  objectives:
+  - 1
+- id: data.design-fraud-features.logged-features
+  subtopic: 3. Correctness and the hard parts
+  kind: principle
+  claim: To avoid training and serving skew, the scorer logs the exact feature vector it used, and training joins those logged features to labels instead of recomputing them.
+  prompt: How does the design avoid training and serving skew?
+  objectives:
+  - 2
+- id: data.design-fraud-features.point-in-time-join
+  subtopic: 3. Correctness and the hard parts
+  kind: mechanism
+  claim: A point-in-time join gives each training example only feature values known at its own timestamp, so the model never learns from data that leaked from the future.
+  prompt: What is a point-in-time join for?
+  objectives:
+  - 2
+  requires:
+  - data.design-fraud-features.logged-features
+- id: data.design-fraud-features.hot-merchant-preagg
+  subtopic: 3. Correctness and the hard parts
+  kind: procedure
+  claim: Per-merchant features for a huge merchant are pre-aggregated per subtask over 1-second slices before the keyBy, so its subtask merges partial counts instead of every event.
+  prompt: How do you stop one huge merchant overloading one subtask?
+  objectives:
+  - 3
+  requires:
+  - data.flink-dataflow.fix-the-bottleneck
+- id: data.design-fraud-features.missing-feature-fallback
+  subtopic: 3. Correctness and the hard parts
+  kind: procedure
+  claim: If the online store times out or the job is behind, the scorer still answers within its budget using a model trained without streaming features plus rules, and marks the decision.
+  prompt: What should the scorer do if the online store times out?
+  objectives:
+  - 3
+items:
+  design-fraud-features-check-1-v2:
+  - data.design-fraud-features.minute-buckets
+  design-fraud-features-check-2-v2:
+  - data.design-fraud-features.logged-features
+  design-fraud-features-check-3-v2:
+  - data.design-fraud-features.current-payment-excluded
+  design-fraud-features-fire-1-v2:
+  - data.design-fraud-features.point-in-time-join
+  design-fraud-features-fire-2-v2:
+  - data.design-fraud-features.missing-feature-fallback
+  design-fraud-features-fire-3-v2:
+  - data.design-fraud-features.hot-merchant-preagg
+  design-fraud-features:b3:
+  - data.design-fraud-features.online-store
+  design-fraud-features:b5:
+  - data.design-fraud-features.point-in-time-join
+  - data.design-fraud-features.logged-features
+  design-fraud-features:b6:
+  - data.design-fraud-features.minute-buckets
+  - data.design-fraud-features.online-store
+  - data.design-fraud-features.logged-features
+  design-fraud-features:b7:
+  - data.design-fraud-features.hot-merchant-preagg
+  - data.design-fraud-features.missing-feature-fallback
+  - data.design-fraud-features.logged-features

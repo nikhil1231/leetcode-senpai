@@ -1,0 +1,88 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: batch-vs-stream
+source_hash: 9fc6aba0cf57d12b
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.batch-vs-stream.cost-of-streaming
+  subtopic: What each costs
+  kind: tradeoff
+  claim: Streaming gives seconds of freshness but runs all the time and needs state, watermarks and on-call; batch is cheaper and simpler to rerun, so freshness should follow how fast the decision using the data is made.
+  prompt: How do you decide between batch and streaming for a dataset?
+  objectives:
+  - 0
+- id: data.batch-vs-stream.lambda-drawback
+  subtopic: Lambda and Kappa
+  kind: tradeoff
+  claim: Lambda runs a batch layer and a speed layer side by side, so the same logic is written and kept in step twice.
+  prompt: What is the main drawback of the Lambda architecture?
+  objectives:
+  - 1
+- id: data.batch-vs-stream.kappa-replay
+  subtopic: Lambda and Kappa
+  kind: mechanism
+  claim: Kappa keeps one streaming path and recomputes after a logic change by replaying history through a new version of the job, from Kafka or from the raw bronze table when Kafka's retention is too short.
+  prompt: How does a Kappa architecture recompute results after a bug fix?
+  objectives:
+  - 1
+  requires:
+  - data.batch-vs-stream.lambda-drawback
+- id: data.batch-vs-stream.micro-batch
+  subtopic: 'In between: micro-batches and incremental processing'
+  kind: fact
+  claim: Spark Structured Streaming runs as a series of small batches by default, triggered every few seconds or as soon as the last finishes.
+  prompt: How does Spark Structured Streaming process data by default?
+  objectives:
+  - 2
+- id: data.batch-vs-stream.streaming-small-files
+  subtopic: 'In between: micro-batches and incremental processing'
+  kind: tradeoff
+  claim: A streaming writer commits files on every checkpoint, 32 writers committing every minute make 46,080 files a day, so a lakehouse sink needs regular compaction alongside it.
+  prompt: What does streaming into a lakehouse table do to its files, and what has to run alongside it?
+  objectives:
+  - 2
+  requires:
+  - data.batch-vs-stream.micro-batch
+- id: data.batch-vs-stream.medallion
+  subtopic: The medallion layout
+  kind: mechanism
+  claim: The medallion layout lands raw data in bronze, cleaned and conformed tables in silver, and business-level tables in gold, choosing each table's freshness separately.
+  prompt: What does each layer of the medallion layout hold?
+  objectives:
+  - 3
+  requires:
+  - data.batch-vs-stream.cost-of-streaming
+items:
+  batch-vs-stream-check-1-v2:
+  - data.batch-vs-stream.lambda-drawback
+  batch-vs-stream-check-2-v2:
+  - data.batch-vs-stream.kappa-replay
+  batch-vs-stream-check-3-v2:
+  - data.batch-vs-stream.cost-of-streaming
+  batch-vs-stream-fire-1-v2:
+  - data.batch-vs-stream.medallion
+  batch-vs-stream-fire-2-v2:
+  - data.batch-vs-stream.micro-batch
+  batch-vs-stream-fire-3-v2:
+  - data.batch-vs-stream.streaming-small-files
+  batch-vs-stream:b1:
+  - data.batch-vs-stream.kappa-replay
+  - data.batch-vs-stream.medallion
+  batch-vs-stream:b3:
+  - data.batch-vs-stream.streaming-small-files
+  batch-vs-stream:b6:
+  - data.batch-vs-stream.cost-of-streaming
+  batch-vs-stream:b7:
+  - data.batch-vs-stream.lambda-drawback
+  - data.batch-vs-stream.kappa-replay
+  - data.batch-vs-stream.medallion
+  batch-vs-stream:b8:
+  - data.batch-vs-stream.cost-of-streaming
+  - data.batch-vs-stream.kappa-replay
+  - data.batch-vs-stream.medallion

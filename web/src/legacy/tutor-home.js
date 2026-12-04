@@ -7,7 +7,7 @@
   const {api, escapeHtml: esc, toast} = window.H;
   const LABEL = {resume: 'Carry on', next: 'Start', pickup: 'Pick it up', course: 'Start'};
   const EYEBROW = {resume: 'Where you left off', next: 'Your tutor suggests', pickup: 'From your other tutor', course: 'Next in the course'};
-  const SECTION = {'system-design': 'System Design', fundamentals: 'Fundamentals', ai: 'AI Engineering', finance: 'Finance'};
+  const SECTION = {'system-design': 'System Design', fundamentals: 'Fundamentals', ai: 'AI Engineering', finance: 'Finance', data: 'Data Engineering'};
 
   function open(pick) {
     window.Tutor?.queue({section: pick.section, lesson: pick.lesson, resume: pick.kind === 'resume'});

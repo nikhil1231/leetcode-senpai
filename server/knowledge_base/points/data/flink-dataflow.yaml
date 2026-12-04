@@ -1,0 +1,104 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: flink-dataflow
+source_hash: bfaedb83b84f6087
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.flink-dataflow.jobmanager-and-slots
+  subtopic: From program to running job
+  kind: mechanism
+  claim: The JobManager turns a job graph into parallel subtasks and schedules them into slots on TaskManagers; a slot is a share of a TaskManager's resources that can hold one subtask of each operator.
+  prompt: How does a Flink job graph become running subtasks, and what is a task slot?
+  objectives:
+  - 0
+- id: data.flink-dataflow.chaining
+  subtopic: Chaining and keyBy
+  kind: mechanism
+  claim: One-to-one operators with the same parallelism are chained into one task and thread, with no serialisation between them; keyBy breaks the chain because records must be redistributed by key over the network.
+  prompt: What is operator chaining, and why does keyBy break a chain?
+  objectives:
+  - 1
+  requires:
+  - data.flink-dataflow.jobmanager-and-slots
+- id: data.flink-dataflow.key-groups
+  subtopic: Chaining and keyBy
+  kind: mechanism
+  claim: keyBy hashes each key into one of max-parallelism key groups, and each subtask owns a range of key groups; max parallelism is the unit of rescaling and can't change without losing state.
+  prompt: What does max parallelism decide, and why is it hard to change later?
+  objectives:
+  - 1
+  requires:
+  - data.flink-dataflow.chaining
+- id: data.flink-dataflow.credit-flow-control
+  subtopic: Flow control and backpressure
+  kind: mechanism
+  claim: With credit-based flow control a receiver grants credits for its free buffers and a sender only sends what's covered, so a slow operator makes upstream wait instead of exhausting memory.
+  prompt: How does credit-based flow control stop a slow consumer running out of memory?
+  objectives:
+  - 2
+- id: data.flink-dataflow.busy-vs-backpressured
+  subtopic: Fixing a bottleneck
+  kind: procedure
+  claim: Backpressured time means an operator is waiting for downstream buffers; the bottleneck is the first busy operator downstream of the backpressured ones.
+  prompt: How do you find a Flink job's bottleneck from the busy and backpressured metrics?
+  objectives:
+  - 3
+  requires:
+  - data.flink-dataflow.credit-flow-control
+- id: data.flink-dataflow.fix-the-bottleneck
+  subtopic: Fixing a bottleneck
+  kind: tradeoff
+  claim: If every subtask of the bottleneck is busy, raise its parallelism; if one subtask is busy, a hot key needs pre-aggregation or salting; a row-at-a-time sink needs batching.
+  prompt: Once you've found the busy operator, how do you pick the fix?
+  objectives:
+  - 3
+  requires:
+  - data.flink-dataflow.busy-vs-backpressured
+  - data.flink-dataflow.key-groups
+- id: data.flink-dataflow.sink-parallelism-sizing
+  subtopic: Fixing a bottleneck
+  kind: procedure
+  claim: A sequential writer does 1 / round-trip time records a second, so 12,000 records/s at 2.5 ms each needs a parallelism of 30, or batching to cut round trips.
+  prompt: How do you work out the parallelism a row-at-a-time sink needs?
+  objectives:
+  - 3
+  requires:
+  - data.flink-dataflow.fix-the-bottleneck
+items:
+  flink-dataflow-check-1-v2:
+  - data.flink-dataflow.chaining
+  flink-dataflow-check-2-v2:
+  - data.flink-dataflow.fix-the-bottleneck
+  flink-dataflow-check-3-v2:
+  - data.flink-dataflow.key-groups
+  flink-dataflow-fire-1-v2:
+  - data.flink-dataflow.busy-vs-backpressured
+  flink-dataflow-fire-2-v2:
+  - data.flink-dataflow.jobmanager-and-slots
+  flink-dataflow-fire-3-v2:
+  - data.flink-dataflow.credit-flow-control
+  flink-dataflow:b2:
+  - data.flink-dataflow.busy-vs-backpressured
+  flink-dataflow:b4:
+  - data.flink-dataflow.sink-parallelism-sizing
+  flink-dataflow:b5:
+  - data.flink-dataflow.busy-vs-backpressured
+  - data.flink-dataflow.fix-the-bottleneck
+  flink-dataflow:b6:
+  - data.flink-dataflow.fix-the-bottleneck
+  - data.flink-dataflow.key-groups
+  - data.flink-dataflow.sink-parallelism-sizing
+  flink-dataflow:b7:
+  - data.flink-dataflow.chaining
+  - data.flink-dataflow.credit-flow-control
+  - data.flink-dataflow.busy-vs-backpressured
+  flink-dataflow:b8:
+  - data.flink-dataflow.busy-vs-backpressured
+  - data.flink-dataflow.fix-the-bottleneck
+  - data.flink-dataflow.credit-flow-control

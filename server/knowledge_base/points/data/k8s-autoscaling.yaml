@@ -1,0 +1,108 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: k8s-autoscaling
+source_hash: 2c3128eaa731ccf1
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.k8s-autoscaling.off-heap-oomkilled
+  subtopic: Memory that isn't the heap
+  kind: mechanism
+  claim: A container is OOMKilled when its whole process exceeds the memory limit, so size for heap plus metaspace, network buffers, RocksDB and Python workers, not the heap alone.
+  prompt: Why is a JVM container OOMKilled when its heap is only 60% used?
+  objectives:
+  - 0
+- id: data.k8s-autoscaling.cpu-limits-throttle
+  subtopic: Memory that isn't the heap
+  kind: fact
+  claim: Exceeding a CPU limit throttles the container rather than killing it, which can stall heartbeats and latency-sensitive threads.
+  prompt: What happens when a container exceeds its CPU limit?
+  objectives:
+  - 0
+- id: data.k8s-autoscaling.placement
+  subtopic: Placing pods
+  kind: procedure
+  claim: Spread brokers and replicas with pod anti-affinity or topology spread across zones, keep them off noisy nodes with taints and tolerations, and protect them with priority classes.
+  prompt: How do you place pods so one node or zone failure can't take out a quorum?
+  objectives:
+  - 1
+- id: data.k8s-autoscaling.cpu-poor-signal
+  subtopic: Scaling consumers on lag
+  kind: principle
+  claim: Consumers that wait on a database or network use little CPU while lag grows, so CPU-based autoscaling never adds pods; lag is the signal that matches the work.
+  prompt: Why is CPU a poor autoscaling signal for Kafka consumers?
+  objectives:
+  - 2
+- id: data.k8s-autoscaling.keda-lag
+  subtopic: Scaling consumers on lag
+  kind: mechanism
+  claim: 'KEDA''s Kafka scaler asks for total lag divided by lagThreshold replicas, capped at the partition count: 1.8 million at 50,000 asks for 36 and gets 24 on a 24-partition topic.'
+  prompt: How does KEDA's Kafka scaler compute replicas, and what caps it?
+  objectives:
+  - 2
+  requires:
+  - data.k8s-autoscaling.cpu-poor-signal
+- id: data.k8s-autoscaling.partition-cap
+  subtopic: Scaling consumers on lag
+  kind: principle
+  claim: Consumers beyond the partition count sit idle, so scaling past it needs more partitions, planned ahead because adding partitions changes which partition a key maps to.
+  prompt: What should happen when lag-based scaling asks for more consumers than partitions?
+  objectives:
+  - 2
+  requires:
+  - data.k8s-autoscaling.keda-lag
+- id: data.k8s-autoscaling.spot-for-executors
+  subtopic: Adding nodes, and spot
+  kind: tradeoff
+  claim: Spark executors can run on spot nodes with decommissioning to move shuffle data, but drivers, brokers and JobManagers stay on on-demand nodes, because losing them loses the job or the quorum.
+  prompt: Which Spark and Kafka components belong on spot instances, and which don't?
+  objectives:
+  - 3
+- id: data.k8s-autoscaling.flink-autoscaler
+  subtopic: Flink's own autoscaler
+  kind: mechanism
+  claim: The Flink Kubernetes Operator's autoscaler measures each operator's true processing rate and changes per-operator parallelism to meet the target, rather than scaling on pod CPU.
+  prompt: What does the Flink Kubernetes Operator's autoscaler change, and why is it better than an HPA on CPU?
+  objectives:
+  - 3
+  requires:
+  - data.k8s-autoscaling.cpu-poor-signal
+items:
+  k8s-autoscaling-check-1-v2:
+  - data.k8s-autoscaling.off-heap-oomkilled
+  k8s-autoscaling-check-2-v2:
+  - data.k8s-autoscaling.cpu-poor-signal
+  k8s-autoscaling-check-3-v2:
+  - data.k8s-autoscaling.partition-cap
+  k8s-autoscaling-fire-1-v2:
+  - data.k8s-autoscaling.cpu-limits-throttle
+  k8s-autoscaling-fire-2-v2:
+  - data.k8s-autoscaling.spot-for-executors
+  k8s-autoscaling-fire-3-v2:
+  - data.k8s-autoscaling.flink-autoscaler
+  k8s-autoscaling:b3:
+  - data.k8s-autoscaling.flink-autoscaler
+  - data.k8s-autoscaling.cpu-poor-signal
+  k8s-autoscaling:b4:
+  - data.k8s-autoscaling.keda-lag
+  k8s-autoscaling:b5:
+  - data.k8s-autoscaling.off-heap-oomkilled
+  - data.k8s-autoscaling.keda-lag
+  - data.k8s-autoscaling.placement
+  k8s-autoscaling:b6:
+  - data.k8s-autoscaling.off-heap-oomkilled
+  - data.k8s-autoscaling.cpu-poor-signal
+  - data.k8s-autoscaling.partition-cap
+  k8s-autoscaling:b7:
+  - data.k8s-autoscaling.off-heap-oomkilled
+  - data.k8s-autoscaling.keda-lag
+  - data.k8s-autoscaling.spot-for-executors
+  k8s-autoscaling:b8:
+  - data.k8s-autoscaling.keda-lag
+  - data.k8s-autoscaling.partition-cap
+  - data.k8s-autoscaling.spot-for-executors

@@ -1,0 +1,113 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: kafka-replication
+source_hash: 9115cedbd6d60d3d
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.kafka-replication.leader-and-followers
+  subtopic: Leaders, followers and the ISR
+  kind: mechanism
+  claim: Each partition has one leader that takes all writes and followers that fetch from it; followers that keep up within replica.lag.time.max.ms form the in-sync replica set (ISR).
+  prompt: What is the ISR, and what removes a follower from it?
+  objectives:
+  - 0
+- id: data.kafka-replication.high-watermark
+  subtopic: Leaders, followers and the ISR
+  kind: mechanism
+  claim: A record is committed once every ISR member has it, marked by the high watermark, and consumers only read up to it, so they never see a record a failover could remove.
+  prompt: Why can a consumer never read a record that a leader failover later removes?
+  objectives:
+  - 0
+  requires:
+  - data.kafka-replication.leader-and-followers
+- id: data.kafka-replication.acks-levels
+  subtopic: What acks promises
+  kind: fact
+  claim: acks=0 waits for nothing, acks=1 waits for the leader only, so a leader crash before replication loses acknowledged records, and acks=all waits for the whole current ISR.
+  prompt: What do acks=0, acks=1 and acks=all each promise?
+  objectives:
+  - 1
+  requires:
+  - data.kafka-replication.leader-and-followers
+- id: data.kafka-replication.min-isr
+  subtopic: What acks promises
+  kind: principle
+  claim: min.insync.replicas sets how small the ISR may get before acks=all writes are refused with NotEnoughReplicas; RF 3 with min ISR 2 survives one broker loss with no data loss.
+  prompt: What does min.insync.replicas add to acks=all, and what happens when the ISR drops below it?
+  objectives:
+  - 1
+  requires:
+  - data.kafka-replication.acks-levels
+- id: data.kafka-replication.unclean-election
+  subtopic: Unclean leader election
+  kind: tradeoff
+  claim: When no in-sync replica survives, unclean leader election off keeps the partition offline until one returns, and on elects an out-of-sync replica and loses records.
+  prompt: What is the choice unclean leader election makes when the last in-sync replica dies?
+  objectives:
+  - 2
+  requires:
+  - data.kafka-replication.leader-and-followers
+- id: data.kafka-replication.rack-awareness
+  subtopic: Spreading replicas across failures
+  kind: procedure
+  claim: Set broker.rack so replicas spread across zones; with one replica per zone, followers carry the leader's traffic across zones, two copies of every byte at RF 3.
+  prompt: How do you spread replicas across zones, and what does it cost in cross-zone traffic?
+  objectives:
+  - 3
+- id: data.kafka-replication.kraft
+  subtopic: The controller and KRaft
+  kind: fact
+  claim: Since Kafka 4.0, cluster metadata such as partition leaders lives in KRaft, a Raft-replicated log on controller nodes, not ZooKeeper.
+  prompt: Where is Kafka's cluster metadata kept since Kafka 4.0?
+  objectives:
+  - 3
+- id: data.kafka-replication.danger-metrics
+  subtopic: Watching for danger
+  kind: fact
+  claim: UnderReplicatedPartitions warns that copies are missing, UnderMinIsrPartitionCount means acks=all writes are being rejected now, and OfflinePartitionsCount means a partition has no leader.
+  prompt: Which metrics warn that data is at risk, and which means acks=all writes are failing right now?
+  objectives:
+  - 3
+  requires:
+  - data.kafka-replication.min-isr
+items:
+  kafka-replication-check-1-v2:
+  - data.kafka-replication.min-isr
+  kafka-replication-check-2-v2:
+  - data.kafka-replication.high-watermark
+  kafka-replication-check-3-v2:
+  - data.kafka-replication.unclean-election
+  kafka-replication-fire-1-v2:
+  - data.kafka-replication.acks-levels
+  kafka-replication-fire-2-v2:
+  - data.kafka-replication.leader-and-followers
+  kafka-replication-fire-3-v2:
+  - data.kafka-replication.kraft
+  kafka-replication-fire-4-v2:
+  - data.kafka-replication.danger-metrics
+  kafka-replication:b3:
+  - data.kafka-replication.min-isr
+  kafka-replication:b5:
+  - data.kafka-replication.rack-awareness
+  kafka-replication:b7:
+  - data.kafka-replication.min-isr
+  - data.kafka-replication.unclean-election
+  - data.kafka-replication.rack-awareness
+  kafka-replication:b8:
+  - data.kafka-replication.acks-levels
+  - data.kafka-replication.min-isr
+  - data.kafka-replication.unclean-election
+  kafka-replication:b9:
+  - data.kafka-replication.leader-and-followers
+  - data.kafka-replication.high-watermark
+  - data.kafka-replication.min-isr
+  kafka-replication:b10:
+  - data.kafka-replication.acks-levels
+  - data.kafka-replication.min-isr
+  - data.kafka-replication.unclean-election

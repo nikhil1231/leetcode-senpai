@@ -1,0 +1,113 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: spark-execution
+source_hash: 6e4ec9e3c15a5a37
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.spark-execution.driver-and-lazy-plans
+  subtopic: Driver, executors and lazy plans
+  kind: mechanism
+  claim: Transformations only build a plan; an action makes the driver optimise it with Catalyst and run it as tasks on executors.
+  prompt: What does the driver do with a DataFrame query, and when does work actually start?
+  objectives:
+  - 0
+- id: data.spark-execution.stages-at-shuffles
+  subtopic: Jobs, stages, tasks and shuffles
+  kind: mechanism
+  claim: Each action is a job, split into stages at shuffle boundaries, and each stage runs one task per partition.
+  prompt: What creates a new stage in a Spark job?
+  objectives:
+  - 0
+  requires:
+  - data.spark-execution.driver-and-lazy-plans
+- id: data.spark-execution.narrow-vs-wide
+  subtopic: Jobs, stages, tasks and shuffles
+  kind: fact
+  claim: Narrow transformations such as filter, select and map work within a partition; wide ones such as groupBy, join, distinct and orderBy need rows from many partitions and so a shuffle.
+  prompt: Which transformations are narrow and which are wide?
+  objectives:
+  - 1
+- id: data.spark-execution.shuffle-cost
+  subtopic: Jobs, stages, tasks and shuffles
+  kind: tradeoff
+  claim: A shuffle writes every row to local disk, sorted by target partition, and moves it over the network, into spark.sql.shuffle.partitions partitions (200 by default).
+  prompt: What does a shuffle cost, and how many partitions does it make by default?
+  objectives:
+  - 1
+  requires:
+  - data.spark-execution.narrow-vs-wide
+- id: data.spark-execution.broadcast-join
+  subtopic: Join strategies
+  kind: mechanism
+  claim: A broadcast hash join copies the small side to every executor so the large side is joined where it sits with no shuffle; tables under spark.sql.autoBroadcastJoinThreshold (10 MB) are broadcast automatically.
+  prompt: Why does a broadcast hash join avoid shuffling the large table?
+  objectives:
+  - 2
+  requires:
+  - data.spark-execution.shuffle-cost
+- id: data.spark-execution.sort-merge-join
+  subtopic: Join strategies
+  kind: mechanism
+  claim: 'A sort-merge join shuffles both sides by the join key and merges sorted partitions, so its shuffle is the size of both inputs: 60 GB joined to 4 GB writes 64 GB.'
+  prompt: How much does a sort-merge join shuffle, compared with broadcasting the small side?
+  objectives:
+  - 2
+  requires:
+  - data.spark-execution.shuffle-cost
+- id: data.spark-execution.pushdown-and-pruning
+  subtopic: Pushdown, pruning and UDFs
+  kind: mechanism
+  claim: Filter pushdown lets the Parquet reader skip row groups using statistics, shown as PushedFilters in the plan, and column pruning reads only the columns the query uses.
+  prompt: How do filter pushdown and column pruning cut what Spark reads, and where do you see them?
+  objectives:
+  - 2
+- id: data.spark-execution.udfs-opaque
+  subtopic: Pushdown, pruning and UDFs
+  kind: tradeoff
+  claim: Python UDFs are opaque to Catalyst, so a filter in one can't be pushed down and every row is serialised to a Python worker; Pandas UDFs pass Arrow batches, and built-in functions avoid Python entirely.
+  prompt: Why are Python UDFs slow, and how do you avoid the cost?
+  objectives:
+  - 3
+  requires:
+  - data.spark-execution.pushdown-and-pruning
+items:
+  spark-execution-check-1-v2:
+  - data.spark-execution.stages-at-shuffles
+  spark-execution-check-2-v2:
+  - data.spark-execution.broadcast-join
+  spark-execution-check-3-v2:
+  - data.spark-execution.udfs-opaque
+  spark-execution-fire-1-v2:
+  - data.spark-execution.shuffle-cost
+  spark-execution-fire-2-v2:
+  - data.spark-execution.narrow-vs-wide
+  spark-execution-fire-3-v2:
+  - data.spark-execution.pushdown-and-pruning
+  spark-execution-fire-4-v2:
+  - data.spark-execution.udfs-opaque
+  spark-execution:b5:
+  - data.spark-execution.udfs-opaque
+  - data.spark-execution.pushdown-and-pruning
+  spark-execution:b6:
+  - data.spark-execution.sort-merge-join
+  - data.spark-execution.broadcast-join
+  spark-execution:b7:
+  - data.spark-execution.narrow-vs-wide
+  spark-execution:b8:
+  - data.spark-execution.udfs-opaque
+  - data.spark-execution.pushdown-and-pruning
+  - data.spark-execution.broadcast-join
+  spark-execution:b9:
+  - data.spark-execution.stages-at-shuffles
+  - data.spark-execution.narrow-vs-wide
+  - data.spark-execution.pushdown-and-pruning
+  spark-execution:b10:
+  - data.spark-execution.pushdown-and-pruning
+  - data.spark-execution.udfs-opaque
+  - data.spark-execution.shuffle-cost

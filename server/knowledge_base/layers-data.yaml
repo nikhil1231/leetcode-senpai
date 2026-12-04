@@ -1,0 +1,65 @@
+# Layers for the data engineering knowledge points (see layers.yaml for what each layer means).
+# Keyed by lesson, then point slug. Every point not listed is layer 2 (interview-ready). Hand-tagged.
+kafka-storage:
+  map: [partition-is-log, order-per-partition, page-cache-serves-tail, delete-retention]
+  depth: [zero-copy-and-tls, tiered-storage, disk-sizing]
+kafka-replication:
+  map: [leader-and-followers, high-watermark, acks-levels, min-isr]
+  depth: [rack-awareness, kraft, danger-metrics]
+kafka-producers:
+  map: [send-is-async, partitioner, linger-and-batch-size, idempotent-producer]
+  depth: [compression-per-batch, buffer-full-blocks, delivery-timeout]
+kafka-consumers:
+  map: [group-assignment, poll-interval, eager-vs-cooperative, static-membership]
+  depth: [kip-848, backlog-sizing, auto-commit-with-queues]
+kafka-exactly-once:
+  map: [three-duplicates, offsets-in-transaction, markers-and-abort, fencing]
+  depth: [read-committed-lso, pid-and-sequence]
+kafka-ecosystem:
+  map: [connect-model, log-based-cdc, debezium-snapshot, slot-retains-wal]
+  depth: [wire-format, mm2-and-reassignment, smt-and-dlq]
+flink-dataflow:
+  map: [jobmanager-and-slots, chaining, credit-flow-control, busy-vs-backpressured]
+  depth: [key-groups, sink-parallelism-sizing]
+flink-time:
+  map: [event-time-repeatable, watermark-meaning, out-of-orderness-bound, allowed-lateness-side-output]
+  depth: [late-metric, sliding-window-cost]
+flink-state:
+  map: [keyed-state-backends, barriers-and-alignment, incremental-checkpoints, unaligned-checkpoints]
+  depth: [interval-replay-cost, state-ttl]
+flink-patterns:
+  map: [changelog-streams, regular-join-state, interval-join, temporal-join]
+  depth: [dedup-state-sizing, broadcast-and-async, upsert-sinks]
+spark-execution:
+  map: [stages-at-shuffles, narrow-vs-wide, shuffle-cost, broadcast-join]
+  depth: [sort-merge-join, driver-and-lazy-plans]
+spark-performance:
+  map: [slowest-task, skew-fixes, salting, speculation-no-help]
+  depth: [partition-sizing, dynamic-allocation, small-files]
+lakehouse-tables:
+  map: [parquet-layout, clustering, hive-directories-limits, snapshot-commit]
+  depth: [delta-log, storage-with-snapshots, optimistic-concurrency]
+orchestration:
+  map: [logical-date, idempotent-task, no-wall-clock, side-effects-last]
+  depth: [backfill-time, dbt-incremental]
+batch-vs-stream:
+  map: [cost-of-streaming, lambda-drawback, kappa-replay, medallion]
+  depth: [micro-batch, streaming-small-files]
+k8s-networking:
+  map: [service-per-connection, headless-service, exposing-services, kafka-per-broker-addresses]
+  depth: [pod-network-cni, lb-cost]
+k8s-stateful:
+  map: [statefulset-identity, pv-pvc-storageclass, zonal-volumes, wait-for-first-consumer]
+  depth: [pvc-sizing, scratch-on-local-disk, operators]
+k8s-autoscaling:
+  map: [off-heap-oomkilled, cpu-poor-signal, keda-lag, partition-cap]
+  depth: [cpu-limits-throttle, placement, flink-autoscaler]
+design-cdc-lakehouse:
+  map: [clarify-cdc, key-by-primary-key, bronze-plus-mirror, incremental-snapshot]
+  depth: [schema-change-in-cdc, mirror-compaction]
+design-fraud-features:
+  map: [clarify-fraud, minute-buckets, current-payment-excluded, logged-features]
+  depth: [online-store, hot-merchant-preagg]
+design-clickstream:
+  map: [clarify-clickstream, client-event-id, collector-acks-after-kafka, layers-and-sessions]
+  depth: [storage-estimate, bad-events-route]

@@ -1,0 +1,163 @@
+# The overview of the Kafka area of the Data Engineering course. Format and rules: server/tutor/overviews.py and the
+# system design overviews (server/system_design_lessons/overviews/storage.yaml). Copy follows the Writing rules in CLAUDE.md.
+area: kafka
+title: Kafka in depth
+minutes: 40
+intro: |
+  This tour covers the six topics in this area, one short step each. Every step follows the same pattern: a problem at Ripple, the usual answer, its main drawback, and one fact worth keeping. Each step has something to try and ends with a quick check.
+
+  Ripple runs its payments, ledger and analytics on Kafka. Payment events, database changes and click events all pass through it, and a dozen teams read them. This area goes inside it: how the log is stored, how it survives broker failures, how producers and consumers behave, what exactly-once really means, and the tools around it. The full lessons go further, and the page keeps your place if you stop part-way.
+picture:
+  title: A payment event's path through Kafka
+  plain: true
+  nodes:
+    - {id: svc, label: Payments service, kind: service, x: 0, y: 1, note: 'producer'}
+    - {id: leader, label: 'Partition leader (broker 1)', kind: stream, x: 1, y: 1, note: 'segments on disk'}
+    - {id: f1, label: 'Follower (broker 2)', kind: stream, x: 2, y: 0, note: 'in the ISR'}
+    - {id: f2, label: 'Follower (broker 3)', kind: stream, x: 2, y: 2, note: 'in the ISR'}
+    - {id: ledger, label: Ledger projector, kind: worker, x: 3, y: 1, note: 'consumer group'}
+    - {id: pg, label: 'Postgres (Debezium CDC)', kind: db, x: 0, y: 2, note: 'source connector'}
+  edges:
+    - [svc, leader]
+    - [pg, leader]
+    - [leader, f1]
+    - [leader, f2]
+    - [leader, ledger]
+  paths:
+    - label: Writing one payment event
+      steps:
+        - [svc, leader, 'The producer hashes the payment id to a partition, batches it with others for a few milliseconds, and sends the batch to that partition''s leader (step 3).']
+        - [leader, f1, 'The leader appends it to the active segment of the partition''s log (step 1); the followers fetch it.']
+        - [leader, f2, 'With acks=all the leader answers once every in-sync replica has the batch, and min.insync.replicas=2 means that''s at least two copies (step 2).']
+    - label: Reading it into the ledger
+      steps:
+        - [leader, ledger, 'The ledger projector''s group owns this partition with one consumer, which polls a batch up to the high watermark (step 4).']
+        - [ledger, leader, 'It writes the ledger rows idempotently, then commits its offset; a crash between the two means a harmless replay (steps 4 and 5).']
+    - label: A database change
+      steps:
+        - [pg, leader, 'Debezium reads Postgres''s write-ahead log through a replication slot and publishes each row change, keyed by primary key, with a schema id (step 6).']
+picture_note: |
+  Press one of the paths under the diagram to follow an event. Producers write to partition leaders, followers copy them, and each consumer group reads at its own pace.
+steps:
+  - lesson: kafka-storage
+    title: Partitions, segments and retention
+    minutes: 7
+    problem: |
+      Ripple's ledger rebuild needed the balance changes from the last two years, but the topic kept only 7 days. Making retention infinite filled the brokers' disks in a month.
+    answer: |
+      A topic is split into **partitions**, each an append-only log on one broker, stored as **segment** files with an index. Order is guaranteed only within a partition, so records that must stay in order share a key.
+
+      Old data goes in one of two ways, decided per topic: **delete** retention drops whole segments older than a time or size limit, and **compaction** keeps the latest record for each key, with a **tombstone** (a null value) removing a key. A compacted topic of balances keeps every account's current value however old.
+    catch: |
+      Retention and compaction both act on closed segments only, so the active segment's records are never removed, and a tombstone is itself kept for `delete.retention.ms` so slow readers see the delete. A consumer that's further behind than retention silently skips data.
+    remember: |
+      Order is per partition; retention deletes by age, compaction keeps the latest value per key.
+    use: kafka-storage/b3
+    check: kafka-storage/b1
+    later: [Page cache and zero-copy reads, Choosing a partition count, Tiered storage, Sizing disks for retention]
+    recap: Partitions are logs of segments; delete retention drops old segments; compaction keeps the latest per key.
+
+  - lesson: kafka-replication
+    title: Replication, ISR and acks
+    minutes: 7
+    problem: |
+      Ripple's payments producers used acks=1. A broker died seconds after a busy minute, and forty acknowledged payment events were gone.
+    answer: |
+      Each partition has a **leader** and **followers**. Followers that keep up form the **in-sync replica set (ISR)**, and a record is committed, and visible to consumers, once every ISR member has it (the **high watermark**).
+
+      `acks=all` makes the leader wait for the current ISR. With replication factor 3 and **`min.insync.replicas=2`**, any one broker can fail with no loss, and if two fail, writes are refused rather than kept on one copy.
+    catch: |
+      `acks=all` alone isn't enough, because the ISR can shrink to just the leader. And when no in-sync replica survives, you choose between an offline partition (unclean election off) and lost records (on).
+    remember: |
+      Replication factor 3, min ISR 2, acks=all, unclean election off.
+    use: kafka-replication/b1
+    check: kafka-replication/b3
+    later: [Leader epochs and truncation, Rack awareness and follower fetching, KRaft controllers, The metrics that warn first]
+    recap: The ISR decides what's committed; min ISR stops it silently shrinking to one copy.
+
+  - lesson: kafka-producers
+    title: Producers, batching and ordering
+    minutes: 6
+    problem: |
+      Ripple's click collector waited for every send to be acknowledged. At 30,000 clicks a second it needed 40 pods, and broker CPU was pinned by tiny requests.
+    answer: |
+      `send()` is asynchronous. The producer picks a partition (by key hash, or the sticky partitioner without a key), adds the record to that partition's batch, and a sender thread ships batches when they reach **`batch.size`** or wait **`linger.ms`**. Bigger batches mean fewer requests and better **compression**.
+
+      The **idempotent producer**, on by default since Kafka 3.0, numbers batches per partition so retries can't duplicate or reorder them.
+    catch: |
+      Errors arrive in the callback, so code that ignores it loses records silently. And idempotence only covers one producer session: a restarted application resends what it hadn't confirmed.
+    remember: |
+      Brokers pay per request, so a few milliseconds of linger buys a lot of throughput.
+    use: kafka-producers/b1
+    check: kafka-producers/b4
+    later: [The record accumulator and max.block.ms, delivery.timeout.ms, Keys and partition count changes, Flushing on shutdown]
+    recap: Async sends in per-partition batches; linger and batch.size trade latency for throughput; idempotence stops retry duplicates.
+
+  - lesson: kafka-consumers
+    title: Consumer groups, rebalancing and lag
+    minutes: 7
+    problem: |
+      Every deploy of Ripple's ledger projector caused dozens of rebalances that stopped all 48 partitions, and one slow batch got a consumer thrown out and 40,000 events reprocessed.
+    answer: |
+      A **consumer group** shares a topic's partitions, one owner each, so parallelism is capped by the partition count. Members are removed when heartbeats stop (`session.timeout.ms`) or `poll()` isn't called within **`max.poll.interval.ms`**, and any change triggers a **rebalance**.
+
+      **Cooperative sticky** assignment pauses only partitions that move, **static membership** lets a quickly restarted consumer keep its partitions with no rebalance, and Kafka 4's consumer protocol (KIP-848) removes the group-wide barrier.
+    catch: |
+      Committing after processing means a rebalance replays records since the last commit, so the processing must be idempotent. Committing before processing loses them instead.
+    remember: |
+      Commit after processing and make the write idempotent.
+    use: kafka-consumers/b1
+    check: kafka-consumers/b3
+    later: [Auto commit and worker threads, Time lag versus record lag, auto.offset.reset, Pausing partitions for slow work]
+    recap: Groups split partitions; rebalances move them; cooperative and static membership reduce stalls; at least once needs idempotent writes.
+
+  - lesson: kafka-exactly-once
+    title: Transactions and exactly-once
+    minutes: 7
+    problem: |
+      Ripple's fee service crashed between producing fees and committing its input offsets, and produced 2,300 fees again on restart.
+    answer: |
+      A **transactional producer** writes output records and the consumer's input offsets (`sendOffsetsToTransaction`) in one transaction. Commit or abort **markers** decide whether all of it becomes visible. Consumers read with **`read_committed`**, which skips aborted records.
+
+      A stable **`transactional.id`** per instance lets a restarted instance bump the epoch, which **fences** a zombie still running the old one.
+    catch: |
+      It only covers Kafka to Kafka. A database write or an API call is outside the transaction, so sinks need upserts, offsets stored with the data, or two-phase commit.
+    remember: |
+      Output and offsets in one transaction, read_committed readers, and idempotent writes at the edge.
+    use: kafka-exactly-once/b3
+    check: kafka-exactly-once/b5
+    later: [The last stable offset, Transaction timeouts, exactly_once_v2, Two-phase-commit sinks]
+    recap: Transactions make output and progress atomic; read_committed and fencing complete it; the guarantee stops at Kafka.
+
+  - lesson: kafka-ecosystem
+    title: Connect, CDC, schemas and operations
+    minutes: 6
+    problem: |
+      A paused Debezium connector held Ripple's Postgres write-ahead log for a whole weekend, and the database disk reached 97%.
+    answer: |
+      **Kafka Connect** runs source and sink connectors as configuration, split into tasks on a group of workers. **Debezium** captures every row change from the database's log, keyed by primary key, after an initial snapshot.
+
+      **Schema Registry** stores schema versions per topic and rejects changes that break the compatibility mode (`BACKWARD` by default, so upgrade consumers first). Each record carries a magic byte and a 4-byte schema id.
+    catch: |
+      A replication slot keeps the database's log until the connector confirms it, so a stalled connector can fill the source database's disk. Alert on retained WAL and cap it with `max_slot_wal_keep_size`.
+    remember: |
+      CDC reads the log, so watch the slot.
+    use: kafka-ecosystem/b3
+    check: kafka-ecosystem/b1
+    later: [Single message transforms and dead-letter queues, Streams versus Flink versus ksqlDB, MirrorMaker 2, Reassignment and Cruise Control]
+    recap: Connect and Debezium bring data in, the registry keeps formats compatible, and slots need watching.
+finish:
+  check:
+    type: predict
+    prompt: |
+      A payments topic has replication factor 3 and min.insync.replicas=2, producers use acks=all with idempotence, and the ledger consumer commits after an upsert keyed on the payment id. Two brokers go down together. What happens?
+    choices:
+      - Producers get NotEnoughReplicas and retry; nothing acknowledged is lost, and the ledger keeps reading what was committed
+      - Producers carry on writing to the one remaining broker, and the data is copied later
+      - The ledger consumer receives duplicates that create extra ledger rows
+      - The partition elects an out-of-sync replica and drops recent records
+    answer: 0
+    reveal: |
+      With one replica left in the ISR, acks=all writes are refused because the ISR is below the minimum, so producers retry until delivery.timeout.ms. Committed records stay readable. Any replay the consumer sees overwrites the same rows because of the upsert, and unclean election is off by default.
+  text: |
+    That's the whole area. The full lessons go through each piece properly, with the simulations, and each should feel familiar now.

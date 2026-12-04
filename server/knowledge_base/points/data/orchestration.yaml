@@ -1,0 +1,116 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: orchestration
+source_hash: ab176bf801457bf3
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.orchestration.logical-date
+  subtopic: DAGs, runs and the logical date
+  kind: mechanism
+  claim: 'Each Airflow run covers a data interval named by its logical date, and starts after the interval ends: the daily run for 2 December starts just after midnight on 3 December.'
+  prompt: What is a run's logical date, and when does the daily run for 2 December start?
+  objectives:
+  - 0
+- id: data.orchestration.idempotent-task
+  subtopic: Idempotent tasks
+  kind: principle
+  claim: An idempotent task gives the same result however many times it runs for an interval, by computing from the interval and overwriting that interval's partition or merging on a key.
+  prompt: What does an idempotent daily task do when it runs twice for the same day?
+  objectives:
+  - 1
+  requires:
+  - data.orchestration.logical-date
+- id: data.orchestration.no-wall-clock
+  subtopic: Idempotent tasks
+  kind: principle
+  claim: 'Tasks must take their dates from the run''s interval, never the clock: INSERT OVERWRITE on today''s date puts a backfill''s results in the wrong partition.'
+  prompt: Why is overwriting today's partition still wrong for a backfill?
+  objectives:
+  - 1
+  requires:
+  - data.orchestration.idempotent-task
+- id: data.orchestration.side-effects-last
+  subtopic: Idempotent tasks
+  kind: procedure
+  claim: Notifications and other external side effects go in a final task after the data is published, so retries of earlier tasks don't repeat them.
+  prompt: Where should a 'data is ready' notification go in a DAG?
+  objectives:
+  - 1
+  requires:
+  - data.orchestration.idempotent-task
+- id: data.orchestration.catchup
+  subtopic: Backfills, catch-up and late data
+  kind: mechanism
+  claim: With catchup=True, switching on a DAG whose start_date is in the past schedules a run for every missed interval, limited by max_active_runs.
+  prompt: What happens when a DAG with an old start_date and catchup=True is switched on?
+  objectives:
+  - 2
+  requires:
+  - data.orchestration.logical-date
+- id: data.orchestration.backfill-time
+  subtopic: Backfills, catch-up and late data
+  kind: procedure
+  claim: 'Backfill time is runs divided by concurrency, rounded up, times run time: 90 runs at 4 at a time and 25 minutes each take 23 waves, about 9.6 hours.'
+  prompt: How do you estimate how long a backfill takes?
+  objectives:
+  - 2
+  requires:
+  - data.orchestration.catchup
+- id: data.orchestration.write-audit-publish
+  subtopic: Checking before publishing
+  kind: procedure
+  claim: Write-audit-publish writes to a staging place, runs quality checks such as row counts, nulls and reconciliation, and only publishes if they pass.
+  prompt: What is write-audit-publish?
+  objectives:
+  - 3
+- id: data.orchestration.dbt-incremental
+  subtopic: dbt and transformations in SQL
+  kind: mechanism
+  claim: A dbt incremental model processes only new data and stays idempotent with a unique_key merge or an insert_overwrite of the affected partitions.
+  prompt: What keeps a dbt incremental model idempotent?
+  objectives:
+  - 3
+  requires:
+  - data.orchestration.idempotent-task
+items:
+  orchestration-check-1-v2:
+  - data.orchestration.idempotent-task
+  orchestration-check-2-v2:
+  - data.orchestration.no-wall-clock
+  orchestration-check-3-v2:
+  - data.orchestration.catchup
+  orchestration-fire-1-v2:
+  - data.orchestration.logical-date
+  orchestration-fire-2-v2:
+  - data.orchestration.write-audit-publish
+  orchestration-fire-3-v2:
+  - data.orchestration.dbt-incremental
+  orchestration-fire-4-v2:
+  - data.orchestration.side-effects-last
+  orchestration:b3:
+  - data.orchestration.catchup
+  orchestration:b4:
+  - data.orchestration.backfill-time
+  orchestration:b5:
+  - data.orchestration.write-audit-publish
+  - data.orchestration.side-effects-last
+  orchestration:b6:
+  - data.orchestration.idempotent-task
+  orchestration:b7:
+  - data.orchestration.no-wall-clock
+  - data.orchestration.idempotent-task
+  - data.orchestration.side-effects-last
+  orchestration:b8:
+  - data.orchestration.logical-date
+  - data.orchestration.idempotent-task
+  - data.orchestration.write-audit-publish
+  orchestration:b9:
+  - data.orchestration.idempotent-task
+  - data.orchestration.no-wall-clock
+  - data.orchestration.write-audit-publish

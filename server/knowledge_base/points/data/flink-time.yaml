@@ -1,0 +1,111 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: flink-time
+source_hash: 00611ab5b7f6dafb
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.flink-time.event-time-repeatable
+  subtopic: Event time and processing time
+  kind: principle
+  claim: Event-time windows group records by when they happened, so a live run and a replay give the same result; processing-time windows depend on when records arrive.
+  prompt: Why do event-time windows give repeatable results where processing time doesn't?
+  objectives:
+  - 0
+- id: data.flink-time.watermark-meaning
+  subtopic: Watermarks
+  kind: mechanism
+  claim: A watermark of t declares that no more events at or before t are expected; an event-time window fires when the watermark passes its end.
+  prompt: What does a watermark mean, and when does an event-time window fire?
+  objectives:
+  - 1
+  requires:
+  - data.flink-time.event-time-repeatable
+- id: data.flink-time.out-of-orderness-bound
+  subtopic: Watermarks
+  kind: tradeoff
+  claim: With bounded out-of-orderness the watermark trails the highest event time seen by the bound, so a bigger bound drops fewer late events but delays every result by that much.
+  prompt: What does raising the out-of-orderness bound trade?
+  objectives:
+  - 2
+  requires:
+  - data.flink-time.watermark-meaning
+- id: data.flink-time.allowed-lateness-side-output
+  subtopic: Late events
+  kind: mechanism
+  claim: Allowed lateness keeps a fired window's state so late events update the result, and events later still go to a side output instead of being dropped silently.
+  prompt: What do allowed lateness and side outputs do with late events?
+  objectives:
+  - 2
+  requires:
+  - data.flink-time.watermark-meaning
+- id: data.flink-time.late-metric
+  subtopic: Late events
+  kind: fact
+  claim: numLateRecordsDropped counts events a window operator discarded as too late.
+  prompt: Which metric counts events Flink dropped as too late?
+  objectives:
+  - 2
+- id: data.flink-time.watermark-minimum
+  subtopic: Watermarks across parallel inputs
+  kind: mechanism
+  claim: An operator's watermark is the minimum of its inputs' watermarks, so one idle partition holds back every downstream window; withIdleness removes a quiet input from the minimum.
+  prompt: How are watermarks combined across inputs, and why can one quiet partition freeze a job?
+  objectives:
+  - 1
+  requires:
+  - data.flink-time.watermark-meaning
+- id: data.flink-time.window-types
+  subtopic: Window types
+  kind: fact
+  claim: Tumbling windows are fixed and non-overlapping, sliding windows overlap so each event is in size/slide windows, and session windows close after a gap with no events for a key.
+  prompt: How do tumbling, sliding and session windows differ?
+  objectives:
+  - 3
+- id: data.flink-time.sliding-window-cost
+  subtopic: Window types
+  kind: tradeoff
+  claim: A sliding window counts each event in size divided by slide windows, 120 for a 1-hour window sliding every 30 seconds, so small slides multiply state and work.
+  prompt: How many windows is each event counted in for a sliding window, and why does it matter?
+  objectives:
+  - 3
+  requires:
+  - data.flink-time.window-types
+items:
+  flink-time-check-1-v2:
+  - data.flink-time.event-time-repeatable
+  flink-time-check-2-v2:
+  - data.flink-time.out-of-orderness-bound
+  flink-time-check-3-v2:
+  - data.flink-time.watermark-minimum
+  flink-time-fire-1-v2:
+  - data.flink-time.allowed-lateness-side-output
+  flink-time-fire-2-v2:
+  - data.flink-time.sliding-window-cost
+  flink-time-fire-3-v2:
+  - data.flink-time.window-types
+  flink-time-fire-4-v2:
+  - data.flink-time.late-metric
+  flink-time:b3:
+  - data.flink-time.watermark-minimum
+  flink-time:b5:
+  - data.flink-time.sliding-window-cost
+  flink-time:b6:
+  - data.flink-time.window-types
+  flink-time:b7:
+  - data.flink-time.event-time-repeatable
+  - data.flink-time.watermark-minimum
+  - data.flink-time.allowed-lateness-side-output
+  flink-time:b8:
+  - data.flink-time.watermark-meaning
+  - data.flink-time.out-of-orderness-bound
+  - data.flink-time.watermark-minimum
+  flink-time:b9:
+  - data.flink-time.watermark-meaning
+  - data.flink-time.out-of-orderness-bound
+  - data.flink-time.allowed-lateness-side-output

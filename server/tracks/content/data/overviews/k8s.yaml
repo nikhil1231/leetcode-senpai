@@ -1,0 +1,105 @@
+# The overview of the Kubernetes area of the Data Engineering course. Format and rules: server/tutor/overviews.py and the
+# system design overviews (server/system_design_lessons/overviews/storage.yaml). Copy follows the Writing rules in CLAUDE.md.
+area: k8s
+title: Kubernetes for data platforms
+minutes: 24
+intro: |
+  This tour covers the three topics in this area, one short step each. Every step follows the same pattern: a problem at Ripple, the usual answer, its main drawback, and one fact worth keeping. Each step has something to try and ends with a quick check.
+
+  Ripple runs Kafka, Flink and Spark on Kubernetes. Stateless web services fit Kubernetes' defaults; these systems don't, because they need stable addresses, their own disks, memory outside the JVM heap, and scaling on something other than CPU. The Fundamentals lesson on containers and Kubernetes covers pods, Deployments, Services and probes; this area builds on it.
+picture:
+  title: Kafka and its consumers on Kubernetes
+  plain: true
+  nodes:
+    - {id: client, label: 'Analytics client (outside)', kind: client, x: 0, y: 0, note: 'needs every broker'}
+    - {id: lb, label: 'Per-broker LoadBalancers', kind: lb, x: 1, y: 0, note: 'external listener'}
+    - {id: brokers, label: 'Kafka StatefulSet (3 zones)', kind: stream, x: 2, y: 1, note: 'one PVC per broker'}
+    - {id: disk, label: 'Zonal volumes', kind: storage, x: 2, y: 2, note: 'WaitForFirstConsumer'}
+    - {id: consumers, label: 'Ledger consumers', kind: worker, x: 3, y: 1, note: 'scaled by KEDA on lag'}
+  edges:
+    - [client, lb]
+    - [lb, brokers]
+    - [brokers, disk]
+    - [brokers, consumers]
+  paths:
+    - label: A client outside the cluster
+      steps:
+        - [client, lb, 'It bootstraps, gets metadata naming each partition leader, and connects to each broker''s own external address (step 1).']
+        - [lb, brokers, 'Each broker advertises that address on its external listener; inside, brokers use headless Service names (step 1).']
+    - label: A broker restart
+      steps:
+        - [brokers, disk, 'kafka-1 is recreated with the same name and reattaches its own volume, in its own zone (step 2).']
+    - label: A traffic surge
+      steps:
+        - [brokers, consumers, 'Lag grows, KEDA adds consumers up to the partition count, and lag drains (step 3).']
+picture_note: |
+  Press a path to see each part: addressing brokers, keeping their disks, and scaling their consumers.
+steps:
+  - lesson: k8s-networking
+    title: Networking for data systems
+    minutes: 8
+    problem: |
+      Analysts outside the cluster could bootstrap to Ripple's Kafka through one LoadBalancer, but every produce timed out.
+    answer: |
+      Each pod has its own IP; **Services** give stable names and balance **per connection**. A **headless** Service gives each StatefulSet pod its own DNS name.
+
+      Kafka clients bootstrap, then connect directly to each partition's **leader**, so every broker needs an address the client can reach, published in **`advertised.listeners`**: internal names inside, per-broker external addresses outside.
+    catch: |
+      A single load balancer gets clients to some broker, not the right one. Per-broker load balancers cost money; SNI routing through one Ingress or Gateway is the cheaper option.
+    remember: |
+      Kafka clients need an address for every broker.
+    check: k8s-networking/b1
+    use: k8s-networking/b3
+    later: [CNI plugins, Gateway API, NetworkPolicies, gRPC behind Services]
+    recap: Services and headless DNS, per-connection balancing, Kafka's per-broker listeners, and network policies.
+
+  - lesson: k8s-stateful
+    title: Stateful workloads and storage
+    minutes: 8
+    problem: |
+      During a zone outage, Ripple's kafka-1 sat Pending for two hours: its EBS volume could only attach in the failed zone.
+    answer: |
+      A **StatefulSet** gives each pod a stable ordinal name and its own **PVC**, reattached when the pod is replaced. Use **WaitForFirstConsumer** so volumes are created where pods are scheduled, spread pods across zones, and protect quorums with a **PodDisruptionBudget**.
+
+      **Operators** (Strimzi, the Flink operator, the Spark operator) encode safe rolling restarts and upgrades.
+    catch: |
+      Zonal disks tie a pod to its zone. The system's own replication across zones has to cover the time a pod can't move.
+    remember: |
+      Stable name, own disk, spread across zones, maxUnavailable 1.
+    use: k8s-stateful/b1
+    check: k8s-stateful/b3
+    later: [Local NVMe versus network disks, Retained claims on scale-down, Strimzi node pools, Flink savepoint upgrades]
+    recap: StatefulSets and PVCs, zonal binding, PDBs, and operators for day-two work.
+
+  - lesson: k8s-autoscaling
+    title: Resources and autoscaling
+    minutes: 8
+    problem: |
+      Ripple's ledger consumers sat at 30% CPU with five million records of lag, so the CPU-based autoscaler never added a pod.
+    answer: |
+      Size memory for the whole process: heap plus metaspace, buffers, **RocksDB** and Python workers, or containers get **OOMKilled**. Scale consumers on **lag** with **KEDA**, capped at the partition count. Put Spark executors on **spot** with decommissioning, and drivers and brokers on on-demand.
+
+      The **Flink autoscaler** raises parallelism of the bottleneck operator.
+    catch: |
+      Consumers beyond the partition count sit idle, so further scaling needs more partitions, planned ahead.
+    remember: |
+      Scale consumers on lag, up to the partition count.
+    use: k8s-autoscaling/b1
+    check: k8s-autoscaling/b3
+    later: [CPU throttling, Topology spread and taints, Karpenter, Shuffle tracking]
+    recap: Off-heap memory and OOMKilled, lag-based scaling with KEDA, spot with care, and Flink's own autoscaler.
+finish:
+  check:
+    type: predict
+    prompt: |
+      A node pool upgrade drains nodes one at a time. Kafka runs as a StatefulSet across three zones with replication factor 3, min.insync.replicas 2, and a PDB of maxUnavailable 1 whose readiness waits for partitions to be in sync. What do producers using acks=all see?
+    choices:
+      - Writes keep succeeding, because only one broker is ever away and two in-sync copies remain
+      - Writes fail during each drain until the broker returns
+      - Writes succeed but some are lost when brokers return with empty disks
+      - The drain is refused entirely because of the PDB
+    answer: 0
+    reveal: |
+      The PDB lets one broker go at a time and waits until it's back in sync before the next. Each broker reattaches its own volume, so it catches up quickly, and the ISR never drops below two, so acks=all writes continue.
+  text: |
+    That's the whole area. The full lessons go through each piece properly, and each should feel familiar now.

@@ -102,6 +102,35 @@ COURSES = {
             'custody': ['custody-oes', 'capital-mobility', 'reconciliation', 'breaks'],
         },
     },
+    # Data engineering in depth, for data pipeline roles. The System Design lessons on event streams, batch and stream
+    # processing and Fundamentals' Kubernetes lesson are the introductions; this course starts where they stop.
+    'data': {
+        'categories': [
+            ('kafka', 'Kafka in depth', 'How the log is stored and replicated, producers and consumers tuned, exactly-once, and the tools around it.'),
+            ('flink', 'Stream processing with Flink', 'The dataflow model, event time and watermarks, state and checkpoints, and the common streaming patterns.'),
+            ('spark', 'Batch, Spark and the lakehouse', 'How Spark runs a query, why jobs are slow, table formats, orchestration, and choosing batch or streaming.'),
+            ('k8s', 'Kubernetes for data platforms', 'Networking, stateful workloads and operators, and scheduling and autoscaling for Kafka, Flink and Spark.'),
+            ('design', 'Pipeline designs', 'Whole data pipelines, decision by decision: CDC into a lakehouse, real-time fraud features, clickstream analytics.'),
+        ],
+        'order': {
+            'kafka': ['kafka-storage', 'kafka-replication', 'kafka-producers', 'kafka-consumers', 'kafka-exactly-once', 'kafka-ecosystem'],
+            'flink': ['flink-dataflow', 'flink-time', 'flink-state', 'flink-patterns'],
+            'spark': ['spark-execution', 'spark-performance', 'lakehouse-tables', 'orchestration', 'batch-vs-stream'],
+            'k8s': ['k8s-networking', 'k8s-stateful', 'k8s-autoscaling'],
+            'design': ['design-cdc-lakehouse', 'design-fraud-features', 'design-clickstream'],
+        },
+        # The rounds of a typical data engineering loop, and the lessons that prepare you for each.
+        'rounds': [
+            ('streaming', 'Kafka and streaming depth', 'Partitions, replication, consumer groups, exactly-once, watermarks and checkpoints, explained and defended.',
+             ['kafka-storage', 'kafka-replication', 'kafka-producers', 'kafka-consumers', 'kafka-exactly-once', 'flink-dataflow', 'flink-time', 'flink-state'], []),
+            ('batch', 'Batch and lakehouse depth', 'How Spark plans and shuffles, skew and small files, table formats, idempotent backfills.',
+             ['spark-execution', 'spark-performance', 'lakehouse-tables', 'orchestration', 'batch-vs-stream'], []),
+            ('platform', 'Running data platforms', 'Kafka, Flink and Spark on Kubernetes: storage, identity, operators and scaling on lag.',
+             ['kafka-ecosystem', 'k8s-networking', 'k8s-stateful', 'k8s-autoscaling'], []),
+            ('design', 'Data pipeline design', 'An open prompt (CDC, fraud features, clickstream) covering sources, delivery guarantees, late data, backfills and cost.',
+             ['flink-patterns', 'design-cdc-lakehouse', 'design-fraud-features', 'design-clickstream'], []),
+        ],
+    },
 }
 
 

@@ -1,0 +1,118 @@
+# Knowledge points, written by hand in the agent session (see scripts/generate_knowledge_points.py for the format).
+# Point ids never change once published: retire a point instead of deleting it.
+section: data
+lesson: kafka-ecosystem
+source_hash: aff27a46d5694bf3
+generated:
+  model: claude-code
+  prompt_version: 1
+  date: '2026-12-04'
+  linked: true
+  linked_by: claude-code
+points:
+- id: data.kafka-ecosystem.connect-model
+  subtopic: Kafka Connect
+  kind: mechanism
+  claim: Kafka Connect runs source and sink connectors as configuration, split into tasks across a group of workers that keep configs, offsets and status in internal Kafka topics.
+  prompt: How does Kafka Connect in distributed mode run connectors, and where does it keep its state?
+  objectives:
+  - 0
+- id: data.kafka-ecosystem.smt-and-dlq
+  subtopic: Kafka Connect
+  kind: mechanism
+  claim: Single message transforms make small per-record changes in a connector, and a dead-letter queue topic takes records a sink can't convert instead of stopping the task.
+  prompt: What are single message transforms and dead-letter queues for in Kafka Connect?
+  objectives:
+  - 0
+  requires:
+  - data.kafka-ecosystem.connect-model
+- id: data.kafka-ecosystem.log-based-cdc
+  subtopic: Change data capture with Debezium
+  kind: principle
+  claim: Log-based CDC reads the database's write-ahead log, so it captures every insert, update and delete in commit order without load from queries, unlike polling updated_at.
+  prompt: What does log-based CDC give you that polling on updated_at doesn't?
+  objectives:
+  - 1
+- id: data.kafka-ecosystem.debezium-snapshot
+  subtopic: Change data capture with Debezium
+  kind: mechanism
+  claim: Debezium starts with a snapshot of existing rows, then streams changes keyed by primary key with before and after images.
+  prompt: How does a new Debezium connector get existing rows and then changes?
+  objectives:
+  - 1
+  requires:
+  - data.kafka-ecosystem.log-based-cdc
+- id: data.kafka-ecosystem.slot-retains-wal
+  subtopic: Change data capture with Debezium
+  kind: tradeoff
+  claim: A Postgres replication slot keeps write-ahead log until the connector confirms it, so a stalled connector can fill the database's disk; alert on retained WAL and cap it with max_slot_wal_keep_size.
+  prompt: Why does a paused Debezium connector threaten the source database, and how do you guard against it?
+  objectives:
+  - 1
+  requires:
+  - data.kafka-ecosystem.log-based-cdc
+- id: data.kafka-ecosystem.wire-format
+  subtopic: Schemas and Schema Registry
+  kind: fact
+  claim: A Confluent-serialised record starts with a magic byte 0 and a 4-byte schema id, which readers use to fetch the writer's schema from the registry.
+  prompt: What does a Confluent-serialised Avro record start with?
+  objectives:
+  - 2
+- id: data.kafka-ecosystem.compatibility-modes
+  subtopic: Schemas and Schema Registry
+  kind: principle
+  claim: Under BACKWARD compatibility (the default) a new schema can read data written with the previous one, so consumers upgrade first; FORWARD means producers upgrade first; FULL allows either order.
+  prompt: Under BACKWARD compatibility, which side do you upgrade first, and why?
+  objectives:
+  - 2
+  requires:
+  - data.kafka-ecosystem.wire-format
+- id: data.kafka-ecosystem.streams-flink-ksql
+  subtopic: Streams, Flink or ksqlDB
+  kind: tradeoff
+  claim: Kafka Streams is a library inside your service with state in local RocksDB backed by changelog topics; Flink is a separate cluster for heavier stateful jobs; ksqlDB runs SQL over Streams.
+  prompt: How do Kafka Streams, Flink and ksqlDB differ, and where does a Streams app keep its state?
+  objectives:
+  - 3
+- id: data.kafka-ecosystem.mm2-and-reassignment
+  subtopic: Running Kafka across clusters
+  kind: fact
+  claim: MirrorMaker 2 copies topics between clusters and also syncs consumer group offsets, topic configs and ACLs; partition reassignment moves replicas between brokers and should be throttled.
+  prompt: What does MirrorMaker 2 do beyond copying topics?
+  objectives:
+  - 3
+items:
+  kafka-ecosystem-check-1-v2:
+  - data.kafka-ecosystem.slot-retains-wal
+  kafka-ecosystem-check-2-v2:
+  - data.kafka-ecosystem.compatibility-modes
+  kafka-ecosystem-check-3-v2:
+  - data.kafka-ecosystem.log-based-cdc
+  kafka-ecosystem-fire-1-v2:
+  - data.kafka-ecosystem.wire-format
+  kafka-ecosystem-fire-2-v2:
+  - data.kafka-ecosystem.connect-model
+  kafka-ecosystem-fire-3-v2:
+  - data.kafka-ecosystem.mm2-and-reassignment
+  kafka-ecosystem-fire-4-v2:
+  - data.kafka-ecosystem.streams-flink-ksql
+  kafka-ecosystem:b1:
+  - data.kafka-ecosystem.slot-retains-wal
+  kafka-ecosystem:b5:
+  - data.kafka-storage.disk-sizing
+  kafka-ecosystem:b6:
+  - data.kafka-ecosystem.debezium-snapshot
+  - data.kafka-ecosystem.connect-model
+  - data.kafka-ecosystem.wire-format
+  kafka-ecosystem:b7:
+  - data.kafka-ecosystem.connect-model
+  - data.kafka-ecosystem.streams-flink-ksql
+  - data.kafka-ecosystem.mm2-and-reassignment
+  kafka-ecosystem:b8:
+  - data.kafka-ecosystem.log-based-cdc
+  - data.kafka-ecosystem.slot-retains-wal
+  - data.kafka-ecosystem.compatibility-modes
+  kafka-ecosystem:b9:
+  - data.kafka-ecosystem.log-based-cdc
+  - data.kafka-ecosystem.debezium-snapshot
+  - data.kafka-ecosystem.compatibility-modes
