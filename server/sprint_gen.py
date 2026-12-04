@@ -17,7 +17,8 @@ Questions should read like LeetCode's own: mostly a plain "given an array nums" 
 hard as the label says. Each one gets a framing (FRAMES, rotated through a block) so a block does not settle into one
 story world, the prose before the examples is capped, and the checker rejecting a question as harder than its label
 fails it. GEN versions the writing rules: an unseen question written under older rules is no longer served (it stays
-stored), so a change here refills the pool.
+stored), so a change here refills the pool. GEN 3 moved writing and checking to Opus on LocalRouter: a LocalRouter failure
+fails the question rather than falling back to a weaker OpenRouter model, which wrote noticeably worse questions.
 
 Generation never blocks a round: rounds use whatever is ready and fill the rest with real problems."""
 import asyncio
@@ -38,7 +39,7 @@ TRACK = 'sprint_ai'
 PARALLEL = 2
 MAX_FAILURES = 3
 MAX_BLOCKS = 3
-GEN = 2
+GEN = 3
 PROSE_LIMIT = 700       # characters of statement before Example 1
 
 # How a question is framed, rotated through a block. Plain statements come up most, as they do on LeetCode.
@@ -246,12 +247,12 @@ def make(spec):
         ask = prompt if not last else (f"{prompt}\n\nYour previous problem was rejected by the checks:\n- "
                                        + '\n- '.join(last) + "\nWrite a corrected problem (a new one if that is simpler).")
         try:
-            data, model = model_io.ask_json(AREA, WRITER, ask, timeout=300, check=_check_writer)
+            data, model = model_io.ask_json(AREA, WRITER, ask, timeout=300, check=_check_writer, fallback=False)
             q = assemble(spec, data, model)
         except model_io.ModelError as e:
             last = [str(e)]
             continue
-        reply, checker_model = model_io.ask_json(AREA, CHECKER, checker_prompt(q), timeout=300)
+        reply, checker_model = model_io.ask_json(AREA, CHECKER, checker_prompt(q), timeout=300, fallback=False)
         ok, problems, also = check(q, reply)
         if ok:
             q['accepted'] = P.accepted(q['pattern'], q['tags'], q['title'], also)

@@ -1154,12 +1154,15 @@ def _raw_chat(model: str, messages: list, *, options=None) -> dict:
     LocalRouter first when it serves the model (`_local_first`), else or on failure OpenRouter.
     -> {content, model, usage, via}; usage includes OpenRouter's `cost` in dollars (empty from LocalRouter). Options: max_tokens, timeout, think
     (False: no reasoning, or low if the model insists), effort, cache (mark the prompt for caching, cache_marks),
-    cache_ttl, and `allow_anthropic`, naming a caller allowed past the Anthropic ban (ANTHROPIC_EXCEPTIONS)."""
+    cache_ttl, `allow_anthropic`, naming a caller allowed past the Anthropic ban (ANTHROPIC_EXCEPTIONS), and `fallback`:
+    False makes a LocalRouter failure raise instead of moving to OpenRouter (without LocalRouter, OpenRouter is used as usual)."""
     options = options or {}
     if _local_first(model, options):
         try:
             return {**_raw_local_chat(model, messages, timeout=options.get("timeout", 60)), "usage": {}, "via": "localrouter"}
         except RuntimeError as e:
+            if options.get("fallback") is False:
+                raise
             log.info("LocalRouter failed for %s (%s); falling back to OpenRouter", model, e)
     model = _resolve_openrouter_model(model, options.get("allow_anthropic"))
     resp = _post_openrouter_chat(_chat_body(model, messages, options, False), options.get("timeout", 60))

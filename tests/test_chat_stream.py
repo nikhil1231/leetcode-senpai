@@ -205,6 +205,13 @@ def test_a_model_localrouter_serves_goes_there_first_for_free(local, monkeypatch
     assert local.count('models') == 1   # the model list is remembered
 
 
+def test_fallback_false_keeps_a_call_on_localrouter(local, monkeypatch):
+    post_to(monkeypatch, local, local_status=503)
+    with pytest.raises(RuntimeError):
+        llm._raw_chat(SONNET, [{'role': 'user', 'content': 'hi'}], options={'fallback': False})
+    assert 'openrouter.ai' not in local
+
+
 def test_openrouter_takes_over_when_localrouter_fails_or_lacks_the_model(local, monkeypatch):
     post_to(monkeypatch, local, local_status=503)
     r = llm._raw_chat(SONNET, [{'role': 'user', 'content': 'hi'}], options={'allow_anthropic': 'tutor'})
