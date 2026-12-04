@@ -197,35 +197,35 @@ export function TodayPage() {
   return (
     <>
       <SectionHome section="leetcode"
-        extra={<div className="practice-launch" role="group" aria-label="Start practising">
-          <button id="btn-surprise" className="practice-tile is-primary" type="button" disabled={surprising} aria-busy={surprising || undefined} onClick={() => void surprise()}>
-            <b>Surprise me</b><small>A random new problem, blind: no difficulty or topic until you&apos;re done.</small></button>
-          <button id="btn-plan-drill" className="practice-tile" type="button" onClick={() => setPlanDrill(true)}>
-            <b>Plan drill</b><small>New problems, plan only: get from the pattern to an idea you could code.</small></button>
-          <button id="btn-sprint-launch" className="practice-tile" type="button" onClick={() => setSprint(true)}>
-            <b>Sprint round</b><small>Name the pattern for several problems against the clock.</small></button>
-        </div>}
-        stats={[["Reviews due", waiting, waiting > 0], ["New queued", q.new.length]]} />
-      <div className="today-shell">
-        <div className="today-grid">
-          <Section title="New problems" count={q.new.length} extraClass="today-section-primary" desc="Problems you haven't solved yet, picked from topics you have covered least.">
+        extra={<>
+          <div className="practice-launch" role="group" aria-label="Start practising">
+            <button id="btn-surprise" className="practice-tile is-primary" type="button" disabled={surprising} aria-busy={surprising || undefined} onClick={() => void surprise()}>
+              <b>Surprise me</b><small>A random new problem. Difficulty and topic stay hidden until you finish.</small></button>
+            <button id="btn-plan-drill" className="practice-tile" type="button" onClick={() => setPlanDrill(true)}>
+              <b>Plan drill</b><small>Plan a new problem without coding it, and see if the plan holds up.</small></button>
+            <button id="btn-sprint-launch" className="practice-tile" type="button" onClick={() => setSprint(true)}>
+              <b>Sprint round</b><small>Name the pattern for several problems against the clock.</small></button>
+          </div>
+          <Section title="New problems" count={q.new.length} extraClass="today-new" desc="Problems you haven't solved yet, picked from topics you have covered least.">
             {q.new.length ? <ul className="q-list">{q.new.map((it: Any) => <QueueRow key={it.slug} it={it} q={q} onStart={go} />)}</ul> : <p className="empty">Nothing queued. Import a pack in Discover.</p>}
           </Section>
-          <div className="today-side">
-            <Section title="Reviews due" count={waiting}
-              desc="Every scheduled review, grouped by when it is due. A card stays in “Due now” for a week before it counts as overdue.">
-              {board.length ? <div className="q-board">{board.map(segment)}</div> : <p className="empty">No reviews scheduled yet. Solve a few problems.</p>}
-            </Section>
-            <Section title="Focused drills" count={q.drills?.length || 0} desc="Short practice on problems you recently got wrong or found slow.">
+        </>}
+        stats={[["Reviews due", waiting, waiting > 0], ["New queued", q.new.length]]} />
+      <div className="today-shell">
+        <div className="today-pair">
+          <Section title="Reviews due" count={waiting}
+            desc="Every scheduled review, grouped by when it is due. A card stays in “Due now” for a week before it counts as overdue.">
+            {board.length ? <div className="q-board">{board.map(segment)}</div> : <p className="empty">No reviews scheduled yet. Solve a few problems.</p>}
+          </Section>
+          <Section title="Focused drills" count={q.drills?.length || 0} desc="Short practice on problems you recently got wrong or found slow.">
+            {recovery && (
               <div className="drill-tiles">
-                {recovery && (
-                  <button className="drill-tile learning-recovery" type="button" onClick={() => openLearning({ type: "sequence", sequence: recovery.sequence })}>
-                    <span className="drill-tile-glyph" aria-hidden="true"><Icon id="i-focus" className="" /></span><span className="drill-tile-title">{recovery.title}</span></button>
-                )}
+                <button className="drill-tile learning-recovery" type="button" onClick={() => openLearning({ type: "sequence", sequence: recovery.sequence })}>
+                  <span className="drill-tile-glyph" aria-hidden="true"><Icon id="i-focus" className="" /></span><span className="drill-tile-title">{recovery.title}</span></button>
               </div>
-              {q.drills?.length ? <ul className="q-list">{q.drills.map((it: Any) => <QueueRow key={it.slug} it={it} q={q} onStart={go} />)}</ul> : <p className="empty">No focused drills queued.</p>}
-            </Section>
-          </div>
+            )}
+            {q.drills?.length ? <ul className="q-list">{q.drills.map((it: Any) => <QueueRow key={it.slug} it={it} q={q} onStart={go} />)}</ul> : <p className="empty">No focused drills queued.</p>}
+          </Section>
         </div>
         {(q.learning_checks || []).length > 0 && (
           <div className="learning-cta-row">{q.learning_checks.map((c: Any) => (
