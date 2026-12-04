@@ -22,8 +22,7 @@ export async function returnToActivity(a: TimedActivity) {
     const { active } = await api("/session/active");
     useRun.getState().setActive(active);
     useRun.getState().setMinimised(false);
-  } else if (a.kind === "sprint") useFlow.getState().setSprint(true);
-  else if (a.kind === "mock") useFlow.getState().setMock(true);
+  } else if (a.kind === "mock") useFlow.getState().setMock(true);
   navigate(a.href);
 }
 
@@ -71,7 +70,7 @@ export function ActiveTask() {
         const { active } = await api("/session/active"); useRun.getState().setActive(active);
         if (ending.kind === "mock") useFlow.getState().setMock(false);
       }
-      if (ending.kind === "sprint") useFlow.getState().setSprint(false);
+      if (ending.kind === "sprint" && location.pathname.startsWith("/leetcode/sprint")) navigate("/leetcode/today");
       // Tear down a local workspace too, so it can't carry on displaying an ended timer.
       if (ending.kind === "coding" && location.pathname.startsWith("/practical/coding")) navigate("/practical");
       if (["design", "paper", "drill", "redesign"].includes(ending.kind) && location.pathname.startsWith("/system-design")) navigate("/system-design");

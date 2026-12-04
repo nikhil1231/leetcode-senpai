@@ -2,15 +2,14 @@
    key-driven pattern picker and instant feedback, and the round summary. A rep fits the window: the statement and the
    answer panel scroll on their own, so a short laptop screen never scrolls the page. */
 
-.sprint-screen { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: var(--bg); }
-.sp-bar { flex: none; display: flex; align-items: center; gap: 14px; padding: 8px 16px 8px 24px; border-bottom: 1px solid var(--line); background: var(--bg-elev); }
-.sp-title { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
-.sp-bar p { margin: 0; font-size: 13px; }
-.sp-bar .icon-button { margin-left: auto; }
-.sp-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px 24px 22px; }
-.sp-body > * { max-width: 1240px; margin: 0 auto; }
+/* Sits inside the LeetCode shell (sidebar and top bar stay). The rep fills the space under the top bar. */
+.sprint-screen { display: flex; flex-direction: column; min-height: 0; }
+.sprint-screen:has(.is-play) { height: calc(100dvh - 190px); min-height: 520px; }
+.sp-body { position: relative; flex: 1; min-height: 0; padding: 0; }
+.sp-body > .sp-leave { position: absolute; top: -2px; right: 0; z-index: 2; }
+.sp-body.is-setup > .sp-leave, .sp-body.is-summary > .sp-leave { position: static; margin: 0 0 14px; }
 .sp-body.is-play { overflow: hidden; }
-.sp-body.is-play > * { height: 100%; }
+.sp-body.is-play > :not(.sp-leave) { height: 100%; }
 
 .sp-muted { color: var(--muted); font-weight: 400; }
 .sp-note { color: var(--text-2); font-size: 12.5px; line-height: 1.55; margin: 8px 0 0; }
@@ -26,12 +25,12 @@
 .button kbd { margin: 0 0 0 8px !important; background: transparent !important; border-color: currentColor !important; color: inherit !important; opacity: .7; }
 
 /* ---- setup ---- */
-.sp-setup { display: grid; gap: 16px; }
+.sp-setup { display: grid; gap: 22px; }
 .sp-lead { margin: 0; max-width: 78ch; color: var(--text-2); font-size: 14px; line-height: 1.55; }
 .sp-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 18px; }
 .sp-label-row { display: flex; justify-content: space-between; align-items: baseline; }
 .sp-links { display: flex; gap: 14px; white-space: nowrap; }
-.sp-seg { display: flex; padding: 3px; gap: 3px; border: 1px solid var(--line-hi); border-radius: 10px; background: var(--bg-elev); }
+.sp-seg { display: flex; padding: 3px; gap: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-elev); }
 .sp-seg button {
   flex: 1; padding: 7px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text-2);
   font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease);
@@ -48,20 +47,20 @@
 .sp-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 6px; }
 .sp-cat {
   position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 7px 10px 8px; overflow: hidden; text-align: left;
-  border: 1px solid var(--line-hi); border-radius: 10px; background: var(--bg-elev); color: var(--text-2);
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg-elev); color: var(--text-2);
   font: inherit; cursor: pointer; transition: border-color .15s var(--ease), background .15s var(--ease);
 }
 .sp-cat:hover { border-color: var(--accent-line); color: var(--text); }
 .sp-cat.sel { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .sp-cat.is-empty { opacity: .55; }
-.sp-cat-name { font-size: 13px; font-weight: 600; line-height: 1.3; }
+.sp-cat-name { font-size: 13px; font-weight: 500; line-height: 1.3; }
 .sp-cat-meta { flex: none; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.sp-cat .sp-cat-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; }
+.sp-cat .sp-cat-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 0; }
 .sp-cat-bar { display: block; height: 5px; border-radius: 3px; background: rgba(251, 113, 133, .25); overflow: hidden; }
 .sp-cat-bar i { display: block; height: 100%; background: var(--green); }
 
-.sp-ai { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel2); }
-.sp-ai.is-on { border-color: var(--accent-line); background: linear-gradient(180deg, var(--accent-soft), transparent 140%); }
+.sp-ai { padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-elev); }
+.sp-ai.is-on { border-color: var(--line-hi); }
 .sp-ai.is-off .sp-switch { cursor: not-allowed; }
 .sp-switch { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; font-size: 13.5px; line-height: 1.45; }
 .sp-switch input { position: absolute; opacity: 0; pointer-events: none; }
@@ -167,16 +166,16 @@
 .sp-pill.is-wrong, .sp-pill.is-skipped { color: var(--red); }
 
 @media (max-height: 760px) {
-  .sp-body { padding-top: 12px; padding-bottom: 14px; }
-  .sp-play-head { margin-bottom: 10px; }
+    .sp-play-head { margin-bottom: 10px; }
   .sp-answer .sp-label { margin-bottom: 5px; }
   .sp-picker { gap: 5px; }
 }
 
 @media (max-width: 860px) {
-  .sp-body { padding: 12px 14px 16px; }
+  .sprint-screen:has(.is-play) { height: auto; }
   .sp-body.is-play { overflow: auto; }
-  .sp-body.is-play > * { height: auto; }
+  .sp-body.is-play > :not(.sp-leave) { height: auto; }
+  .sp-body > .sp-leave { position: static; margin-bottom: 12px; }
   .sp-row, .sp-layout, .sp-score { grid-template-columns: 1fr; }
   .sp-layout { gap: 14px; }
   .sp-prompt { max-height: 42vh; }

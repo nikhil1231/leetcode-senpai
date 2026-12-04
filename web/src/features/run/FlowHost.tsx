@@ -20,7 +20,6 @@ import { MockModal } from "./MockModal";
 import { PredictModal } from "./PredictModal";
 import { QuickStartModal } from "./QuickStartModal";
 import { RecallModal } from "./RecallModal";
-import { SprintModal } from "./SprintModal";
 import { PlanDrillModal } from "./PlanDrillModal";
 import { useRunActions } from "./useRunActions";
 
@@ -149,7 +148,6 @@ export function FlowHost() {
       {predict && <PredictModal ctx={predict} onClose={() => setPredict(null)} />}
       {flow.recall && <RecallModal req={flow.recall} onClose={() => { flow.openRecall(null); qc.invalidateQueries(); }} />}
       {flow.annotate && <AnnotateModal key={`${flow.annotate.id}|${flow.annotate.submission_id ?? ""}`} initial={flow.annotate} onClose={closeAnnotate} />}
-      {flow.sprintOpen && <SprintModal onClose={() => flow.setSprint(false)} />}
       {flow.planDrillOpen && <PlanDrillModal onClose={() => flow.setPlanDrill(false)} />}
       {flow.mockOpen && <MockModal onClose={() => flow.setMock(false)} />}
       {flow.detailId && <DetailModal id={flow.detailId} onClose={() => flow.openDetail(null)} />}

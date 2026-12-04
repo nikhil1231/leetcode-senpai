@@ -56,7 +56,7 @@ def _activity(store, source, key, now):
         d = store.get_sprint_round(key)
         if not d or d.get('status') != 'active':
             return None
-        return dict(kind='sprint', title='Pattern sprint', label='LeetCode', href='/leetcode/today',
+        return dict(kind='sprint', title='Pattern sprint', label='LeetCode', href='/leetcode/sprint',
                     elapsed_sec=max(0, now - d['started_at']), ticking=True)
     if source in ('coding', 'practical'):
         d = store.get_track_record(source, key)

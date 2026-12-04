@@ -120,7 +120,7 @@ export function Sidebar({ section, segments }: { section: SectionId; segments: s
   return (
     <aside className="sidebar">
       <SectionSwitcher section={section} />
-      {section === "leetcode" && <LeetcodeNav tab={segments[0] ?? "today"} />}
+      {section === "leetcode" && <LeetcodeNav tab={segments[0] === "sprint" ? "today" : segments[0] ?? "today"} />}
       {section === "system-design" && <DesignNav view={segments[0] ?? "home"} />}
       {TRACKS.includes(section) && <TrackNav track={section} view={segments[0] ?? "home"} />}
       <div className="sidebar-foot">

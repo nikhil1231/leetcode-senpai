@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useToast } from "@/lib/toast";
+import { useHeading } from "@/lib/heading";
 import { Loader } from "@/components/ui/Loader";
 import { PATTERNS, type Answer, type Prefs, type Rep, type Setup, type Verdict } from "./sprint/model";
 import { SprintPlay } from "./sprint/Play";
@@ -165,11 +166,11 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
   const patterns = setup.data?.patterns.length ? setup.data.patterns : PATTERNS;
   const subtitle = stage === "setup" ? "Name the pattern from the statement alone"
     : stage === "play" ? `Rep ${index + 1} of ${reps.length}` : stage === "summary" ? "Round complete" : "";
+  useHeading("Pattern sprint", subtitle);
   return (
-    <div className="sprint-screen" role="dialog" aria-modal="true" aria-labelledby="sprint-heading">
-        <header className="sp-bar"><h2 className="sp-title" id="sprint-heading">Pattern sprint</h2><p id="sprint-progress" className="sp-muted">{subtitle}</p>
-          <button id="btn-close-sprint" className="button is-ghost icon-button" type="button" aria-label="Close" title="Close" onClick={close}>&times;</button></header>
+    <div className="sprint-screen" role="region" aria-label="Pattern sprint">
         <div id="sprint-body" className={`sp-body is-${stage}`}>
+          <button id="btn-close-sprint" className="button is-ghost sp-leave" type="button" onClick={close}>{stage === "play" ? "Leave sprint" : "Back to Today"}</button>
           {stage === "loading" && <Loader message="Opening the sprint..." />}
           {stage === "setup" && (setup.data && prefs
             ? <SprintSetup data={setup.data} prefs={prefs} onChange={changePrefs} starting={starting} onStart={() => void start({ prefs })} />

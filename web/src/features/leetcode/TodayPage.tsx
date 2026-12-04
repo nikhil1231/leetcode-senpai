@@ -133,7 +133,6 @@ export function TodayPage() {
   const toast = useToast();
   const llm = useOverview().data?.llm_enabled ?? false;
   const start = useStartFlow();
-  const setSprint = useFlow((s) => s.setSprint);
   const setPlanDrill = useFlow((s) => s.setPlanDrill);
   const requestStart = useFlow((s) => s.requestStart);
   const [surprising, setSurprising] = useState(false);
@@ -203,7 +202,7 @@ export function TodayPage() {
               <b>Surprise me</b><small>A random new problem. Difficulty and topic stay hidden until you finish.</small></button>
             <button id="btn-plan-drill" className="practice-tile" type="button" onClick={() => setPlanDrill(true)}>
               <b>Plan drill</b><small>Plan a new problem without coding it, and see if the plan holds up.</small></button>
-            <button id="btn-sprint-launch" className="practice-tile" type="button" onClick={() => setSprint(true)}>
+            <button id="btn-sprint-launch" className="practice-tile" type="button" onClick={() => router.push("/leetcode/sprint")}>
               <b>Sprint round</b><small>Name the pattern for several problems against the clock.</small></button>
           </div>
           <Section title="New problems" count={q.new.length} extraClass="today-new" desc="Problems you haven't solved yet, picked from topics you have covered least.">

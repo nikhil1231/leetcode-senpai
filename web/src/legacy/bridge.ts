@@ -68,7 +68,7 @@ export function installBridge() {
     goTab: (tab: string) => { if (tab === "design") navigate("/system-design"); else navigate(`/leetcode/${leetcodeTab(tab === "coach" ? "senpai" : tab)}`); },
     startFlow: (slug: string, kind = "adhoc", mode = "", title?: string, category?: string, recallAttemptId?: string | null, gradingStatus?: string | null) =>
       useFlow.getState().requestStart({ slug, kind, mode: mode || "", title, category, recallAttemptId, gradingStatus }),
-    api: w.H.api, openDetail: (id: string) => useFlow.getState().openDetail(id), startSprint: () => useFlow.getState().setSprint(true), startMock: () => useFlow.getState().setMock(true),
+    api: w.H.api, openDetail: (id: string) => useFlow.getState().openDetail(id), startSprint: () => navigate("/leetcode/sprint"), startMock: () => useFlow.getState().setMock(true),
     loadOverview: () => queryClient.invalidateQueries({ queryKey: ["api", "/overview"] }), render: () => {}, currentActiveTab: () => "design",
     get llmEnabled() { return Boolean(queryClient.getQueryData<{ llm_enabled?: boolean }>(["api", "/overview"])?.llm_enabled); },
   };
