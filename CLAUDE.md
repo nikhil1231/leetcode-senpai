@@ -82,7 +82,7 @@ voice (`server/voice.py`) follows the same rules; keep the two in step.
   Sonnet/Opus on Nikhil's subscriptions, free, 8 at once) goes there first and falls back to OpenRouter on failure
   (`llm._local_first`). Structured, speech, image and transcription calls are OpenRouter only.
 - **Do not pay for Anthropic models through OpenRouter.** Claude can run on LocalRouter; when blocked on
-  OpenRouter, text and vision requests use `~openai/gpt-sol-latest`. The only paid Anthropic exceptions are
+  OpenRouter, text and vision requests use `openai/gpt-6.2-sol`. The only paid Anthropic exceptions are
   the podcast scriptwriter and the tutor's voice (`llm.ANTHROPIC_EXCEPTIONS`).
 - Paid model calls are for the app's runtime features only. One-off content work (drafting,
   linking, mapping, rewriting lessons) is done by the agent in its own session, not scripted

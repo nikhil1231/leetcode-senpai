@@ -692,7 +692,8 @@ def solve_habits(problems, attempts, enrichments, par_by_difficulty):
 
     missed = {}
     for a in recorded:
-        review = (enr_by.get(a.get("id")) or {}).get("process_review") or {}
+        e = enr_by.get(a.get("id")) or {}
+        review = e.get("debrief") or e.get("process_review") or {}
         for case in review.get("missed_edge_cases") or []:
             key = " ".join(str(case).lower().split())
             if key:

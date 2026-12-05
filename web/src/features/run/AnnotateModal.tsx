@@ -8,6 +8,7 @@ import { useRun } from "@/lib/run-store";
 import { useToast } from "@/lib/toast";
 import { DifficultyBadge } from "@/components/ui/Badge";
 import { CodeView, SolveTimeline } from "./SolveTimeline";
+import { DebriefBody } from "./Debrief";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -96,34 +97,22 @@ function PlanCard({ attempt, onGrade }: { attempt: Any; onGrade: (id: string) =>
   );
 }
 
-// Where the time went: the bar (no LLM), then the coach's read of it when there is one: what caused the time to go where
-// it did, the one change for next time, and the details (stalls, fixes, edge cases a failure exposed) folded away.
-function TimeSpent({ attempt, llm }: { attempt: Any; llm: boolean }) {
+// How it went: the bar (no LLM), then the tutor's debrief, written on LocalRouter. While LocalRouter is offline the bar
+// stands alone with a line saying the debrief comes later (the sweep writes it).
+function TimeSpent({ attempt }: { attempt: Any }) {
   const r = attempt.recording;
-  const known = (attempt.enrichment || {}).process_review;
-  const fresh = known && known.diagnosis !== undefined;
-  const q = useQuery({ queryKey: ["api", "review-process", attempt.id], enabled: !!r && llm && !fresh, retry: false, staleTime: Infinity, queryFn: () => api(`/attempt/${attempt.id}/review-process`, "POST") });
+  const known = (attempt.enrichment || {}).debrief;
+  const q = useQuery({ queryKey: ["api", "debrief", attempt.id], enabled: !!r && !known, retry: false, staleTime: Infinity, queryFn: () => api(`/attempt/${attempt.id}/debrief`, "POST") });
   if (!r) return null;
-  const review = q.data?.review || known;
-  const stuck: string[] = review?.stuck_points || [], fixes: string[] = review?.fixes || [], edges: string[] = review?.missed_edge_cases || [];
+  const debrief = q.data?.debrief || known;
   return (
     <section id="annotate-process" className="plan-card annotate-time" aria-labelledby="annotate-process-heading">
-      <div className="plan-card-head"><h3 id="annotate-process-heading" className="plan-card-title">Where the time went</h3></div>
+      <div className="plan-card-head"><h3 id="annotate-process-heading" className="plan-card-title">How it went</h3></div>
       <SolveTimeline attempt={attempt} />
       <div id="annotate-process-body">
-        {llm && !fresh && q.isLoading && <div className="grading"><span className="spinner" /><span className="grading-text">Reading the timeline…</span></div>}
-        {review && <>
-          {review.diagnosis && <p className="process-diagnosis">{review.diagnosis}</p>}
-          {review.takeaway && <p className="process-next"><b>Next time:</b> {review.takeaway}</p>}
-          {(stuck.length > 0 || fixes.length > 0 || edges.length > 0 || review.testing_habit) && (
-            <details className="annotate-more"><summary>Details</summary>
-              {stuck.length > 0 && <><h4 className="process-sub">Slow stretches</h4><ul className="process-list">{stuck.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
-              {fixes.length > 0 && <><h4 className="process-sub">What broke and how you fixed it</h4><ul className="process-list">{fixes.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
-              {edges.length > 0 && <><h4 className="process-sub">Cases a failure exposed</h4><ul className="process-list">{edges.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
-              {review.testing_habit && <p className="small"><b>Testing:</b> {review.testing_habit}</p>}
-            </details>)}
-        </>}
-        {!review && q.data?.error && <p className="missed small">Couldn&apos;t read the run: {q.data.error}</p>}
+        {!known && q.isLoading && <div className="grading"><span className="spinner" /><span className="grading-text">Writing your debrief…</span></div>}
+        <DebriefBody debrief={debrief} review={debrief ? null : (attempt.enrichment || {}).process_review} />
+        {!debrief && q.data?.error && <p className="small">{q.data.error}</p>}
       </div>
     </section>
   );
@@ -345,7 +334,7 @@ export function AnnotateModal({ initial, onClose }: { initial: Any; onClose: (op
                 </div>
               </section>
             )}
-            <TimeSpent attempt={attempt} llm={llm} />
+            <TimeSpent attempt={attempt} />
             <div className="annotate-rows"><PlanCard attempt={attempt} onGrade={gradePlan} /></div>
             {attempt.code && <CodeView code={attempt.code} lang={attempt.lang} />}
           </div>

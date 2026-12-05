@@ -176,7 +176,7 @@ def test_examiner_marks_via_sol_when_claude_is_unavailable(client, store, monkey
             assert json['model'] == model
             return httpx.Response(429)
         assert url == llm.OPENROUTER_CHAT
-        if json['model'] != '~openai/gpt-sol-latest':
+        if json['model'] != 'openai/gpt-6.2-sol':
             return httpx.Response(404)
         if json.get('max_tokens', 0) < 4_000:
             return httpx.Response(200, json={'choices': [{'finish_reason': 'length', 'message': {'content': ''}}]})
@@ -276,7 +276,7 @@ async def test_truncated_generation_stops_until_the_model_changes(store, monkeyp
         ex = generate.assemble(SPEC, REPLY, 'm')
         return {**ex, 'category': spec['category'], 'difficulty': spec['difficulty'], 'status': 'ready'}
 
-    model_areas._chosen['coding_gen'] = 'openai/gpt-6.1-sol'
+    model_areas._chosen['coding_gen'] = 'openai/gpt-6.2-sol'
     monkeypatch.setattr(queue, 'make', recover)
     await queue.refill('alice', 'reading')
     assert len(queue.ready(store, 'reading')) == S.TARGET_READY * len(queue.categories('reading'))

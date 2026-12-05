@@ -86,7 +86,7 @@ from server import config, llm  # noqa: E402
 REAL_CLIENT = httpx.AsyncClient
 
 
-def collect(monkeypatch, body, model='openai/gpt-5.6-luna'):
+def collect(monkeypatch, body, model='openai/gpt-6-luna'):
     seen = {}
 
     def handler(request):
@@ -119,7 +119,7 @@ def test_the_stream_refuses_empty_and_cut_off_replies(monkeypatch):
         collect(monkeypatch, chunk('Half') + chunk(finish='length'))
     # An Anthropic model falls back to the Sol Latest alias on OpenRouter.
     pieces, seen = collect(monkeypatch, chunk('x') + chunk(finish='stop') + 'data: [DONE]\n\n', model='anthropic/claude-opus-5.5')
-    assert pieces[0] == {'text': 'x'} and seen['body']['model'] == '~openai/gpt-sol-latest'
+    assert pieces[0] == {'text': 'x'} and seen['body']['model'] == 'openai/gpt-6.2-sol'
 
 
 # ---- caching and reasoning ------------------------------------------------------------------
@@ -160,7 +160,7 @@ def test_the_stream_asks_again_with_reasoning_low_too(monkeypatch):
     monkeypatch.setattr(config, 'OPENROUTER_API_KEY', 'test')
 
     async def go():
-        return [p async for p in llm._raw_chat_stream('openai/gpt-6.1-sol', [{'role': 'user', 'content': 'x'}], options={'think': False})]
+        return [p async for p in llm._raw_chat_stream('openai/gpt-6.2-sol', [{'role': 'user', 'content': 'x'}], options={'think': False})]
     assert asyncio.run(go())[0] == {'text': 'Hi'} and seen == [{'enabled': False}, {'effort': 'low', 'exclude': True}]
 
 

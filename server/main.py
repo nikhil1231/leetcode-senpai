@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field
 from . import (assessment, auth, catalog, chat_stream, coach, config, connectivity, enrich, gamify, importer, insights,
                leetcode, llm, log_events, mock, neetcode150, packs, page_coach, page_notes, plans, poller, practice,
                practice_offline, practice_queue, recording, scheduler, learning_evidence, curriculum, learning_sequences, voice)
-from . import model_areas
+from . import debrief, model_areas
 from . import sprint, sprint_catalog, sprint_gen, sprint_patterns
 from . import store as store_mod
 from .store import get_store
@@ -688,9 +688,9 @@ async def _enrich_bg(uid, attempt_id):
     store = get_store(uid)
     await enrich.enrich_attempt(store, attempt_id)
     # Usually already done at Accepted, for the post-solve modal.
-    done = (store.get_enrichment(attempt_id) or {}).get("process_prompt_version", 0)
-    if done < enrich.PROCESS_PROMPT_VERSION:
-        await enrich.review_process(store, attempt_id)
+    done = (store.get_enrichment(attempt_id) or {}).get("debrief_prompt_version", 0)
+    if done < debrief.PROMPT_VERSION:
+        await enrich.write_debrief(store, attempt_id)
 
 
 async def _recover_code(store, attempt, lc):
@@ -1133,7 +1133,7 @@ def api_overview(uid: str = Depends(auth.require_user)):
     ov["llm_enabled"] = selected["enabled"]
     ov["llm_provider"] = selected["provider"]
     ov["llm_model"] = selected["model"]
-    ov["chat_model"] = model_areas.model_for(model_areas.MAIN)   # the coach pill shows the main model
+    ov["chat_model"] = model_areas.model_for("coach")   # the coach pill shows the page coach's model
     ov["chat_model_free"] = model_areas.free(ov["chat_model"])
     return ov
 
@@ -2227,22 +2227,21 @@ def api_attempt_timeline(attempt_id: str, uid: str = Depends(auth.require_user))
                          "truncated": bool(rec.get("truncated"))}}
 
 
-@app.post("/api/attempt/{attempt_id}/review-process")
-async def api_review_process(attempt_id: str, uid: str = Depends(auth.require_user)):
-    """The coach's read of how an in-editor solve went (stuck points, fixes, a
-    "next time" line), asked for when the solve is Accepted so the post-solve
-    modal can show it. Kept if already done for this prompt version."""
+@app.post("/api/attempt/{attempt_id}/debrief")
+async def api_debrief(attempt_id: str, uid: str = Depends(auth.require_user)):
+    """The tutor's debrief of an in-editor solve, asked for when the solve is Accepted so the post-solve modal can
+    show it. Kept if already done for this prompt version. LocalRouter only: when it's offline `error` says so and the
+    modal shows the timeline alone; the sweep writes it later."""
     store = get_store(uid)
     attempt = store.get_attempt(attempt_id)
     if not attempt:
         raise HTTPException(404, "no such attempt")
     enrichment, err = store.get_enrichment(attempt_id), None
-    if (enrichment or {}).get("process_prompt_version", 0) < enrich.PROCESS_PROMPT_VERSION:
-        enrichment, err = await enrich.review_process(store, attempt_id)
+    if (enrichment or {}).get("debrief_prompt_version", 0) < debrief.PROMPT_VERSION:
+        enrichment, err = await enrich.write_debrief(store, attempt_id)
     enrichment = enrichment or {}
-    return {"ok": True, "llm": llm.enabled(store.get_settings()),
-            "review": enrichment.get("process_review"),
-            "error": err or enrichment.get("process_review_error")}
+    return {"ok": True, "debrief": enrichment.get("debrief"), "model": enrichment.get("debrief_model"),
+            "error": err or enrichment.get("debrief_error")}
 
 
 def _plan_review(store, attempt, enrichment=None):
@@ -3603,7 +3602,7 @@ def api_set_config(body: SettingsUpdate, uid: str = Depends(auth.require_user)):
     if model is not None:
         model = model.strip()
         if not llm.valid_model(model):
-            raise HTTPException(400, "use an OpenRouter model ID such as openai/gpt-5.6-luna")
+            raise HTTPException(400, "use an OpenRouter model ID such as openai/gpt-6-luna")
     if provider is not None or model is not None:
         updates["llm_provider"] = "openrouter"
         updates["llm_model"] = model or llm.current_model(store.get_settings())["model"]

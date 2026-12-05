@@ -2032,7 +2032,7 @@ def test_config_roundtrip(client):
         "drill_min_signal": 0.5,
         "mistake_weight": 0.3,
         "llm_provider": "openrouter",
-        "llm_model": "openai/gpt-5.6-luna",
+        "llm_model": "openai/gpt-6-luna",
     })
     cfg = client.get("/api/config").json()
     assert cfg["review_limit"] == 9
@@ -2041,7 +2041,7 @@ def test_config_roundtrip(client):
     assert cfg["drill_min_signal"] == 0.5
     assert cfg["mistake_weight"] == 0.3
     assert cfg["llm_provider"] == "openrouter"
-    assert cfg["llm_model"] == "openai/gpt-5.6-luna"
+    assert cfg["llm_model"] == "openai/gpt-6-luna"
     assert "llm_options" in cfg
 
 
@@ -2248,22 +2248,21 @@ def test_annotate_infers_how_it_went_from_the_run(client, monkeypatch):
     assert client.store.get_attempt(looked)["independence"] == "solution"
 
 
-def test_review_process_endpoint_keeps_a_current_review(client, monkeypatch):
+def test_debrief_endpoint_keeps_a_current_debrief(client, monkeypatch):
     calls = []
 
-    async def fake_review(store, attempt_id):
+    async def fake_debrief(store, attempt_id):
         calls.append(attempt_id)
-        return {"process_review": {"takeaway": "Run the examples first."}}, None
+        return {"debrief": {"debrief": "Lovely idea.", "next_time": "Trace a small case."}}, None
 
-    monkeypatch.setattr(main.llm, "enabled", lambda *a, **k: True)
-    monkeypatch.setattr(main.enrich, "review_process", fake_review)
+    monkeypatch.setattr(main.enrich, "write_debrief", fake_debrief)
     aid = client.store.add_attempt({"slug": "two-sum", "solved_at": 1, "kind": "adhoc"})
-    r = client.post(f"/api/attempt/{aid}/review-process").json()
-    assert r["review"]["takeaway"] == "Run the examples first."
-    client.store.upsert_enrichment(aid, {"slug": "two-sum", "process_review": {"takeaway": "kept"},
-                                         "process_prompt_version": main.enrich.PROCESS_PROMPT_VERSION})
-    r = client.post(f"/api/attempt/{aid}/review-process").json()
-    assert r["review"]["takeaway"] == "kept"
+    r = client.post(f"/api/attempt/{aid}/debrief").json()
+    assert r["debrief"]["next_time"] == "Trace a small case." and r["error"] is None
+    client.store.upsert_enrichment(aid, {"slug": "two-sum", "debrief": {"debrief": "kept"},
+                                         "debrief_prompt_version": main.debrief.PROMPT_VERSION})
+    r = client.post(f"/api/attempt/{aid}/debrief").json()
+    assert r["debrief"]["debrief"] == "kept"
     assert calls == [aid]
 
 
@@ -3037,7 +3036,7 @@ def test_self_grading_a_recall_validates_its_input(client, monkeypatch):
 
 
 @pytest.mark.parametrize(("provider", "model", "expected"), [
-    ("openai", "gpt-5.6-luna", "openai/gpt-5.6-luna"),
+    ("openai", "gpt-6-luna", "openai/gpt-6-luna"),
     ("gemini", "gemini-2.5-flash", "google/gemini-2.5-flash"),
 ])
 def test_config_migrates_saved_provider_choice(client, provider, model, expected):

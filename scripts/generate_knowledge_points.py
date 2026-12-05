@@ -43,7 +43,7 @@ from server.system_design_drills import TEMPLATES  # noqa: E402
 from server.tracks import courses  # noqa: E402
 
 PROMPT_VERSION = 1
-MODEL = 'openai/gpt-5.6-luna'  # never an Anthropic model through OpenRouter (see CLAUDE.md)
+MODEL = 'openai/gpt-6-luna'  # never an Anthropic model through OpenRouter (see CLAUDE.md)
 HEADING = re.compile(r'^##\s+(.+?)\s*$', re.M)
 INTRO = 'Introduction'
 _print = threading.Lock()

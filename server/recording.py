@@ -294,6 +294,7 @@ def compact_run(result):
         "correct": result.get("correct"), "total": result.get("total"),
         "error": _clip(result.get("error"), 600) or None,
         "printed": any((c.get("stdout") or "").strip() for c in cases),
+        "stdout": _clip(next((c["stdout"] for c in cases if (c.get("stdout") or "").strip()), None), 400) or None,
         "wrong": {k: _clip(wrong.get(k), 300) for k in ("input", "output", "expected")}
                  if wrong else None,
     }
@@ -528,6 +529,8 @@ def _judged(ev):
             if w:
                 head += (f" — input {_one_line(w.get('input'), 120)}, expected "
                          f"{_one_line(w.get('expected'), 60)}, got {_one_line(w.get('output'), 60)}")
+        if r.get("stdout"):
+            return head + f" — printed: \"{_one_line(r['stdout'], 240)}\""
         return head + (" (printed debug output)" if r.get("printed") else "")
     head = f"submit: {r.get('status')} ({r.get('correct', '?')}/{r.get('total', '?')} tests)"
     if r.get("status") == "Accepted":
@@ -580,11 +583,33 @@ def _said_lines(speech, budget):
     return [(t, _one_line(text, each)) for t, text, _ in lines]
 
 
-def timeline_for_llm(events, max_chars=TIMELINE_MAX_CHARS, offset_ms=0, speech=()):
+def break_spans(events):
+    """Paused or away-from-the-tab stretches, merged: [(from, to)] in log time. Read as breaks, not stalls."""
+    end = events[-1]["t"] if events else 0
+    spans = sorted(_open_spans(events, "pause", "resume", end) + _open_spans(events, "blur", "focus", end))
+    out = []
+    for a, b in spans:
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def active_ms(events):
+    """The solve's length with the breaks taken out."""
+    end = events[-1]["t"] if events else 0
+    return max(0, end - sum(b - a for a, b in break_spans(events)))
+
+
+def timeline_for_llm(events, max_chars=TIMELINE_MAX_CHARS, offset_ms=0, speech=(), run_diffs=False):
     """A compact, human-readable account of a recorded solve, for a prompt. Times
     read `offset_ms` later than the log's, so they can count from when planning began.
-    `speech` (see merge_speech) adds `said:` lines, each keeping its timestamp when clipped."""
+    `speech` (see merge_speech) adds `said:` lines, each keeping its timestamp when clipped.
+    `run_diffs` shows what changed in the code before every judging, not only after a failed submit.
+    A quiet stretch spent mostly away from the tab or paused says so: that's a break."""
     s = summary(events)
+    breaks = break_spans(events)
     at = lambda ms: mmss(ms + offset_ms) if ms is not None else "never"  # noqa: E731
     head = [
         f"Solve lasted {_dur(s['duration_ms'])}. First edit {at(s['first_edit_ms'])}, "
@@ -602,14 +627,17 @@ def timeline_for_llm(events, max_chars=TIMELINE_MAX_CHARS, offset_ms=0, speech=(
     failed_sub = None  # (entry, code) awaiting the next judged code
     unrun_subs = _never_run(events)
     away_from = None
+    last_judged_entry = None
     for ev in events:
         k, t = ev.get("k"), ev.get("t", 0)
         if k in ("d", "run", "sub") and t in gap_ends:
             start, length = gap_ends.pop(t)
             where = f", then edited {_lines(code, ev['f'], ev['to'])}" if k == "d" and code else ""
             talking = _overlap(speech_spans(speech), start, start + length) * 2 >= length
+            away = _overlap(breaks, start, start + length) * 2 >= length
             entries.append([start, f"no edits or runs for {_dur(length)}{where}"
-                                   + (", talking through it" if talking else ""), None])
+                                   + (", talking through it" if talking else "")
+                                   + (", mostly away from the tab or paused (a break)" if away else ""), None])
         if k == "c":
             code = ev.get("code") or ""
         elif k == "d" and code is not None:
@@ -626,10 +654,14 @@ def timeline_for_llm(events, max_chars=TIMELINE_MAX_CHARS, offset_ms=0, speech=(
                 entry, before = failed_sub
                 entry[2] = unified_diff(before, ev.get("code") or "") or None
                 failed_sub = None
+            elif run_diffs and last_judged_entry:
+                entry, before = last_judged_entry
+                entry[2] = unified_diff(before, ev.get("code") or "") or None
             code = ev.get("code") or ""
             unrun = " (this exact code was never run first)" if id(ev) in unrun_subs else ""
             entry = [t, _judged(ev) + unrun, None]
             entries.append(entry)
+            last_judged_entry = (entry, code)
             if k == "sub" and (ev.get("result") or {}).get("status") != "Accepted":
                 failed_sub = (entry, code)
         elif k == "hint":

@@ -123,16 +123,6 @@ class SolutionGrade(BaseModel):
     inferred_space: str = ""
 
 
-class ProcessReview(BaseModel):
-    # Flat, like PlanGrade: strings rather than nested objects.
-    diagnosis: str = Field("", description="one or two sentences: where the time went and why, plan and process together")
-    stuck_points: list[str] = Field(default_factory=list, description="up to 3, each 'mm:ss — where the time went and the likely reason'")
-    fixes: list[str] = Field(default_factory=list, description="one per failure that led to a change: 'what broke -> what fixed it'")
-    missed_edge_cases: list[str] = Field(default_factory=list, description="edge cases a failing input exposed that the plan did not name")
-    testing_habit: str = ""
-    takeaway: str = ""
-
-
 class RecallClarification(BaseModel):
     reply: str = ""
 
@@ -542,49 +532,6 @@ TASKS: dict[str, Task] = {
             + f"--- submitted code (java) ---\n{_trunc(p.get('code'), 6000)}"
         ),
     ),
-    "review_process": Task(
-        ProcessReview,
-        "You review HOW a coding-interview practice solve went, from a timeline of "
-        "the solver's editor session: quiet stretches, time on another tab, runs "
-        "against test input, submissions, hints, and the code changes between a "
-        "failed submission and the next attempt. Their pre-coding plan, its grade "
-        "when there is one, and the final accepted code are given too. A quiet "
-        "stretch is a minute or more with no edits or runs: it may be thinking, notes "
-        "or a break, so don't call it idle or distracted unless the log shows more. "
-        "When the timeline has `said:` lines, the solver was thinking aloud: judge the "
-        "reasoning from them (did they state the approach before coding, spot a bug "
-        "aloud before running, reason about complexity), quote briefly, and treat the "
-        "transcripts as machine-made, possibly with background speech, so never lean "
-        "on one odd line. "
-        "diagnosis: one or two sentences saying where the time went and why, and "
-        "connect the plan to the process when one caused the other (for example a "
-        "plan missing one step that the solver then patched around). Name the step "
-        "that was missing, not just that something was. Mention a hint or an "
-        "explained approach when it was the turning point. stuck_points: up to 3 real stalls or detours, each "
-        "'mm:ss — where the time went and the likely reason'. A stall is a minute "
-        "or more of no progress; reading and planning before the first edit is "
-        "not one unless it ran several minutes. Empty is fine. fixes: one per failure that led to a change, 'what broke -> "
-        "what fixed it', naming the edge case when there is one. missed_edge_cases: "
-        "edge cases a failing input exposed that the plan did not name, a few words "
-        "each; empty if none. testing_habit: one short line on how they used Run "
-        "before submitting. takeaway: one sentence, the single change that would "
-        "most help next time, specific to what happened here: the idea or the "
-        "check that would have saved the time, not a general habit. When the solve "
-        "ran over the interview pace given, say where the overrun came from. Times "
-        "count from when planning began. Be concrete, cite times, keep every "
-        "string short. Plain words, British English, no em dashes.",
-        lambda p: (
-            f"Problem: {p.get('title')} ({p.get('difficulty')}, {p.get('category')}).\n"
-            f"Canonical key ideas: {p.get('canonical') or '(unknown)'}\n"
-            f"--- plan written before coding ---\n"
-            f"Approach: {p.get('predicted_approach') or '(none)'}\n"
-            f"Planned edge cases: {json.dumps(p.get('planned_edge_cases') or [])}\n"
-            f"Plan grade: {p.get('plan_grade') or '(not graded)'}\n"
-            f"Solver note after solving: {p.get('note') or '(none)'}\n"
-            f"--- timeline (mm:ss since the solve started) ---\n{p.get('timeline')}\n"
-            f"--- final accepted code ({p.get('lang')}) ---\n{_trunc(p.get('code'), 1500)}"
-        ),
-    ),
     "grade_recall": Task(
         RecallResult,
         "You grade a from-memory recall of the METHOD for a problem the solver has "
@@ -880,16 +827,40 @@ def _trunc(code, limit=2000):
 
 
 # ---- public API -----------------------------------------------------------------
+# The newest GPT-6 model of each class (Nikhil, 2026-12-05). Older ones, and the moving `-latest` aliases, are read
+# as these wherever a model is chosen or called, so saved choices and env settings move up without a data change.
+GPT_LATEST = {"luna": "openai/gpt-6-luna", "terra": "openai/gpt-6.1-terra", "sol": "openai/gpt-6.2-sol",
+              "astra": "openai/gpt-6.2-astra"}
+_GPT_CLASS = re.compile(r"~?openai/gpt-(?:(\d+(?:\.\d+)?)-)?(luna|terra|sol|astra)(-latest)?(-pro)?(:batch)?")
+
+
+def _version(v: str) -> tuple:
+    return tuple(int(x) for x in v.split("."))
+
+
+def upgrade_model(model: str) -> str:
+    """An older or aliased GPT model of a class -> the class's model in GPT_LATEST (a -pro or :batch suffix kept).
+    Anything else, a newer GPT included, is returned unchanged."""
+    m = _GPT_CLASS.fullmatch((model or "").strip())
+    if not m:
+        return model
+    version, cls, _, pro, batch = m.groups()
+    latest = GPT_LATEST[cls]
+    if version and _version(version) > _version(latest.split("gpt-")[1].split("-")[0]):
+        return model
+    return latest + (pro or "") + (batch or "")
+
+
 def normalize_model(model: str) -> str:
-    """Translate pre-OpenRouter model IDs without changing stored user data."""
+    """Translate pre-OpenRouter and superseded model IDs without changing stored user data."""
     model = model.strip()
     if "/" in model:
-        return model
+        return upgrade_model(model)
     if model.startswith("gpt-"):
-        return f"openai/{model}"
+        return upgrade_model(f"openai/{model}")
     if model.startswith("gemini-"):
         return f"google/{model}"
-    return config.LLM_MODEL if "/" in config.LLM_MODEL else "openai/gpt-5.6-luna"
+    return upgrade_model(config.LLM_MODEL) if "/" in config.LLM_MODEL else GPT_LATEST["luna"]
 
 
 def forbidden_model(model: str) -> bool:
@@ -901,7 +872,7 @@ def forbidden_model(model: str) -> bool:
 # Callers allowed to fall back to an Anthropic model on OpenRouter when LocalRouter fails, both Nikhil's decisions on
 # 2026-11-12: the podcast's fallback scriptwriter (server/podcast_drama.py) and the tutor's voice.
 ANTHROPIC_EXCEPTIONS = {"podcast fallback", "tutor"}
-OPENROUTER_FALLBACK_MODEL = "~openai/gpt-sol-latest"
+OPENROUTER_FALLBACK_MODEL = GPT_LATEST["sol"]
 
 
 def valid_model(model: str) -> bool:
@@ -1065,11 +1036,11 @@ def cache_marks(model: str, messages: list, ttl: Optional[str] = None) -> list:
 
 
 def _resolve_openrouter_model(model: str, allow_anthropic: Optional[str] = None) -> str:
-    """Use Sol for text/vision calls whose selected model is blocked on OpenRouter."""
+    """Use Sol for text/vision calls whose selected model is blocked on OpenRouter; an older GPT moves up a version."""
     if forbidden_model(model) and allow_anthropic not in ANTHROPIC_EXCEPTIONS:
         log.info("Anthropic model %s not allowed on OpenRouter; falling back to %s", model, OPENROUTER_FALLBACK_MODEL)
         return OPENROUTER_FALLBACK_MODEL
-    return model
+    return upgrade_model(model)
 
 
 def _chat_body(model: str, messages: list, options: dict, stream: bool) -> dict:
@@ -1126,6 +1097,11 @@ def _local_first(model: str, options: dict) -> bool:
     """Chat goes to LocalRouter first (free, Nikhil's subscriptions) whenever it serves the model; OpenRouter is the
     fallback. A caller can opt out with options["local"] = False (it already tried LocalRouter itself)."""
     return options.get("local", True) and model.lstrip("~") in _local_models()
+
+
+def local_serves(model: str) -> bool:
+    """Whether LocalRouter is up and serves this model."""
+    return model.lstrip("~") in _local_models()
 
 
 def _raw_local_chat(model: str, messages: list, *, timeout: float = 600) -> dict:

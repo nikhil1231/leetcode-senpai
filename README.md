@@ -166,7 +166,7 @@ GOOGLE_CLOUD_PROJECT=your-project \
 DEV_UID=<your-firebase-uid> \
 OPENROUTER_API_KEY=<optional — unlocks the coaching layer> \
 LLM_PROVIDER=openrouter \
-LLM_MODEL=openai/gpt-5.6-luna \
+LLM_MODEL=openai/gpt-6-luna \
 uv run run.py
 ```
 That is the API. The pages are the web app, in a second terminal:
@@ -184,7 +184,7 @@ coach provider/model, and
 ### OpenRouter coaching
 
 Set `OPENROUTER_API_KEY` in the runtime environment (`.env.local` for local
-runs and Docker Compose). The default model is `openai/gpt-5.6-luna`; override
+runs and Docker Compose). The default model is `openai/gpt-6-luna`; override
 it with `LLM_MODEL` or choose a model in **Settings → Coach model**.
 The picker fetches OpenRouter's current text models with structured-output
 support and caches the list for ten minutes. You can also enter a
@@ -202,7 +202,7 @@ and feedback, plus the last eight chat turns. Settings and credential dialogs ar
 excluded. Chat stays in memory until refreshed or cleared with **New chat**.
 
 Plain chat tries LocalRouter first when it serves the selected model, then falls back to OpenRouter.
-When a Claude model is blocked on OpenRouter, chat and structured requests use `~openai/gpt-sol-latest` instead.
+When a Claude model is blocked on OpenRouter, chat and structured requests use `openai/gpt-6.2-sol` instead.
 OpenRouter calls require `OPENROUTER_API_KEY`; core practice still works without it.
 Settings → Notifications controls which server logs appear as toasts: None, Errors only (the default), Warnings and errors, or Info, warnings and errors. Routine model fallbacks are informational. If the live stream is interrupted, the app checks for new logs in the background. Logs are written to the server's stderr at every setting, so the container logs (`docker logs`, the whats dashboard) still show them.
 
@@ -469,8 +469,8 @@ delayed checks. Revealed answers and lesson-assisted attempts remain marked as
 assisted. Evidence summaries describe observed work, not mastery or hiring scores.
 
 Coaching uses the existing OpenRouter key. `SD_TUTOR_MODEL` defaults to
-`openai/gpt-6.1-sol` with medium reasoning; `SD_ASSESSOR_MODEL` defaults to
-`openai/gpt-6-astra` with high reasoning. Full assessments run on an immutable copy
+`openai/gpt-6.2-sol` with medium reasoning; `SD_ASSESSOR_MODEL` defaults to
+`openai/gpt-6.2-astra` with high reasoning. Full assessments run on an immutable copy
 of the design and case contract. Feedback records the actual model and quotes the
 saved answer; retries reuse that snapshot. These model defaults require evaluation
 on representative candidate answers before treating assessment quality as validated.

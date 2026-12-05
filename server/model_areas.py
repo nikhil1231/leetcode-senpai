@@ -2,12 +2,14 @@
 
 Each area has a kind (what its calls need), a default (the env setting it replaced), and the user's choice, kept in
 settings["models"] (the analysis area keeps its old home, settings["llm_model"]). Conversation areas may "follow the
-main model": that is the tutor's voice, which the coach pill in the sidebar shows. `apply` loads the choices at
+main model": that is the tutor's voice. The coach pill in the sidebar shows the page coach's model. An older GPT of a
+class is read as the newest (llm.upgrade_model), so a saved or env choice moves up without a data change. `apply` loads the choices at
 startup and on every save, as voice.apply does, so call sites ask `model_for(key)` with no settings in hand.
 
 Kinds and where their models come from:
   chat        plain text chat: LocalRouter's models (free, the Claude subscriptions) and OpenRouter's text models.
-              Anthropic models normally run only on LocalRouter; the OpenRouter fallback uses GPT Sol Latest.
+              Anthropic models normally run only on LocalRouter; the OpenRouter fallback uses GPT-6.2 Sol.
+  local       plain text chat on LocalRouter only, never OpenRouter: an area whose whole point is the model.
   structured  JSON-schema output: OpenRouter models that support structured outputs, never Anthropic.
   vision      structured, reading an image too.
   image       draws images.
@@ -34,7 +36,8 @@ MAIN = 'main'
 AREAS = [
     Area(MAIN, 'Main model', "The tutor's voice in lessons and checks, Ripple Ops, Night Shift, and the voice sample.",
          'chat', lambda: config.TUTOR_MODEL),
-    Area('coach', 'Page coach', 'The chat on each page.', 'chat', lambda: config.TUTOR_MODEL, follows_main=True),
+    Area('coach', 'Page coach', 'The chat on each page, shown in the sidebar pill.', 'chat',
+         lambda: 'anthropic/claude-opus-5.5'),
     Area('drip', 'Telegram, feed and walk replies', "Phrasing each card and answering back in the asker's voice.",
          'chat', lambda: config.TUTOR_MODEL, follows_main=True),
     Area('grading', 'Grading answers', 'Marking answers on Telegram, the feed and walks.', 'structured',
@@ -44,11 +47,13 @@ AREAS = [
     Area('analysis', 'Analysis', "Problem enrichment, Senpai's daily plan and run reviews, and mistake explanations.",
          'structured', lambda: config.LLM_MODEL),
     Area('run_coach', 'Problem coach', 'Hints and replies while you solve a problem, and the chat after it is '
-         'accepted.', 'structured', lambda: '~openai/gpt-sol-latest'),
+         'accepted.', 'structured', lambda: llm.GPT_LATEST['sol']),
+    Area('debrief', 'Solve debrief', 'The debrief after a solve in the editor: how it went, what to try next, and what '
+         'keeps coming up across your solves. LocalRouter only.', 'local', lambda: 'anthropic/claude-opus-5.5'),
     Area('sd_tutor', 'System design coach', 'Hints and replies while you work a design.', 'structured',
-         lambda: os.environ.get('SD_TUTOR_MODEL', 'openai/gpt-6.1-sol')),
+         lambda: os.environ.get('SD_TUTOR_MODEL', llm.GPT_LATEST['sol'])),
     Area('sd_assessor', 'System design assessor', 'Marking a finished design against the criteria.', 'structured',
-         lambda: os.environ.get('SD_ASSESSOR_MODEL', 'openai/gpt-6-astra')),
+         lambda: os.environ.get('SD_ASSESSOR_MODEL', llm.GPT_LATEST['astra'])),
     Area('wall_review', 'Wall poster words and review', "Writes each poster's text and checks the drawn poster.",
          'vision', lambda: config.WALL_REVIEW_MODEL),
     Area('wall_image', 'Wall poster image', 'Draws the posters.', 'image', lambda: config.WALL_IMAGE_MODEL),
@@ -95,10 +100,10 @@ def model_for(key: str) -> str:
     area = BY_KEY[key]
     picked = (_chosen.get(key) or '').strip()
     if picked:
-        return picked
+        return llm.upgrade_model(picked)
     if area.follows_main:
         return model_for(MAIN)
-    return area.default()
+    return llm.upgrade_model(area.default())
 
 
 def free(model: str) -> bool:
@@ -109,7 +114,9 @@ def options(kind: str) -> list[dict]:
     """[{id, free}] a dropdown offers for a kind: LocalRouter's models first for chat, then OpenRouter's."""
     if kind in KNOWN:
         return [{'id': m, 'free': False} for m in KNOWN[kind]]
-    local = sorted(llm._local_models()) if kind == 'chat' else []
+    local = sorted(llm._local_models()) if kind in ('chat', 'local') else []
+    if kind == 'local':
+        return [{'id': m, 'free': True} for m in local]
     paid = [m for m in llm.catalog(kind) if m not in local]
     return [{'id': m, 'free': True} for m in local] + [{'id': m, 'free': False} for m in paid]
 
@@ -138,6 +145,8 @@ def check(key: str, model: str) -> Optional[str]:
     area = BY_KEY[key]
     if area.kind in KNOWN:
         return None if model in KNOWN[area.kind] or model == area.default() else f'{model} is not a {area.kind} model this app knows'
+    if area.kind == 'local':
+        return None if free(model) else f'{model} is not served by LocalRouter'
     if llm.forbidden_model(model) and not (area.kind == 'chat' and free(model)):
         return 'Anthropic models are only used through LocalRouter, and only for conversation'
     if not llm.valid_model(model) and not free(model):

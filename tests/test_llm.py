@@ -32,7 +32,7 @@ async def test_critique_plan_returns_none_when_disabled(monkeypatch):
 
 
 @pytest.mark.parametrize(("provider", "model", "expected"), [
-    ("openai", "gpt-5.6-luna", "openai/gpt-5.6-luna"),
+    ("openai", "gpt-6-luna", "openai/gpt-6-luna"),
     ("gemini", "gemini-2.5-flash", "google/gemini-2.5-flash"),
     ("openrouter", "vendor/new-model", "vendor/new-model"),
 ])
@@ -319,7 +319,7 @@ async def test_openrouter_timeout_degrades(enable_llm, monkeypatch):
 
 def test_valid_model_accepts_latest_aliases():
     assert llm.valid_model("~openai/gpt-luna-latest")
-    assert llm.valid_model("openai/gpt-5.6-luna")
+    assert llm.valid_model("openai/gpt-6-luna")
     assert not llm.valid_model("~~openai/x")
     assert not llm.valid_model("openai")
 
@@ -328,7 +328,7 @@ def test_anthropic_models_cannot_be_selected_for_openrouter():
     from server import llm
     for model in ('anthropic/claude-sonnet-5.5', '~anthropic/claude-latest', ' Anthropic/claude-opus-5.5'):
         assert llm.forbidden_model(model) and not llm.valid_model(model.strip())
-    assert not llm.forbidden_model('openai/gpt-5.6-luna') and llm.valid_model('openai/gpt-5.6-luna')
+    assert not llm.forbidden_model('openai/gpt-6-luna') and llm.valid_model('openai/gpt-6-luna')
 
 
 def test_structured_tasks_use_sol_if_a_saved_model_is_blocked(monkeypatch):
@@ -340,7 +340,7 @@ def test_structured_tasks_use_sol_if_a_saved_model_is_blocked(monkeypatch):
         score: int
 
     def post(url, *, json, **kwargs):
-        assert json['model'] == '~openai/gpt-sol-latest'
+        assert json['model'] == 'openai/gpt-6.2-sol'
         assert json['response_format']['json_schema']['strict'] is True
         return httpx.Response(200, json={'choices': [{'message': {'content': '{"score":80}'}}]})
 

@@ -14,20 +14,24 @@ re-enrich anything older.
 
 Plan grading (did the pre-solve plan hold up?) is its own step with its own
 PLAN_PROMPT_VERSION: it runs when a solve is rated, merges into the same
-enrichment doc, and survives a re-enrichment of the rest. The process review
-(how a solve recorded in the in-app editor went between plan and final code)
-works the same way under PROCESS_PROMPT_VERSION.
+enrichment doc, and survives a re-enrichment of the rest. The debrief of a solve
+recorded in the in-app editor (debrief.py, LocalRouter only) works the same way
+under debrief.PROMPT_VERSION. It replaced the process review, whose saved
+reviews are kept and still read where a solve has no debrief.
 """
+import asyncio
 import time
 
-from . import coach, config, llm, plans, recording
+from . import coach, config, debrief, llm, model_areas, plans, recording
 
 PROMPT_VERSION = 1
 PLAN_PROMPT_VERSION = 2
-PROCESS_PROMPT_VERSION = 3
 # Enrichment fields owned by plan grading; a full re-enrichment carries them over.
 PLAN_KEYS = ("plan_grade", "plan_prompt_version", "plan_grading_error")
 PROCESS_KEYS = ("process_review", "process_prompt_version", "process_review_error")
+DEBRIEF_KEYS = ("debrief", "debrief_prompt_version", "debrief_error", "debrief_model")
+# The sweep writes debriefs for recent solves only: older ones keep their process review.
+DEBRIEF_SWEEP_DAYS = 14
 
 
 def _prev_code(store, attempt):
@@ -107,7 +111,7 @@ async def enrich_attempt(store, attempt_id):
 
     existing = store.get_enrichment(attempt_id) or {}
     doc["user_overrides"] = existing.get("user_overrides", {})
-    for k in PLAN_KEYS + PROCESS_KEYS + ("prediction_verdict", "prediction_note"):
+    for k in PLAN_KEYS + PROCESS_KEYS + DEBRIEF_KEYS + ("prediction_verdict", "prediction_note"):
         if k in existing and k not in doc:
             doc[k] = existing[k]
     store.upsert_enrichment(attempt_id, doc)
@@ -222,110 +226,59 @@ async def grade_drill_plan(store, slug, approach, time_target=None, space_target
     return (normalize_plan_grade(res) if res else None), canonical, (None if res else err or "grading returned no result")
 
 
-def normalize_process_review(res):
-    return {
-        "diagnosis": (res.get("diagnosis") or "")[:400],
-        "stuck_points": _short(res.get("stuck_points"), 3, 160),
-        "fixes": _short(res.get("fixes"), 5, 160),
-        "missed_edge_cases": _short(res.get("missed_edge_cases"), 5, 80),
-        "testing_habit": (res.get("testing_habit") or "")[:200],
-        "takeaway": (res.get("takeaway") or "")[:300],
-    }
+async def write_debrief(store, attempt_id):
+    """The tutor's debrief of a recorded solve (debrief.py), on the "debrief" model through LocalRouter only.
+    Returns (enrichment, error). Never raises.
 
-
-async def review_process(store, attempt_id):
-    """Review how a solve recorded in the in-app editor went — the stretch
-    between the plan and the final code, which plan and solution grading only
-    see the two ends of. Returns (enrichment, error).
-
-    Never raises. (None, None) with no LLM or no recording; the solve and its
-    schedule never wait on this.
+    (None, None) without a recording. When LocalRouter can't serve the model nothing is stamped, so the sweep
+    tries again later; a reply that can't be read is stamped with its error, like the other reviews.
     """
-    settings = store.get_settings()
-    if not llm.enabled(settings):
-        return None, None
     attempt = store.get_attempt(attempt_id)
     rec = attempt and attempt.get("recording_id") and store.get_recording(attempt["recording_id"])
     if not rec:
         return None, None
+    model = model_areas.model_for("debrief")
+    if not llm.local_serves(model):
+        return store.get_enrichment(attempt_id), "LocalRouter is offline, so the debrief will be written when it's back"
     problem = store.get_problem(attempt["slug"]) or {}
-    canonical = await coach.ensure_canonical(store, attempt["slug"])
-    res, err = await llm.extract_or_error("review_process", {
-        "title": problem.get("title", attempt["slug"]),
-        "difficulty": problem.get("difficulty"),
-        "category": problem.get("neetcode_category"),
-        "canonical": ", ".join((canonical or {}).get("key_ideas", [])) or None,
-        "predicted_approach": attempt.get("predicted_approach"),
-        "planned_edge_cases": plans.planned_edge_cases(attempt),
-        "plan_grade": _plan_grade_line((store.get_enrichment(attempt_id) or {}).get("plan_grade")),
-        "note": attempt.get("mistake_note"),
-        "timeline": _process_timeline(attempt, rec, problem.get("difficulty")),
-        "code": attempt.get("code"), "lang": attempt.get("lang"),
-    }, settings=settings)
-    fields = {"process_prompt_version": PROCESS_PROMPT_VERSION}
-    if not res:
-        fields["process_review_error"] = err or "review returned no result"
-        return _merge_enrichment(store, attempt, fields), fields["process_review_error"]
-    fields.update({"process_review": normalize_process_review(res), "process_review_error": None})
+    enrichment = store.get_enrichment(attempt_id) or {}
+    session = store.get_session(attempt["recording_id"]) or {}
+    enr_by = {e["attempt_id"]: e for e in store.list_enrichments()}
+    problems = {p["slug"]: p for p in store.list_problems()}
+    past = debrief.recent(store.list_attempts(), attempt.get("solved_at") or time.time())
+    active = {}
+    for a in past:
+        r = a.get("recording_id") and store.get_recording(a["recording_id"])
+        if r:
+            active[a["id"]] = debrief.active_sec(a, recording.parse(r.get("events")))
+    msgs = debrief.messages(
+        attempt, problem, recording.parse(rec.get("events")), rec.get("speech") or [], session.get("chat") or [],
+        enrichment.get("plan_grade"), attempt.get("solution_grade"),
+        debrief.history(past, enr_by, problems, attempt["slug"], config.SOLVE_PAR_SEC, active),
+        config.SOLVE_PAR_SEC.get(problem.get("difficulty")))
+    try:
+        raw = await asyncio.to_thread(llm._raw_chat, model, msgs, options={"fallback": False, "timeout": 240})
+    except RuntimeError as e:
+        return enrichment or None, f"LocalRouter couldn't write the debrief ({e}); it will be tried again"
+    except Exception as e:  # noqa: BLE001 - a failed debrief never breaks the solve
+        return enrichment or None, f"{type(e).__name__}: {e}"
+    fields = {"debrief_prompt_version": debrief.PROMPT_VERSION, "debrief_model": raw.get("model") or model}
+    parsed = debrief.parse(raw.get("content"))
+    if not parsed:
+        fields["debrief_error"] = "the debrief came back empty"
+        return _merge_enrichment(store, attempt, fields), fields["debrief_error"]
+    fields.update({"debrief": parsed, "debrief_error": None})
     return _merge_enrichment(store, attempt, fields), None
 
 
-def _plan_grade_line(grade):
-    """The plan grade in a line for the process review, or None before grading."""
-    if not grade:
-        return None
-    bits = [f"approach {grade.get('approach_verdict') or 'unknown'}"]
-    if grade.get("held"):
-        bits.append(f"plan {grade['held']}")
-    if grade.get("missing_step"):
-        bits.append(f"missing: {grade['missing_step']}")
-    if grade.get("note"):
-        bits.append(grade["note"])
-    return "; ".join(bits)
-
-
-def _process_timeline(attempt, rec, difficulty=None):
-    speech = rec.get("speech") or []
-    text = recording.timeline_for_llm(recording.parse(rec.get("events")),
-                                      offset_ms=plans.plan_sec(attempt) * 1000, speech=speech)
-    if speech:
-        text = (f"The learner thought aloud for {recording.mmss(recording.talk_ms(speech))}; "
-                "transcripts are machine-made and may include background speech.\n" + text)
-    if rec.get("speech_failed_ms"):
-        text = (f"About {recording.mmss(rec['speech_failed_ms'])} of speech was heard but not "
-                "transcribed.\n" + text)
-    par = config.SOLVE_PAR_SEC.get(difficulty)
-    taken = plans.solve_sec(attempt)
-    if par and taken is not None:
-        verdict = "over" if taken > par else "within"
-        planned = plans.plan_sec(attempt)
-        split = (f" ({recording.mmss(planned * 1000)} planning, then the coding below, "
-                 "whose times continue the same clock)"
-                 if planned else "")
-        text = (f"Interview pace for {difficulty} is {par // 60}m; this solve took "
-                f"{recording.mmss(taken * 1000)} of clock time{split} ({verdict} pace).\n" + text)
-    if attempt.get("interview"):
-        text = (f"Solved in interview mode: no syntax highlighting and at most "
-                f"{config.INTERVIEW_RUN_LIMIT} Runs, so few Runs is by design — judge how "
-                "the code was checked by hand.\n" + text)
-    if rec.get("truncated"):
-        text = ("The log hit its size limit partway: later edits (and possibly judgings) "
-                "are missing.\n" + text)
-    if attempt.get("finished_on") == "leetcode":
-        # The log stops where the editor was left; the AC came from LeetCode's site.
-        at = recording.mmss((attempt.get("time_taken_sec") or 0) * 1000)
-        text += (f"\n[{at}] accepted on LeetCode's own site — the editor was left before "
-                 "then, so anything tried there is not in this log")
-    return text
-
-
-def needs_process_review(store):
-    """Rated (or dismissed) recorded solves whose process review is missing or stale."""
+def needs_debrief(store, now=None):
+    """Rated (or dismissed) recorded solves from the last DEBRIEF_SWEEP_DAYS whose debrief is missing or stale."""
+    since = (now or time.time()) - DEBRIEF_SWEEP_DAYS * 86_400
     enr = {e["attempt_id"]: e for e in store.list_enrichments()}
     return [a["id"] for a in store.list_attempts()
-            if a.get("recording_id")
+            if a.get("recording_id") and (a.get("solved_at") or 0) >= since
             and (a.get("confidence") is not None or a.get("annotation_dismissed_at"))
-            and (enr.get(a["id"]) or {}).get("process_prompt_version", 0) < PROCESS_PROMPT_VERSION]
+            and (enr.get(a["id"]) or {}).get("debrief_prompt_version", 0) < debrief.PROMPT_VERSION]
 
 
 def needs_plan_grade(store):
@@ -373,12 +326,12 @@ async def sweep(store, limit=10):
         doc, _ = await grade_plan(store, aid)
         if doc:
             done += 1
-    for aid in needs_process_review(store)[:max(0, limit - len(todo) - len(plan_todo))]:
-        doc, _ = await review_process(store, aid)
-        if doc:
-            done += 1
-    remaining = (len(needs_enrichment(store)) + len(needs_plan_grade(store))
-                 + len(needs_process_review(store)))
+    if llm.local_serves(model_areas.model_for("debrief")):
+        for aid in needs_debrief(store)[:max(0, limit - len(todo) - len(plan_todo))]:
+            _, err = await write_debrief(store, aid)
+            if not err:
+                done += 1
+    remaining = len(needs_enrichment(store)) + len(needs_plan_grade(store))
     return {"enriched": done, "remaining": remaining, "llm": True}
 
 

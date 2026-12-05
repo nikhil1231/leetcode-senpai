@@ -1,7 +1,7 @@
 """Run the real API on an in-memory FakeStore seeded with a plausible history. No Firestore, no network, no LLM.
 
     uv run scripts/dev_fake_server.py            # http://127.0.0.1:8000
-    FAKE_CHAT=1 uv run scripts/dev_fake_server.py   # chats answer with canned replies, streamed slowly
+    FAKE_CHAT=1 uv run scripts/dev_fake_server.py   # chats (and the debrief) answer with canned replies, streamed slowly
     REAL_CHAT=1 LOCALROUTER_URL=http://127.0.0.1:8787/api/v1 uv run scripts/dev_fake_server.py   # real chat via LocalRouter
     CONCURRENCY_JSON='/tmp/q_*.json' uv run scripts/dev_fake_server.py   # with generated concurrency questions
     FAKE_SPRINT_AI=1 uv run scripts/dev_fake_server.py   # pattern sprint AI questions from canned, slow model replies
@@ -141,9 +141,47 @@ while exp:
 That is why it runs in O(log n) rather than O(n)."""
 
 
+DEBRIEF_REPLY = {
+    "debrief": "Finding the cycle with a DFS and then taking its last edge in input order is a lovely idea, and you had "
+               "it in the conversation before writing any code. Passing the parent in so the edge you came along "
+               "isn't read as a cycle was exactly the right next step.\n\nMost of the active time went on turning "
+               "\"I've found the cycle\" into the list of its edges. Your printed runs show you checking the path at "
+               "each step, which is a good way to debug, and the finish was guided once the approach was explained.",
+    "went_well": ["The cycle idea came early, in your own words", "Printing the path to see what the DFS was doing"],
+    "next_time": "When a plan has a few moving parts, write each step as one line saying what it returns before "
+                 "coding it.",
+    "pattern": "In your last few graph solves the idea came quickly and the time went on pinning down one step.",
+    "missed_edge_cases": [],
+}
+
+
 def fake_reply(messages):
-    """The tutor's prompt asks for <private> notes and markers; every other chat gets a plain reply."""
+    """The tutor's prompt asks for <private> notes and markers, the debrief for JSON; every other chat gets a plain
+    reply."""
+    if '"next_time"' in messages[0]["content"]:
+        import json
+        return json.dumps(DEBRIEF_REPLY)
     return TUTOR_REPLY if "<private>" in messages[0]["content"] else COACH_REPLY
+
+
+def seed_recorded_solve(store):
+    """An Accepted from the editor waiting for its post-solve modal: a recording with a break and printed runs, and a
+    coach conversation, so the debrief has something to read."""
+    import time as _time
+    from server import recording
+    code0, code1 = "class Solution:\n    pass\n", "class Solution:\n    def f(self):\n        return 1\n"
+    events = [{"t": 0, "k": "c", "code": code0}, {"t": 40_000, "k": "d", "f": 0, "to": 0, "s": "# dfs\n"},
+              {"t": 90_000, "k": "blur"}, {"t": 690_000, "k": "focus"},
+              {"t": 720_000, "k": "run", "code": code0, "result": {"correct": 0, "total": 1, "stdout": "path [1, 2, 3]",
+                                                                    "wrong": {"input": "[[1,2]]", "output": "null", "expected": "[2,3]"}}},
+              {"t": 1_500_000, "k": "sub", "code": code1, "result": {"status": "Accepted", "correct": 40, "total": 40}}]
+    sid = store.add_session({"slug": "redundant-connection", "status": "completed", "chat": [
+        {"role": "me", "text": "dfs from a node, track the path, the first node seen twice closes the cycle"},
+        {"role": "coach", "text": "Yes. How will you tell the edge you came along apart from a real cycle?"}]})
+    store.save_recording(sid, {"events": recording.dump(events)})
+    store.add_attempt({"slug": "redundant-connection", "solved_at": int(_time.time()), "time_taken_sec": 1500,
+                       "via": "editor", "lang": "python3", "code": code1, "recording_id": sid,
+                       "recording": recording.summary(events), "source": "editor"})
 
 
 async def fake_stream(model, messages, options=None):
@@ -214,7 +252,7 @@ def build():
     llm._catalog, llm._catalog_expires = [
         {"id": m, "supported_parameters": ["structured_outputs"],
          "architecture": {"input_modalities": ["text", "image"], "output_modalities": out}}
-        for m, out in (("openai/gpt-6.1-terra", ["text"]), ("openai/gpt-6-luna", ["text"]), ("openai/gpt-6.1-sol", ["text"]),
+        for m, out in (("openai/gpt-6.1-terra", ["text"]), ("openai/gpt-6-luna", ["text"]), ("openai/gpt-6.2-sol", ["text"]), ("openai/gpt-6.2-astra", ["text"]),
                        ("deepseek/deepseek-v4.1-flash", ["text"]), ("google/gemini-nano-banana-2.1", ["image", "text"]))], float("inf")
 
     def reject(*args, **kwargs):
@@ -233,6 +271,7 @@ def build():
         config.OPENROUTER_API_KEY = "fake"
         llm._raw_chat = lambda model, messages, options=None: {"content": fake_reply(messages), "model": "fake/chat", "usage": {}}
         llm._raw_chat_stream = fake_stream
+        llm._local_models = lambda: frozenset({"anthropic/claude-opus-5.5"})   # so the debrief can be "written"
     else:
         llm._raw_chat = reject
 
@@ -246,6 +285,8 @@ def build():
     main.app.dependency_overrides[auth.leetcode_auth] = lambda: None
     log_history(TestClient(main.app))
     seed_catalog(store)
+    if os.environ.get("FAKE_CHAT"):
+        seed_recorded_solve(store)
     return main.app
 
 

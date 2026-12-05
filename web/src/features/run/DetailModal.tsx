@@ -6,6 +6,7 @@ import { DifficultyBadge } from "@/components/ui/Badge";
 import { Loader } from "@/components/ui/Loader";
 import { useToast } from "@/lib/toast";
 import { useEffect } from "react";
+import { DebriefBody } from "./Debrief";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -91,7 +92,7 @@ function PlanDetail({ a }: { a: Any }) {
 
 function ProcessDetail({ a }: { a: Any }) {
   const r = a.recording; if (!r) return null;
-  const review = (a.enrichment || {}).process_review, err = (a.enrichment || {}).process_review_error;
+  const e = a.enrichment || {}, debrief = e.debrief, review = e.process_review, err = e.debrief_error || e.process_review_error;
   const at = (ms: number | null) => (ms == null ? "—" : fmtClock(Math.round(ms / 1000)));
   const list = (title: string, xs?: string[]) => xs?.length ? <><p className="small"><b>{title}</b></p><ul className="process-list">{xs.map((i, n) => <li key={n}>{i}</li>)}</ul></> : null;
   return (
@@ -102,7 +103,8 @@ function ProcessDetail({ a }: { a: Any }) {
         <div><dt>Failed submits</dt><dd>{r.failed_submits}</dd></div><div><dt>Idle</dt><dd>{at(r.idle_ms)}</dd></div>{r.away_ms ? <div><dt>Away</dt><dd>{at(r.away_ms)}</dd></div> : null}
       </dl>
       {a.finished_on === "leetcode" && <p className="small">Finished on LeetCode&apos;s site — the log stops where the editor was left.</p>}
-      {review ? <>{list("Stuck", review.stuck_points)}{list("Fixes", review.fixes)}{list("Edge cases the plan missed", review.missed_edge_cases)}
+      {debrief ? <DebriefBody debrief={debrief} />
+        : review ? <>{list("Stuck", review.stuck_points)}{list("Fixes", review.fixes)}{list("Edge cases the plan missed", review.missed_edge_cases)}
         {review.testing_habit && <p className="small"><b>Testing:</b> {review.testing_habit}</p>}{review.takeaway && <p className="plan-weakest"><b>Next time:</b> {review.takeaway}</p>}</>
         : err ? <p className="missed small">Review failed: {err}</p> : null}
     </section>

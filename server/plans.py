@@ -318,7 +318,7 @@ def previous_plan(attempts, enrichment_by_attempt, slug, before_ts, exclude_id=N
 
 
 # ---- carrying a lesson forward ---------------------------------------------------
-# A process review ends in one "next time" line. It only helps if it's in front
+# A debrief (or, before it, a process review) ends in one "next time" line. It only helps if it's in front
 # of you when next time comes — and only next time on the same problem: a lesson
 # from another problem in the topic rarely applies, so a run doesn't open with one.
 
@@ -330,8 +330,8 @@ def last_takeaway(attempts, enrichment_by_attempt, slug):
     for a in attempts:
         if a.get("slug") != slug:
             continue
-        review = (enrichment_by_attempt.get(a.get("id")) or {}).get("process_review") or {}
-        text = (review.get("takeaway") or "").strip()
+        e = enrichment_by_attempt.get(a.get("id")) or {}
+        text = ((e.get("debrief") or {}).get("next_time") or (e.get("process_review") or {}).get("takeaway") or "").strip()
         if text and (best is None or (a.get("solved_at") or 0) > (best[0].get("solved_at") or 0)):
             best = (a, text)
     if best is None:
