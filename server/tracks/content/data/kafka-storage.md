@@ -40,7 +40,7 @@ To read from offset 1,200,000, the broker picks the segment whose base offset is
 Records are written in **batches**, exactly as the producer sent them, still compressed if the producer compressed them. The broker doesn't unpack them on the way in or out (unless the topic's `compression.type` differs from the producer's, which forces it to recompress).
 
 ```predict
-prompt: A consumer is 30 minutes behind on a busy topic, and another reads in real time. Which one is more likely to make the broker read from disk?
+prompt: Kafka doesn't cache records itself. It leaves that to the operating system, which keeps recently written and read file data in spare RAM (the page cache) and drops the oldest when it needs room. A consumer is 30 minutes behind on a busy topic, and another reads in real time. Which one is more likely to make the broker read from disk?
 choices:
   - The one 30 minutes behind, because older data may have left the page cache
   - The real-time one, because the newest records haven't been flushed to disk yet
