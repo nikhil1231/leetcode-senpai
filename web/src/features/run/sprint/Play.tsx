@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sanitizeProblemHtml } from "@/components/ProblemStatement";
 import { DifficultyBadge } from "@/components/ui/Badge";
+import { api } from "@/lib/api";
 import { fmtTime } from "@/lib/format";
 import { grouped, indexForKey, keyFor, labelOf, VERDICT_WORD, type Answer, type Pattern, type Rep } from "./model";
 
@@ -31,11 +32,24 @@ function Timer({ seconds, startedAt, running }: { seconds: number; startedAt: nu
   );
 }
 
-function Feedback({ answer, patterns, onNext, onReport, last }: { answer: Answer; patterns: Pattern[]; onNext: () => void; onReport?: (reason: string) => void; last: boolean }) {
+// The signal leads: what in the statement points at the pattern. How it is solved is folded underneath, since the
+// sprint drills spotting, not solving. A real problem's signal may still be being written when the answer comes back.
+function Feedback({ answer, patterns, roundId, onNext, onReport, onSignal, last }: {
+  answer: Answer; patterns: Pattern[]; roundId: string; onNext: () => void; onReport?: (reason: string) => void;
+  onSignal: (key: string, signal: string | null) => void; last: boolean;
+}) {
   const [reporting, setReporting] = useState(false);
   const [reported, setReported] = useState(false);
   const next = useRef<HTMLButtonElement>(null);
   useEffect(() => { next.current?.focus(); }, []);
+  useEffect(() => {
+    if (answer.signal || !answer.signal_pending || !roundId) return;
+    let live = true;
+    api<{ signal: string | null }>(`/sprint/signal?round_id=${encodeURIComponent(roundId)}&key=${encodeURIComponent(answer.key)}`)
+      .then((d) => { if (live) onSignal(answer.key, d.signal); }, () => { if (live) onSignal(answer.key, null); });
+    return () => { live = false; };
+  }, [answer.key, answer.signal, answer.signal_pending, roundId, onSignal]);
+  const solved = (answer.key_ideas?.length || 0) > 0 || !!answer.approach;
   const also = answer.accepted.filter((p) => p !== answer.pattern).map((p) => labelOf(p, patterns));
   const about = patterns.find((p) => p.id === answer.pattern)?.about;
   return (
@@ -45,10 +59,14 @@ function Feedback({ answer, patterns, onNext, onReport, last }: { answer: Answer
         <dt>Pattern</dt><dd><b title={about}>{labelOf(answer.pattern, patterns)}</b>{also.length > 0 && <span className="sp-muted"> (also accepted: {also.join(", ")})</span>}</dd>
         {answer.verdict !== "skipped" && <><dt>You said</dt><dd>{labelOf(answer.predicted, patterns)}{answer.why ? <span className="sp-muted">: {answer.why}</span> : null}</dd></>}
       </dl>
-      {answer.signal && <p className="sp-signal"><span className="sp-label">The signal</span>{answer.signal}</p>}
-      {!answer.signal && answer.key_ideas && answer.key_ideas.length > 0 && (
-        <div className="sp-signal"><span className="sp-label">Key ideas</span><ul>{answer.key_ideas.map((k) => <li key={k}>{k}</li>)}</ul></div>)}
-      {answer.approach && <p className="sp-approach"><span className="sp-label">Approach</span>{answer.approach}</p>}
+      {answer.signal ? <p className="sp-signal"><span className="sp-label">How to spot it</span>{answer.signal}</p>
+        : answer.signal_pending ? <p className="sp-signal sp-muted"><span className="spinner spinner-sm" /> Working out what gives it away...</p> : null}
+      {solved && (
+        <details className="sp-solved" open={!answer.signal && !answer.signal_pending}>
+          <summary>How it's solved</summary>
+          {answer.key_ideas && answer.key_ideas.length > 0 && <ul>{answer.key_ideas.map((k) => <li key={k}>{k}</li>)}</ul>}
+          {answer.approach && <p>{answer.approach}</p>}
+        </details>)}
       {answer.tags && answer.tags.length > 0 && <p className="sp-tags">{answer.tags.map((t) => <span key={t} className="tag">{t}</span>)}</p>}
       {answer.reason && <p className="sp-note">{answer.reason}</p>}
       <div className="sp-feedback-foot">
@@ -65,10 +83,11 @@ function Feedback({ answer, patterns, onNext, onReport, last }: { answer: Answer
 
 // One rep: the statement on the left, the patterns in their groups (each with a key) and a one-line reason on the
 // right. Answering shows the verdict and the signal in place of the picker; Enter moves on.
-export function SprintPlay({ rep, index, total, answers, statement, patterns, seconds, startedAt, saving, feedback, onSubmit, onSkip, onNext, onEnd, onReport }: {
-  rep: Rep; index: number; total: number; answers: Answer[]; statement: string | null | undefined; patterns: Pattern[];
+export function SprintPlay({ roundId, rep, index, total, answers, statement, patterns, seconds, startedAt, saving, feedback, onSubmit, onSkip, onNext, onEnd, onReport, onSignal }: {
+  roundId: string; rep: Rep; index: number; total: number; answers: Answer[]; statement: string | null | undefined; patterns: Pattern[];
   seconds: number; startedAt: number; saving: boolean; feedback: Answer | null;
   onSubmit: (pattern: string, why: string) => void; onSkip: () => void; onNext: () => void; onEnd: () => void; onReport: (reason: string) => void;
+  onSignal: (key: string, signal: string | null) => void;
 }) {
   const [category, setCategory] = useState("");
   const groups = useMemo(() => grouped(patterns), [patterns]);
@@ -113,7 +132,7 @@ export function SprintPlay({ rep, index, total, answers, statement, patterns, se
                 : <p className="sp-muted">This statement could not be loaded. Skip it, or go by the title: {rep.title}.</p>}
           </div>
         </section>
-        {feedback ? <Feedback key={rep.key} answer={feedback} patterns={patterns} onNext={onNext} last={index + 1 >= total} onReport={rep.source === "ai" ? onReport : undefined} />
+        {feedback ? <Feedback key={rep.key} answer={feedback} patterns={patterns} roundId={roundId} onSignal={onSignal} onNext={onNext} last={index + 1 >= total} onReport={rep.source === "ai" ? onReport : undefined} />
           : (
             <section className="sp-answer">
               <span className="sp-label">Pattern <span className="sp-muted">press a key or click</span></span>

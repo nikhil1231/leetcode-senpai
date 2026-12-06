@@ -134,8 +134,12 @@
 .sp-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 13.5px; }
 .sp-facts dt { color: var(--muted); font-size: 12px; padding-top: 1px; }
 .sp-facts dd { margin: 0; }
-.sp-signal, .sp-approach { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--panel2); font-size: 13.5px; line-height: 1.55; }
+.sp-signal { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--panel2); font-size: 13.5px; line-height: 1.55; }
 .sp-signal ul { margin: 0 0 0 18px; }
+.sp-solved { margin: 0 0 12px; font-size: 13.5px; line-height: 1.55; }
+.sp-solved > summary { cursor: pointer; color: var(--text-2); font-size: 12.5px; }
+.sp-solved > ul { margin: 8px 0 0 18px; }
+.sp-solved > p { margin: 8px 0 0; }
 .sp-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 .sp-report { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-right: auto; }
 .sp-feedback-foot > .sp-link, .sp-feedback-foot > .sp-muted { margin-right: auto; font-size: 12px; }

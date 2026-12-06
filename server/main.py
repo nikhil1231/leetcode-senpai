@@ -30,7 +30,7 @@ from . import (assessment, auth, catalog, chat_stream, coach, config, connectivi
                leetcode, llm, log_events, mock, neetcode150, packs, page_coach, page_notes, plans, poller, practice,
                practice_offline, practice_queue, recording, scheduler, learning_evidence, curriculum, learning_sequences, voice)
 from . import debrief, model_areas
-from . import sprint, sprint_catalog, sprint_gen, sprint_patterns
+from . import sprint, sprint_catalog, sprint_gen, sprint_patterns, sprint_signals
 from . import store as store_mod
 from .store import get_store
 
@@ -2616,14 +2616,17 @@ async def api_sprint_statement(slug: str, uid: str = Depends(auth.require_user),
 
 
 @app.post("/api/sprint/seen")
-async def api_sprint_seen(body: SprintSeen, uid: str = Depends(auth.require_user)):
-    """A rep was put on screen. For an AI question this opens its block, which starts writing the next one."""
+async def api_sprint_seen(body: SprintSeen, uid: str = Depends(auth.require_user), lc=Depends(auth.leetcode_auth)):
+    """A rep was put on screen. For an AI question this opens its block, which starts writing the next one. For a
+    real problem without a signal, it starts writing this rep's and the next one's, so the answer screen has them."""
     store = get_store(uid)
     round_doc = store.get_sprint_round(body.round_id)
     items = (round_doc or {}).get("items") or []
     if not 0 <= body.index < len(items):
         raise HTTPException(404, "no such rep")
     item = items[body.index]
+    for upcoming in items[body.index:body.index + 2]:
+        sprint_signals.kick(uid, store, sprint.with_pattern(upcoming, upcoming.get("category")), lc)
     started = []
     if item.get("source") == "ai":
         pattern = sprint_gen.mark_seen(store, item["key"])
@@ -2678,14 +2681,26 @@ def _sprint_rep_for(store, round_id, key):
                                p.get("neetcode_category"))
 
 
-def _sprint_feedback(store, rep):
-    """What the answer screen shows beyond the verdict: the signal (AI questions) or the key ideas (library problems
-    with a canonical summary), and the problem's tags."""
-    out = {"signal": rep.get("signal"), "approach": rep.get("approach"), "complexity": rep.get("complexity"),
+def _sprint_feedback(uid, store, rep):
+    """What the answer screen shows beyond the verdict: the signal (sprint_signals.py), `signal_pending` while a model
+    is still writing one, then how it is solved (the approach, or a library problem's key ideas) and the tags."""
+    signal = sprint_signals.lookup(store, rep)
+    out = {"signal": signal, "signal_pending": not signal and sprint_signals.pending(uid, rep["slug"]),
+           "approach": rep.get("approach"), "complexity": rep.get("complexity"),
            "key_ideas": [], "tags": rep.get("tags") or [], "url": rep.get("url"), "title": rep.get("title")}
     if rep.get("source") != "ai":
         out["key_ideas"] = _canonical_key_ideas(store.get_problem(rep["slug"]))
     return out
+
+
+@app.get("/api/sprint/signal")
+async def api_sprint_signal(round_id: str, key: str, uid: str = Depends(auth.require_user)):
+    """A rep's signal, waiting for one still being written (up to a minute). `signal` is null when there is none."""
+    store = get_store(uid)
+    rep = _sprint_rep_for(store, round_id, key)
+    if not rep or not rep.get("pattern"):
+        raise HTTPException(404, "unknown problem")
+    return {"key": key, "signal": await sprint_signals.wait(uid, store, rep)}
 
 
 @app.post("/api/sprint/submit")
@@ -2720,7 +2735,7 @@ async def api_sprint_submit(body: SprintSubmit, uid: str = Depends(auth.require_
         "pattern": rep["pattern"], "actual_category": sprint_patterns.label(rep["pattern"]), "accepted": accepted,
         "predicted_pattern": predicted, "verdict": verdict, "note": None,
         "grading_status": "pending" if (why and llm_on) else "ok", "grading_error": None, "fallback": None,
-        **_sprint_feedback(store, rep),
+        **_sprint_feedback(uid, store, rep),
     }
 
 
@@ -2760,7 +2775,8 @@ async def api_sprint_grade(body: SprintGrade, uid: str = Depends(auth.require_us
         rep = _sprint_rep_for(store, body.round_id, key)
         if not rep:
             continue
-        rep = {**rep, "key_ideas": _canonical_key_ideas(store.get_problem(rep["slug"])) if rep.get("source") != "ai" else []}
+        rep = {**rep, "signal": sprint_signals.lookup(store, rep),
+               "key_ideas": _canonical_key_ideas(store.get_problem(rep["slug"])) if rep.get("source") != "ai" else []}
         enrichment = store.get_enrichment(aid) or {}
         predicted = attempt.get("sprint_predicted_pattern") or sprint_patterns.resolve(attempt.get("predicted_category"))
         verdict = attempt.get("sprint_verdict") or enrichment.get("prediction_verdict") \

@@ -15,7 +15,7 @@ export type Rep = {
 // pattern, accepted and predicted are pattern ids.
 export type Answer = {
   key: string; title: string; source: Source; pattern: string; accepted: string[]; predicted?: string; why?: string;
-  verdict: Verdict; time?: number | null; url?: string; signal?: string | null; approach?: string | null;
+  verdict: Verdict; time?: number | null; url?: string; signal?: string | null; signal_pending?: boolean; approach?: string | null;
   key_ideas?: string[]; tags?: string[]; reason?: string; attempt_id?: string; note?: string | null;
   why_verdict?: string | null;
 };

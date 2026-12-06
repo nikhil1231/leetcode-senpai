@@ -115,13 +115,19 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
         () => setStatements((s) => ({ ...s, [r.key]: null })));
     }
   }, [stage, index, reps]);
-  // An AI question on screen opens its batch, which starts the next one.
+  // A rep on screen: an AI question opens its batch, which starts the next one; a real problem starts its signal.
   useEffect(() => {
-    if (stage !== "play" || !rep || rep.source !== "ai" || !round || seen.current.has(rep.key)) return;
+    if (stage !== "play" || !rep || !round || seen.current.has(rep.key)) return;
     seen.current.add(rep.key);
     void api("/sprint/seen", "POST", { round_id: round.round_id, index }).catch(() => undefined);
   }, [stage, rep, round, index]);
 
+  // A signal that arrived after the answer: shown now, and in the summary's list of misses.
+  const gotSignal = useCallback((key: string, signal: string | null) => {
+    const fill = (a: Answer) => (a.key === key ? { ...a, signal: signal ?? a.signal, signal_pending: false } : a);
+    setAnswers((xs) => xs.map(fill));
+    setFeedback((f) => (f ? fill(f) : f));
+  }, []);
   const elapsed = () => Math.max(0, Math.round((Date.now() - startedAt) / 1000));
   const record = async (pattern: string, why: string, skipped = false) => {
     if (!round || !rep || saving) return;
@@ -129,7 +135,7 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
     try {
       const r = await api("/sprint/submit", "POST", { round_id: round.round_id, slug: rep.key, predicted_pattern: pattern, why: why.trim(), time_taken_sec: elapsed(), skipped });
       const a: Answer = { key: rep.key, title: rep.title, source: rep.source, pattern: r.pattern, accepted: r.accepted || [r.pattern],
-        predicted: pattern || undefined, why: why.trim(), verdict: r.verdict, time: elapsed(), url: r.url || rep.url, signal: r.signal, approach: r.approach,
+        predicted: pattern || undefined, why: why.trim(), verdict: r.verdict, time: elapsed(), url: r.url || rep.url, signal: r.signal, signal_pending: r.signal_pending, approach: r.approach,
         key_ideas: r.key_ideas, tags: r.tags, reason: rep.reason, attempt_id: r.attempt_id };
       setAnswers((xs) => [...xs, a]);
       setFeedback(a);
@@ -177,10 +183,10 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
             : setup.error ? <p className="missed"><b>Could not load the sprint settings:</b> {(setup.error as Error).message}</p>
               : <Loader message="Loading sprint settings..." />)}
           {stage === "play" && rep && (
-            <SprintPlay rep={rep} index={index} total={reps.length} answers={answers} patterns={patterns}
+            <SprintPlay roundId={round?.round_id ?? ""} rep={rep} index={index} total={reps.length} answers={answers} patterns={patterns}
               statement={rep.content_html ?? statements[rep.key]} seconds={round?.prefs?.seconds || 60} startedAt={startedAt}
               saving={saving} feedback={feedback} onSubmit={(c, w) => void record(c, w)} onSkip={() => void record("", "", true)}
-              onNext={next} onEnd={() => void summarise()} onReport={report} />)}
+              onNext={next} onEnd={() => void summarise()} onReport={report} onSignal={gotSignal} />)}
           {stage === "summary" && (
             <SprintSummary answers={answers} patterns={patterns} grading={grading} retrying={starting}
               onRetry={() => void start({ only_keys: answers.filter((a) => a.verdict !== "correct").map((a) => a.key) })}

@@ -844,9 +844,7 @@ def test_sprint_submit_saves_answer_then_round_grade_enriches_attempt(client, mo
     assert graded_body["note"] == "Matches hashmap pattern."
     assert seen["task_name"] == "grade_prediction"
     assert seen["payload"]["category"] == "Hash map / counting"
-    assert seen["payload"]["canonical"] == (
-        "Hash complements as you scan, Return when target - n exists"
-    )
+    assert seen["payload"]["canonical"] == main.sprint_signals.static("two-sum", "hash")   # the signal, not the key ideas
     assert seen["payload"]["predicted_approach"] == "Use a hashmap of complements. No sorting needed."
 
     enrichment = client.store.get_enrichment(aid)
@@ -896,6 +894,7 @@ def test_sprint_submit_grades_with_category_only_when_canonical_missing(client, 
 
     monkeypatch.setattr(main.llm, "enabled", lambda *a, **k: True)
     monkeypatch.setattr(main.llm, "extract_or_error", fake_extract_or_error)
+    monkeypatch.setattr(main.sprint_signals, "lookup", lambda store, rep: rep.get("signal"))
 
     submitted = client.post("/api/sprint/submit", json={
         "round_id": "round-category-only",
@@ -3313,3 +3312,15 @@ def test_opening_sprint_setup_really_starts_a_catalogue_sync(client, monkeypatch
     assert first["catalog"]["syncing"] is True        # the response that kicked it says so, so the page polls
     client.get("/api/sprint/active")
     assert calls == ["test"]
+
+
+def test_sprint_submit_leads_with_the_spotting_signal_and_the_signal_endpoint_returns_it(client):
+    client.store.upsert_problem({"slug": "two-sum", "canonical_summary": {"key_ideas": ["Hash complements"]}})
+    r = client.post("/api/sprint/submit", json={"round_id": "round-sig", "slug": "two-sum", "predicted_pattern": "hash"})
+    body = r.json()
+    assert body["signal"] == main.sprint_signals.static("two-sum", "hash")
+    assert body["signal_pending"] is False
+    assert body["key_ideas"] == ["Hash complements"]       # still there, folded under "How it's solved"
+    got = client.get("/api/sprint/signal", params={"round_id": "round-sig", "key": "two-sum"})
+    assert got.status_code == 200 and got.json()["signal"] == body["signal"]
+    assert client.get("/api/sprint/signal", params={"round_id": "round-sig", "key": "nope"}).status_code == 404
