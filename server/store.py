@@ -136,6 +136,94 @@ def _invalidate(key):
         _cache.pop(key, None)
 
 
+def _patch(key, apply):
+    """Fold a write into the cached value instead of dropping it.
+
+    Lists here are loaded whole, so dropping one after a write made the next read
+    stream every document again: answering one card re-read all ~730 knowledge
+    events, and those reloads were most of the app's Firestore reads. `apply` maps
+    the cached value to its new one; it never runs without a warm entry, and if it
+    raises the entry is dropped, which is the old behaviour. The revision still
+    bumps, so a load already in flight is not cached and the client still refetches.
+    """
+    global _writes
+    with _cache_guard:
+        _revisions[key] = _revisions.get(key, 0) + 1
+        _writes += 1
+        hit = _cache.get(key)
+        if hit:
+            try:
+                _cache[key] = (hit[0], apply(hit[1]))
+            except Exception:
+                _cache.pop(key, None)
+
+
+class _Stale(Exception):
+    """The cache cannot apply this write by itself: reload instead."""
+
+
+def _as_stored(value):
+    """A deep copy shaped as Firestore hands it back (tuples come back as lists)."""
+    if isinstance(value, dict):
+        return {k: _as_stored(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_as_stored(v) for v in value]
+    return _copy.deepcopy(value)
+
+
+def _upsert(field, doc, newer=False):
+    """-> apply() replacing the row whose `field` matches `doc`'s, or adding it.
+
+    With `newer`, a row carrying a higher revision is kept, so two racing writes
+    cannot leave the older one cached. The doc is copied: callers keep and change theirs.
+    """
+    doc = _as_stored(doc)
+
+    def apply(rows):
+        out, found = [], False
+        for row in rows:
+            if row.get(field) == doc[field]:
+                if newer and (row.get('revision') or 0) > (doc.get('revision') or 0):
+                    return rows
+                out.append(doc)
+                found = True
+            else:
+                out.append(row)
+        return out if found else out + [doc]
+    return apply
+
+
+def _merge(field, value, fields, order=None):
+    """-> apply() for Firestore's update(): shallow-merge `fields` into one row.
+
+    Dotted paths update nested fields, which a shallow merge would get wrong, and a
+    row the cache has never seen cannot be merged; both reload instead.
+    """
+    fields = _as_stored(fields)
+
+    def apply(rows):
+        if any('.' in k for k in fields):
+            raise _Stale
+        out, found = [], False
+        for row in rows:
+            if row.get(field) == value:
+                row = {**row, **fields}
+                found = True
+            out.append(row)
+        if not found:
+            raise _Stale
+        return order(out) if order else out
+    return apply
+
+
+def _drop(field, value):
+    return lambda rows: [r for r in rows if r.get(field) != value]
+
+
+def _newest_first(rows):
+    return sorted(rows, key=lambda r: r.get("started_at") or 0, reverse=True)
+
+
 def get_store(uid):
     """Return the per-user Firestore store. Firestore is the only backend."""
     return FirestoreStore(uid)
@@ -192,10 +280,16 @@ def _firestore_client():
 
 
 def daily_coach_uids():
-    """Existing users who have explicitly supplied a career goal."""
-    return [d.id for d in _firestore_client().collection("users").stream()
-            if (s := (d.to_dict() or {}).get("settings", {})).get("target_job", "").strip()
-            and s.get("daily_coach_enabled", True)]
+    """Existing users who have explicitly supplied a career goal.
+
+    The Senpai worker asks every minute, and streaming `users` each time cost ~4k
+    reads a day; the list is cached for the cache TTL (an hour). A goal set since
+    is picked up within that hour, and the Access user is visited regardless.
+    """
+    return list(_cached(("coach_uids",), lambda: [
+        d.id for d in _firestore_client().collection("users").stream()
+        if (s := (d.to_dict() or {}).get("settings", {})).get("target_job", "").strip()
+        and s.get("daily_coach_enabled", True)]))
 
 
 class FirestoreStore:
@@ -233,9 +327,12 @@ class FirestoreStore:
             transaction.set(ref, saved)
             return saved
         try:
-            return write(self.db.transaction())
-        finally:
+            saved = write(self.db.transaction())
+        except Exception:
             _invalidate(('system_design', self.uid))
+            raise
+        _patch(('system_design', self.uid), lambda records: {**records, key: _as_stored(saved)})
+        return saved
 
     # ---- learning tracks (Fundamentals, AI Engineering, Experience, Practical) -----
     # users/{uid}/tracks/{track}/records/{key}: lesson progress, answers, stories, drills
@@ -247,7 +344,8 @@ class FirestoreStore:
         return self._track(track).document(key).get().to_dict()
 
     def list_track_records(self, track):
-        return list(_cached(('track', track, self.uid), lambda: [d.to_dict() for d in self._track(track).stream()]))
+        return list(_cached(('track', track, self.uid),
+                            lambda: [{'id': d.id, **d.to_dict()} for d in self._track(track).stream()]))
 
     def put_track_record(self, track, key, doc, expected_revision=None):
         """Create or compare-and-swap. A stale tab cannot overwrite newer work."""
@@ -262,13 +360,17 @@ class FirestoreStore:
             saved = {**doc, 'id': key, 'revision': (actual or 0) + 1}
             transaction.set(ref, saved)
             return saved
-        saved = write(self.db.transaction())
-        _invalidate(('track', track, self.uid))
+        try:
+            saved = write(self.db.transaction())
+        except Exception:
+            _invalidate(('track', track, self.uid))
+            raise
+        _patch(('track', track, self.uid), _upsert('id', saved, newer=True))
         return saved
 
     def delete_track_record(self, track, key):
         self._track(track).document(key).delete()
-        _invalidate(('track', track, self.uid))
+        _patch(('track', track, self.uid), _drop('id', key))
 
     # Kept separate: a small recognition exercise is not an accepted solve or
     # a spaced-repetition review. create() makes submission retries idempotent.
@@ -341,25 +443,29 @@ class FirestoreStore:
                 break
             cursor = page[-1]
 
+    # Learning state and approach reviews are read on every queue load: cached like the
+    # other lists, with writes folded in.
     def list_learning_state(self):
-        return [{**d.to_dict(), 'id': d.id} for d in self._user_ref().collection('learning_state').stream()]
+        return list(_cached(('learning_state', self.uid), lambda: [
+            {**d.to_dict(), 'id': d.id} for d in self._user_ref().collection('learning_state').stream()]))
 
     def get_learning_state(self, key):
         return self._user_ref().collection('learning_state').document(key).get().to_dict()
 
     def save_learning_state(self, key, doc):
         self._user_ref().collection('learning_state').document(key).set(doc)
-        _touch()
+        _patch(('learning_state', self.uid), _upsert('id', {**doc, 'id': key}))
 
     def list_approach_reviews(self):
-        return [d.to_dict() for d in self._user_ref().collection('approach_reviews').stream()]
+        return list(_cached(('approach_reviews', self.uid), lambda: [
+            {'slug': d.id, **d.to_dict()} for d in self._user_ref().collection('approach_reviews').stream()]))
 
     def get_approach_review(self, slug):
         return self._user_ref().collection('approach_reviews').document(slug).get().to_dict()
 
     def upsert_approach_review(self, slug, doc):
         self._user_ref().collection('approach_reviews').document(slug).set({**doc, 'slug': slug})
-        _touch()
+        _patch(('approach_reviews', self.uid), _upsert('slug', {**doc, 'slug': slug}))
 
     def list_light_practice(self):
         from google.cloud.firestore_v1 import Query
@@ -466,12 +572,12 @@ class FirestoreStore:
     def add_attempt(self, doc):
         ref = self._attempts().document()
         ref.set(doc)
-        _invalidate(("attempts", self.uid))
+        _patch(("attempts", self.uid), _upsert("id", {**doc, "id": ref.id}))
         return ref.id
 
     def update_attempt(self, aid, fields):
         self._attempts().document(aid).update(fields)
-        _invalidate(("attempts", self.uid))
+        _patch(("attempts", self.uid), _merge("id", aid, fields))
 
     def find_attempt_by_submission(self, submission_id):
         q = self._attempts().where(
@@ -498,7 +604,7 @@ class FirestoreStore:
     def list_reviews(self):
         cached = _cached(
             ("reviews", self.uid),
-            lambda: [d.to_dict() for d in self._reviews().stream()],
+            lambda: [{"slug": d.id, **d.to_dict()} for d in self._reviews().stream()],
         )
         return list(cached)
 
@@ -508,11 +614,11 @@ class FirestoreStore:
 
     def upsert_review(self, slug, doc):
         self._reviews().document(slug).set({**doc, "slug": slug})
-        _invalidate(("reviews", self.uid))
+        _patch(("reviews", self.uid), _upsert("slug", {**doc, "slug": slug}))
 
     def delete_review(self, slug):
         self._reviews().document(slug).delete()
-        _invalidate(("reviews", self.uid))
+        _patch(("reviews", self.uid), _drop("slug", slug))
 
     # ---- sessions -----------------------------------------------------------
     def _recordings(self):
@@ -604,12 +710,12 @@ class FirestoreStore:
 
     def upsert_enrichment(self, attempt_id, doc):
         self._enrichments().document(attempt_id).set({**doc, "attempt_id": attempt_id})
-        _invalidate(("enrichments", self.uid))
+        _patch(("enrichments", self.uid), _upsert("attempt_id", {**doc, "attempt_id": attempt_id}))
 
     def list_enrichments(self):
         cached = _cached(
             ("enrichments", self.uid),
-            lambda: [d.to_dict() for d in self._enrichments().stream()],
+            lambda: [{"attempt_id": d.id, **d.to_dict()} for d in self._enrichments().stream()],
         )
         return list(cached)
 
@@ -701,12 +807,12 @@ class FirestoreStore:
         return self._senpai(coll).document(key).get().to_dict()
 
     def list_senpai(self, coll):
-        return list(_cached((coll, self.uid), lambda: [d.to_dict() for d in self._senpai(coll).stream()]))
+        return list(_cached((coll, self.uid), lambda: [{'_key': d.id, **d.to_dict()} for d in self._senpai(coll).stream()]))
 
     def put_senpai(self, coll, key, doc):
         doc = {**doc, '_key': key}
         self._senpai(coll).document(key).set(doc)
-        _invalidate((coll, self.uid))
+        _patch((coll, self.uid), _upsert('_key', doc))
         return doc
 
     def create_senpai(self, coll, key, doc):
@@ -716,7 +822,7 @@ class FirestoreStore:
             self._senpai(coll).document(key).create({**doc, '_key': key})
         except AlreadyExists:
             return None
-        _invalidate((coll, self.uid))
+        _patch((coll, self.uid), _upsert('_key', {**doc, '_key': key}))
         return doc
 
     def cas_senpai(self, coll, key, doc, expected_revision):
@@ -732,8 +838,12 @@ class FirestoreStore:
                 raise ValueError('Senpai\'s plan changed in another request. Reload and try again.')
             transaction.set(ref, {**doc, '_key': key})
             return doc
-        result = write(self.db.transaction())
-        _invalidate((coll, self.uid))
+        try:
+            result = write(self.db.transaction())
+        except Exception:
+            _invalidate((coll, self.uid))
+            raise
+        _patch((coll, self.uid), _upsert('_key', {**doc, '_key': key}))
         return result
 
     # ---- knowledge base (server/knowledge_base) and the tutor (server/tutor) --------
@@ -755,8 +865,8 @@ class FirestoreStore:
     SMALL_KNOWLEDGE = ('tutor_memory',)
 
     def list_knowledge(self, coll):
-        return list(_cached((coll, self.uid), lambda: [{**d.to_dict(), '_key': d.id} if coll in self.SMALL_KNOWLEDGE
-                                                       else d.to_dict() for d in self._knowledge(coll).stream()]))
+        return list(_cached((coll, self.uid), lambda: [{**d.to_dict(), '_key': d.id}
+                                                       for d in self._knowledge(coll).stream()]))
 
     def get_knowledge(self, coll, key):
         if coll in self.SMALL_KNOWLEDGE:
@@ -772,18 +882,18 @@ class FirestoreStore:
             self._knowledge(coll).document(key).create({**doc, '_key': key})
         except AlreadyExists:
             return None
-        _invalidate((coll, self.uid))
+        _patch((coll, self.uid), _upsert('_key', {**doc, '_key': key}))
         return {**doc, '_key': key}
 
     def put_knowledge(self, coll, key, doc):
         doc = {**doc, '_key': key}
         self._knowledge(coll).document(key).set(doc)
-        _invalidate((coll, self.uid))
+        _patch((coll, self.uid), _upsert('_key', doc))
         return doc
 
     def delete_knowledge(self, coll, key):
         self._knowledge(coll).document(key).delete()
-        _invalidate((coll, self.uid))
+        _patch((coll, self.uid), _drop('_key', key))
 
     # ---- playbooks (per-category cheat sheets) ------------------------------
     def _playbooks(self):
@@ -812,12 +922,12 @@ class FirestoreStore:
     def add_mock(self, doc):
         ref = self._mocks().document()
         ref.set(doc)
-        _invalidate(("mocks", self.uid))
+        _patch(("mocks", self.uid), lambda rows: _newest_first(_upsert("id", {**doc, "id": ref.id})(rows)))
         return ref.id
 
     def update_mock(self, mid, fields):
         self._mocks().document(mid).update(fields)
-        _invalidate(("mocks", self.uid))
+        _patch(("mocks", self.uid), _merge("id", mid, fields, _newest_first))
 
     def list_mocks(self):
         def load():
@@ -845,12 +955,12 @@ class FirestoreStore:
     def add_sprint_round(self, doc):
         ref = self._sprint_rounds().document()
         ref.set(doc)
-        _invalidate(("sprint_rounds", self.uid))
+        _patch(("sprint_rounds", self.uid), lambda rows: _newest_first(_upsert("id", {**doc, "id": ref.id})(rows)))
         return ref.id
 
     def update_sprint_round(self, rid, fields):
         self._sprint_rounds().document(rid).update(fields)
-        _invalidate(("sprint_rounds", self.uid))
+        _patch(("sprint_rounds", self.uid), _merge("id", rid, fields, _newest_first))
 
     def list_sprint_rounds(self):
         def load():
