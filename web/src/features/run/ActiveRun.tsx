@@ -29,7 +29,7 @@ function StuckNotes() {
   const notes = useQuery({ queryKey: ["api", "stuck-notes"], queryFn: () => api("/stuck-notes"), enabled: open, staleTime: 10 * 60_000 });
   const d: Any = notes.data;
   return (
-    <InfoTip label="Your common mistakes" up onOpen={() => setOpen(true)}>
+    <InfoTip label="Your common mistakes" up button onOpen={() => setOpen(true)}>
       <span className="info-tip-head">Before a hint</span>
       <ol>{STUCK_STEPS.map((t, i) => <li key={i}>{t}</li>)}</ol>
       <span className="info-tip-head">Where your solves usually go wrong</span>
@@ -73,6 +73,7 @@ export function ActiveRun({ onSolved }: { onSolved: (res: Any) => void }) {
   const layout = useLayout((s) => s.layout);
   const [, force] = useState(0);
   const [menu, setMenu] = useState(false);
+  const [tab, setTab] = useState<"coach" | "walk">("walk");
   const [giveArmed, armGive, disarmGive] = useArmed();
   const [endArmed, armEnd, disarmEnd] = useArmed();
   const [busy, setBusy] = useState<string | null>(null);
@@ -217,7 +218,13 @@ export function ActiveRun({ onSolved }: { onSolved: (res: Any) => void }) {
       </div>
       {hasEditor && <EditorPane key={`${active.slug}`} active={active} prefetched={editor} />}
       <CoachSidebar model={overview?.llm_enabled ? overview.llm_model : "off"}>
-        <div className="active-notes" onClick={(e) => e.stopPropagation()}>
+        {walk && (
+          <div className="coach-tabs" role="tablist">
+            <button type="button" role="tab" id="tab-coach" aria-selected={tab === "coach"} className={tab === "coach" ? "is-on" : ""} onClick={() => setTab("coach")}>Coach</button>
+            <button type="button" role="tab" id="tab-walk" aria-selected={tab === "walk"} className={tab === "walk" ? "is-on" : ""} onClick={() => setTab("walk")}>Walkthrough</button>
+          </div>
+        )}
+        <div className={`active-notes${walk && tab === "walk" ? " is-walk-tab" : ""}`} onClick={(e) => e.stopPropagation()}>
           {critique && <div id="plan-check-panel" className="plan-critique"><div className="plan-critique-title"><span>Plan check</span><span>{verdict}</span></div>{items.length ? <ul>{items.map((i, n) => <li key={n}>{i}</li>)}</ul> : <p className="small">No specific concerns.</p>}</div>}
           {checklist === "shown" && (
             <div id="stuck-check" className="stuck-check"><b>Before the hint, about three minutes:</b>
@@ -228,7 +235,7 @@ export function ActiveRun({ onSolved }: { onSolved: (res: Any) => void }) {
               </div></div>
           )}
           {nudge && <div id="nudge" className="nudge">{nudge}<button id="btn-nudge-close" className="nudge-close" type="button" aria-label="Close" title="Close" onClick={() => setNudge(null)}>&times;</button></div>}
-          {walk && (
+          {walk && tab === "walk" && (
             <div id="give-up-panel" className="give-up-panel"><div className="note-head"><span>Walkthrough</span><span className="note-meta">{walk.done ? "that's all of it" : "write each step, then ask for the next"}</span></div>
               <ol className="walk-steps">{steps.map((st, i) => <li key={i} className={i === steps.length - 1 ? "is-latest" : ""}>{coachText(st.text)}</li>)}</ol>
               {!walk.done && <div className="walk-actions"><button id="btn-walk-next" className="button is-small" type="button" title="Reads your code as it is now" disabled={busy === "walk"} aria-busy={busy === "walk" || undefined} onClick={giveUpStep}>Next step</button><span className="note-meta">Got it from here? Just keep writing.</span></div>}</div>
@@ -238,7 +245,7 @@ export function ActiveRun({ onSolved }: { onSolved: (res: Any) => void }) {
             : active.kind === "mock" ? "A mock runs without hints — it's you and the clock." : "No hints for this one."}</p>}
         </div>
         {(messages.length > 0 || coachPending || (active.chat_available && hasEditor)) && (
-          <div id="hint-panel" className="run-chat-host" onClick={(e) => e.stopPropagation()}>
+          <div id="hint-panel" className="run-chat-host" style={walk && tab === "walk" ? { display: "none" } : undefined} onClick={(e) => e.stopPropagation()}>
             <Chat className="run-chat" messages={messages} running={Boolean(coachPending)} composer={Boolean(active.chat_available && hasEditor)} inputId="coach-input"
               placeholder={optimizing ? "Ask about your solution or optimizations" : "Message the interviewer"} label={optimizing ? "Talk to the coach" : "Talk to the interviewer"}
               typingLabel="The interviewer is typing" onSend={async (text) => { if (!(await askCoach(text))) throw new Error("not sent"); }} />
