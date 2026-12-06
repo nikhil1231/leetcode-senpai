@@ -1,11 +1,11 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { SprintModal } from "./SprintModal";
 import { ToastProvider } from "@/lib/toast";
 import * as apiModule from "@/lib/api";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const PATS = [["hash", "Hash map / counting"], ["prefix", "Prefix sums"], ["two_pointers", "Two pointers"], ["sliding_window", "Sliding window"]];
 const setup = {
@@ -56,4 +56,30 @@ it("goes from the settings to a rep, answers by key and shows the verdict and si
 
   fireEvent.click(screen.getByRole("button", { name: /See results/ }));
   expect(await screen.findByText(/Run the miss again/)).toBeTruthy();
+});
+
+it("keeps the last answer on screen when answering it ends the timed session", async () => {
+  mockApi();
+  const onClose = vi.fn();
+  render(<QueryClientProvider client={new QueryClient()}><ToastProvider><SprintModal onClose={onClose} /></ToastProvider></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: /Start 10 reps/ }));
+  await screen.findByText("Given two strings s and t...");
+  const ended = () => window.dispatchEvent(new CustomEvent("timed-sessions-status", { detail: { server_now: Date.now() / 1000 + 5, activities: [] } }));
+
+  await act(async () => { fireEvent.keyDown(window, { key: "4" }); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Answer/ })); });
+  expect(await screen.findByText("Partly right")).toBeTruthy();
+  await act(async () => { ended(); });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: /See results/ })).toBeTruthy();
+});
+
+it("still closes when the session is ended elsewhere mid-round", async () => {
+  mockApi();
+  const onClose = vi.fn();
+  render(<QueryClientProvider client={new QueryClient()}><ToastProvider><SprintModal onClose={onClose} /></ToastProvider></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: /Start 10 reps/ }));
+  await screen.findByText("Given two strings s and t...");
+  await act(async () => { window.dispatchEvent(new CustomEvent("timed-sessions-status", { detail: { server_now: Date.now() / 1000 + 5, activities: [] } })); });
+  expect(onClose).toHaveBeenCalled();
 });

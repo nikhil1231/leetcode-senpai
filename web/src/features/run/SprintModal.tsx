@@ -91,16 +91,18 @@ export function SprintModal({ onClose }: { onClose: () => void }) {
     try { begin(await api("/sprint/start", "POST", body)); } catch (e) { toast((e as Error).message); } finally { setStarting(false); }
   };
 
-  // The ending timed session (another tab, the shell's End button) closes this modal.
+  // The ending timed session (another tab, the shell's End button) closes this modal. Answering the last rep also ends
+  // it on the server, so once every rep is answered its absence means nothing: the last answer stays on screen.
+  const answeredAll = !!round && answers.length >= round.reps.length;
   useEffect(() => {
     const check = (event: Event) => {
       const data = (event as CustomEvent).detail;
-      if (round && !saving && stage === "play" &&
+      if (round && !saving && stage === "play" && !answeredAll &&
           data.server_now >= round.started_at && !data.activities.some((a: { key: string }) => a.key === `sprint:${round.round_id}`)) onClose();
     };
     window.addEventListener("timed-sessions-status", check);
     return () => window.removeEventListener("timed-sessions-status", check);
-  }, [round, saving, stage, onClose]);
+  }, [round, saving, stage, answeredAll, onClose]);
 
   // Statements: the current rep and the next two, fetched once each.
   const reps = round?.reps || [];
