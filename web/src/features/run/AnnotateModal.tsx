@@ -13,6 +13,7 @@ import { DebriefBody } from "./Debrief";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const fmtClock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+const CONFIDENCE: [number, string, string][] = [[1, "Low", "low"], [2, "Medium", "mid"], [3, "High", "high"]];
 const PLAN_SOFT_LIMIT_DEFAULT_SEC = 6 * 60;
 const APPROACH_VERDICTS: Record<string, [string, string]> = { viable: ["ready to code", "ok"], partial: ["missing the key step", "partial"], wrong: ["wouldn't work", "miss"] };
 const PLAN_VERDICTS: Record<string, [string, string]> = { correct: ["right", "ok"], partial: ["partly", "partial"], wrong: ["off", "miss"] };
@@ -51,7 +52,6 @@ function Facts({ attempt, optimal }: { attempt: Any; optimal: boolean }) {
             <span className="solve-perf-value">beats <b>{pct(v)}</b>{was(key)}</span><span className="solve-perf-bar"><i style={{ width: `${Math.max(0, Math.min(100, v))}%` }} /></span></div>;
         })}</div>
       )}
-      {optimal && perf.some(([, k]) => attempt[k] < 50) && <p id="annotate-perf-note" className="small solve-perf-note">The complexity is optimal, so these percentiles come down to constant factors (the language, recursion, which containers you used) and LeetCode&apos;s timing noise. Resubmitting the same code can move them a long way.</p>}
       <div id="annotate-facts" className="facts">{facts.map((f, i) => <span key={i}>{f}</span>)}</div>
     </>
   );
@@ -176,7 +176,7 @@ function NeedsCookie({ state, note, onSaved }: { state?: string; note?: string; 
 // The post-solve modal. An Accepted from the editor first gets the interviewer's follow-up ("can we do better?"), with
 // no feedback yet, so you can still improve it yourself. Then the review in two columns: the solution grade on the left,
 // how it went (the debrief, then the timeline) and the plan on the right, the accepted code folded away under both, and
-// choosing a confidence saves. Grading starts as the modal opens.
+// picking a confidence and Save stores it. Grading starts as the modal opens.
 export function AnnotateModal({ initial, onClose }: { initial: Any; onClose: (opts?: { next?: boolean }) => void }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -264,13 +264,13 @@ export function AnnotateModal({ initial, onClose }: { initial: Any; onClose: (op
       toast("Optimizing — submit a better version, or Stop optimizing to keep this one.");
     } catch (e) { toast((e as Error).message); }
   };
-  const rate = async (confidence: number) => {
-    if (rating) return;
-    setRating(true); setConf(confidence);
+  const rate = async (confidence: number | null) => {
+    if (rating || confidence == null) return;
+    setRating(true);
     const m = Number(minutes);
     try {
       await api(`/attempt/${attempt.id}/annotate`, "POST", { confidence, independence: looked ? "solution" : null, mistake_note: note.trim() || null, time_taken_sec: m > 0 ? Math.round(m * 60) : null });
-    } catch (e) { setRating(false); setConf(null); toast((e as Error).message); return; }
+    } catch (e) { setRating(false); toast((e as Error).message); return; }
     qc.invalidateQueries(); toast("Saved"); onClose();
   };
   const dismiss = async () => {
@@ -346,14 +346,15 @@ export function AnnotateModal({ initial, onClose }: { initial: Any; onClose: (op
         {stage === "review" && (
           <footer id="annotate-rate" className="annotate-rate">
             <div className="annotate-rate-row">
-              <label className="label-sm" id="conf-label">How confident are you with this pattern? <span className="help-inline">choosing saves</span></label>
+              <label className="label-sm" id="conf-label">How confident are you with this pattern?</label>
               <div className="pill-group" id="conf-group" role="group" aria-labelledby="conf-label">
-                {[[1, "Low"], [2, "Medium"], [3, "High"]].map(([v, l]) => <button key={v} type="button" className={conf === v ? "sel" : ""} disabled={rating && conf !== v} onClick={() => rate(v as number)}>{l}</button>)}
+                {CONFIDENCE.map(([v, l, tone]) => <button key={v} type="button" className={`is-${tone}${conf === v ? " sel" : ""}`} aria-pressed={conf === v} disabled={rating} onClick={() => setConf(v)}>{l}</button>)}
               </div>
               {!attempt.gave_up && !attempt.unsolved && <label className="small annotate-looked"><input type="checkbox" id="annotate-looked" checked={looked} onChange={(e) => setLooked(e.target.checked)} /> I looked at the answer</label>}
               {!noteOpen && <button id="btn-annotate-add-note" className="button is-ghost is-small" type="button" onClick={() => setNoteOpen(true)}>Add a note</button>}
               <div className="overlay-actions">
                 <button id="btn-close-annotate" className="button is-ghost" type="button" title="Leave it unrated for now" onClick={dismiss}>Close</button>
+                <button id="btn-save-annotate" className="button is-primary" type="button" disabled={conf == null || rating} title={conf == null ? "Pick a confidence first" : undefined} onClick={() => rate(conf)}>{rating ? "Saving…" : "Save"}</button>
                 {attempt.via === "editor" && attempt.code && attempt.confidence == null && !attempt.unsolved && (
                   <button id="btn-optimize-annotate" className="button" type="button" title="Back to the editor from this accepted code; a better Accepted replaces it before you rate" onClick={keepOptimizing}>Keep optimizing</button>)}
               </div>

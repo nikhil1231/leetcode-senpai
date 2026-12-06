@@ -1962,7 +1962,6 @@ pre.code {
 .process-sub { margin: 10px 0 2px; font-size: 12px; font-weight: 600; color: var(--text-2); }
 .solve-perf-stat.is-calm .solve-perf-value b { color: var(--text-2); }
 .solve-perf-stat.is-calm .solve-perf-bar i { background: var(--muted); }
-.solve-perf-note { margin: 6px 0 0; color: var(--muted); max-width: 86ch; }
 .annotate-time .debrief > .process-diagnosis:first-child,
 .annotate-time #annotate-process-body > .process-diagnosis:first-child { margin-top: 6px; }
 .tl-details { margin-top: 0; }
@@ -2022,7 +2021,12 @@ pre.code {
 .annotate-rate-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .annotate-rate-row > .label-sm { margin: 0; }
 .annotate-rate .pill-group { flex-wrap: nowrap; gap: 6px; }
-.annotate-rate .pill-group button { flex: none; min-width: 76px; padding: 7px 14px; }
+.annotate-rate .pill-group button { flex: none; min-width: 76px; padding: 7px 14px; background: transparent; }
+.annotate-rate .pill-group button.is-low { --tone: var(--red); }
+.annotate-rate .pill-group button.is-mid { --tone: var(--amber); }
+.annotate-rate .pill-group button.is-high { --tone: var(--green); }
+.annotate-rate .pill-group button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--tone) 55%, transparent); color: var(--text); background: transparent; }
+.annotate-rate .pill-group button.sel, .annotate-rate .pill-group button.sel:hover { border-color: var(--tone); color: var(--tone); background: transparent; box-shadow: inset 0 0 0 1px var(--tone); font-weight: 600; }
 .annotate-looked { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .annotate-rate #annotate-note { margin-top: 8px; }
 .annotate-rate .overlay-actions { margin: 0 0 0 auto; }
