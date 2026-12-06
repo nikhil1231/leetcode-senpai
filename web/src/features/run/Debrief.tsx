@@ -5,10 +5,11 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 
-export function DebriefBody({ debrief, review }: { debrief?: Any; review?: Any }) {
+// `showWell: false` leaves out the went-well list, for the post-solve modal, where the solution grade has the one list.
+export function DebriefBody({ debrief, review, showWell = true }: { debrief?: Any; review?: Any; showWell?: boolean }) {
   if (debrief?.debrief) {
     const paragraphs = String(debrief.debrief).split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-    const well: string[] = debrief.went_well || [];
+    const well: string[] = showWell ? debrief.went_well || [] : [];
     return (
       <div className="debrief">
         {paragraphs.map((p, i) => <p key={i} className="process-diagnosis">{p}</p>)}

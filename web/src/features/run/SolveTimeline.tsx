@@ -39,7 +39,8 @@ function momentOf(m: Mark): string | null {
 }
 const pinOf = (m: Mark) => (m.kind === "submit" ? (m.status === "Accepted" ? "is-ac" : "is-wa") : m.kind === "hint" || m.kind === "explained" ? "is-help" : "is-other");
 
-export function SolveTimeline({ attempt }: { attempt: Any }) {
+// `fold` keeps the bar in view and puts the legend and the moments in a "Timeline details" dropdown.
+export function SolveTimeline({ attempt, fold = false }: { attempt: Any; fold?: boolean }) {
   const q = useApi<{ timeline: Timeline | null }>(attempt.recording_id ? `/attempt/${attempt.id}/timeline?sub=${attempt.submission_id ?? ""}` : null, { staleTime: Infinity });
   const tl = q.data?.timeline;
   if (!attempt.recording_id) return null;
@@ -49,6 +50,14 @@ export function SolveTimeline({ attempt }: { attempt: Any }) {
   const key = tl.marks.filter((m) => moment(m));
   const runs = tl.marks.filter((m) => m.kind === "run");
   const talk = tl.speech || [];
+  const details = <>
+    <ul className="tl-legend">{LEGEND.filter(([k]) => tl.totals[k] > 0).map(([k, label, help]) => (
+      <li key={k} title={help}><i className={`tl-swatch is-${k}`} />{label} <b>{mins(tl.totals[k])}</b></li>))}
+      {runs.length > 0 && <li title="Each tick under the bar is a Run; green ones matched every case"><i className="tl-swatch is-run" />Runs <b>{runs.length}</b>{runs.some((m) => m.ok) ? ` (${runs.filter((m) => m.ok).length} all matched)` : ""}</li>}
+    </ul>
+    {key.length > 0 && <ol className="tl-moments">{key.map((m, i) => (
+      <li key={i}><span className={`tl-dot ${pinOf(m)}`} /><span className="tl-moment-at">{clock(m.t)}</span><span title={m.text || undefined}>{moment(m)}{m.text ? <span className="tl-moment-text">: {m.text}</span> : null}</span></li>))}</ol>}
+  </>;
   const ticks = Array.from({ length: Math.floor(tl.duration_ms / 600_000) }, (_, i) => (i + 1) * 600_000).filter((t) => t < tl.duration_ms - 120_000);
   return (
     <div className="solve-timeline">
@@ -61,12 +70,7 @@ export function SolveTimeline({ attempt }: { attempt: Any }) {
         {talk.length > 0 && <div className="tl-talk">{talk.map((s, i) => <span key={i} style={{ left: at(s.from), width: at(s.to - s.from) }} title={`${clock(s.from)}–${clock(s.to)} you were speaking`} />)}</div>}
         <div className="tl-axis"><span style={{ left: 0 }}>0:00</span>{ticks.map((t) => <span key={t} style={{ left: at(t) }}>{clock(t)}</span>)}<span style={{ right: 0 }}>{clock(tl.duration_ms)}</span></div>
       </div>
-      <ul className="tl-legend">{LEGEND.filter(([k]) => tl.totals[k] > 0).map(([k, label, help]) => (
-        <li key={k} title={help}><i className={`tl-swatch is-${k}`} />{label} <b>{mins(tl.totals[k])}</b></li>))}
-        {runs.length > 0 && <li title="Each tick under the bar is a Run; green ones matched every case"><i className="tl-swatch is-run" />Runs <b>{runs.length}</b>{runs.some((m) => m.ok) ? ` (${runs.filter((m) => m.ok).length} all matched)` : ""}</li>}
-      </ul>
-      {key.length > 0 && <ol className="tl-moments">{key.map((m, i) => (
-        <li key={i}><span className={`tl-dot ${pinOf(m)}`} /><span className="tl-moment-at">{clock(m.t)}</span><span title={m.text || undefined}>{moment(m)}{m.text ? <span className="tl-moment-text">: {m.text}</span> : null}</span></li>))}</ol>}
+      {fold ? <details className="annotate-more tl-details"><summary>Timeline details</summary>{details}</details> : details}
       {tl.finished_on === "leetcode" && <p className="small muted">Finished on LeetCode&apos;s own site, so the end of the solve isn&apos;t in this timeline.</p>}
       {tl.truncated && <p className="small muted">The log hit its size limit, so the later part is incomplete.</p>}
     </div>

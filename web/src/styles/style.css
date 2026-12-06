@@ -1914,9 +1914,10 @@ pre.code {
 .sprint-section .section-title { color: var(--accent); }
 
 /* Post-solve, top to bottom: the summary, then either the interviewer's
-   follow-up or the review (the solution grade leads; plan and how it went sit
-   below, one line each), then the confidence row that saves. The middle scrolls. */
-.overlay-card.annotate-wide { width: min(880px, 96vw); display: flex; flex-direction: column; }
+   follow-up or the review (the solution grade on the left, how it went and the
+   plan on the right, the code under both), then the confidence row that saves.
+   The middle scrolls. */
+.overlay-card.annotate-wide { width: min(1120px, 96vw); display: flex; flex-direction: column; }
 .overlay-card.annotate-wide > .modal-title { margin-bottom: 10px; }
 .annotate-time-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 10px; }
 .annotate-time-row .label-sm { margin: 0; }
@@ -1931,6 +1932,10 @@ pre.code {
 .followup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 
 .annotate-review { min-height: 0; overflow-y: auto; margin-top: 14px; }
+.annotate-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.annotate-cols.is-single { grid-template-columns: minmax(0, 1fr); }
+.annotate-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.annotate-side > .plan-card { margin-top: 0; }
 .solution-hero { padding: 16px 18px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
 .solution-hero-title { margin: 0 0 6px; font-size: 14px; font-weight: 650; }
 .hero-head { display: flex; align-items: center; gap: 10px; }
@@ -1948,8 +1953,6 @@ pre.code {
 .annotate-more { margin-top: 10px; font-size: 13px; }
 .annotate-more summary { cursor: pointer; color: var(--muted); }
 .annotate-more[open] summary { margin-bottom: 6px; }
-.annotate-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
-.annotate-rows > .plan-card { margin-top: 0; }
 .plan-headline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .plan-note { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-2); }
 .annotate-row .plan-grade { margin-top: 8px; padding-top: 0; border-top: 0; }
@@ -1960,7 +1963,9 @@ pre.code {
 .solve-perf-stat.is-calm .solve-perf-value b { color: var(--text-2); }
 .solve-perf-stat.is-calm .solve-perf-bar i { background: var(--muted); }
 .solve-perf-note { margin: 6px 0 0; color: var(--muted); max-width: 86ch; }
-.annotate-time { margin-top: 12px; }
+.annotate-time .debrief > .process-diagnosis:first-child,
+.annotate-time #annotate-process-body > .process-diagnosis:first-child { margin-top: 6px; }
+.tl-details { margin-top: 0; }
 
 /* Where the time went: one bar on one clock (SolveTimeline.tsx). */
 .solve-timeline { margin-top: 10px; }
@@ -2014,11 +2019,13 @@ pre.code {
 .code-view .cm-gutters { background: transparent; border-right: 1px solid var(--line-soft); color: var(--muted); }
 
 .annotate-rate { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
-.annotate-rate > .label-sm:first-child { margin-top: 0; }
-.annotate-rate-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 10px; }
+.annotate-rate-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.annotate-rate-row > .label-sm { margin: 0; }
+.annotate-rate .pill-group { flex-wrap: nowrap; gap: 6px; }
+.annotate-rate .pill-group button { flex: none; min-width: 76px; padding: 7px 14px; }
 .annotate-looked { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .annotate-rate #annotate-note { margin-top: 8px; }
-.annotate-rate .overlay-actions { margin-top: 12px; }
+.annotate-rate .overlay-actions { margin: 0 0 0 auto; }
 .grade-cookie { display: flex; gap: 8px; margin-top: 10px; }
 .grade-cookie .input { flex: 1; min-width: 0; }
 .grade-pending { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
@@ -2535,6 +2542,7 @@ body.has-active-session #user-chip {
   .overlay-card.predict-wide { grid-template-columns: 1fr; }
   .overlay-card.annotate-wide { display: block; }
   .annotate-review { overflow: visible; }
+  .annotate-cols { grid-template-columns: minmax(0, 1fr); }
   .overlay-card.predict-wide > .modal-titlebar,
   .overlay-card.predict-wide > #predict-statement,
   .overlay-card.predict-wide > .predict-form { grid-column: 1; }

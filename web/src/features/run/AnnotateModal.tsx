@@ -97,8 +97,8 @@ function PlanCard({ attempt, onGrade }: { attempt: Any; onGrade: (id: string) =>
   );
 }
 
-// How it went: the bar (no LLM), then the tutor's debrief, written on LocalRouter. While LocalRouter is offline the bar
-// stands alone with a line saying the debrief comes later (the sweep writes it).
+// How it went: the tutor's debrief, written on LocalRouter, then the bar (no LLM) with its legend and moments folded
+// away. While LocalRouter is offline the bar stands alone with a line saying the debrief comes later (the sweep writes it).
 function TimeSpent({ attempt }: { attempt: Any }) {
   const r = attempt.recording;
   const known = (attempt.enrichment || {}).debrief;
@@ -108,12 +108,12 @@ function TimeSpent({ attempt }: { attempt: Any }) {
   return (
     <section id="annotate-process" className="plan-card annotate-time" aria-labelledby="annotate-process-heading">
       <div className="plan-card-head"><h3 id="annotate-process-heading" className="plan-card-title">How it went</h3></div>
-      <SolveTimeline attempt={attempt} />
       <div id="annotate-process-body">
         {!known && q.isLoading && <div className="grading"><span className="spinner" /><span className="grading-text">Writing your debrief…</span></div>}
-        <DebriefBody debrief={debrief} review={debrief ? null : (attempt.enrichment || {}).process_review} />
+        <DebriefBody debrief={debrief} review={debrief ? null : (attempt.enrichment || {}).process_review} showWell={false} />
         {!debrief && q.data?.error && <p className="small">{q.data.error}</p>}
       </div>
+      <SolveTimeline attempt={attempt} fold />
     </section>
   );
 }
@@ -141,7 +141,7 @@ function SolutionGrade({ g, attempt }: { g: Any; attempt: Any }) {
       {objections.map((c, i) => <p className="missed small" key={i}><b>Possible bug ({c.verification}):</b> {c.explanation}</p>)}
       <div className="hero-improve"><h4>How to improve</h4>{improve.length ? <ul>{improve.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="small">Nothing to change: this is optimal and clean.</p>}</div>
       {cx}
-      {positives.length > 0 && <details className="annotate-more"><summary>What worked</summary><ul className="process-list">{positives.map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></details>}
+      {positives.length > 0 && <details className="annotate-more"><summary>What went well</summary><ul className="process-list">{positives.map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></details>}
       {attempt.slug && !isCustomSlug(attempt.slug) && <p className="small grade-editorial"><a href={`https://leetcode.com/problems/${encodeURIComponent(attempt.slug)}/editorial/`} target="_blank" rel="noopener">Read the editorial ↗</a></p>}
     </>
   );
@@ -174,8 +174,9 @@ function NeedsCookie({ state, note, onSaved }: { state?: string; note?: string; 
 }
 
 // The post-solve modal. An Accepted from the editor first gets the interviewer's follow-up ("can we do better?"), with
-// no feedback yet, so you can still improve it yourself. Then the review: the solution grade leads, the plan and how
-// the run went sit below (the timeline full width), the accepted code folds away last, and choosing a confidence saves. Grading starts as the modal opens.
+// no feedback yet, so you can still improve it yourself. Then the review in two columns: the solution grade on the left,
+// how it went (the debrief, then the timeline) and the plan on the right, the accepted code folded away under both, and
+// choosing a confidence saves. Grading starts as the modal opens.
 export function AnnotateModal({ initial, onClose }: { initial: Any; onClose: (opts?: { next?: boolean }) => void }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -286,6 +287,7 @@ export function AnnotateModal({ initial, onClose }: { initial: Any; onClose: (op
   const untimed = attempt.time_taken_sec == null && attempt.source === "detected";
   const GRADING = ["Reading your code…", "Checking it against the optimum…", "Writing it up…"];
   const custom = isCustomSlug(attempt.slug);
+  const sideCol = !!attempt.recording || attempt.plan?.status === "planned" || attempt.plan?.status === "blank";
   const meta = [attempt.neetcode_category, custom ? "Custom question" : attempt.slug].filter(Boolean).join(" · ");
   return (
     <div className="overlay">
@@ -323,6 +325,7 @@ export function AnnotateModal({ initial, onClose }: { initial: Any; onClose: (op
 
         {stage === "review" && (
           <div id="annotate-review" className="annotate-review">
+            <div className={`annotate-cols${grade.kind === "none" || !sideCol ? " is-single" : ""}`}>
             {grade.kind !== "none" && (
               <section id="annotate-grade" className="solution-hero" aria-labelledby="annotate-grade-heading">
                 <h3 id="annotate-grade-heading" className="solution-hero-title">Your solution</h3>
@@ -334,28 +337,28 @@ export function AnnotateModal({ initial, onClose }: { initial: Any; onClose: (op
                 </div>
               </section>
             )}
-            <TimeSpent attempt={attempt} />
-            <div className="annotate-rows"><PlanCard attempt={attempt} onGrade={gradePlan} /></div>
+            {sideCol && <div className="annotate-side"><TimeSpent attempt={attempt} /><PlanCard attempt={attempt} onGrade={gradePlan} /></div>}
+            </div>
             {attempt.code && <CodeView code={attempt.code} lang={attempt.lang} />}
           </div>
         )}
 
         {stage === "review" && (
           <footer id="annotate-rate" className="annotate-rate">
-            <label className="label-sm" id="conf-label">How confident are you with this pattern? <span className="help-inline">choosing saves</span></label>
-            <div className="pill-group" id="conf-group" role="group" aria-labelledby="conf-label">
-              {[[1, "Low"], [2, "Medium"], [3, "High"]].map(([v, l]) => <button key={v} type="button" className={conf === v ? "sel" : ""} disabled={rating && conf !== v} onClick={() => rate(v as number)}>{l}</button>)}
-            </div>
-            <div className="annotate-rate-extra">
+            <div className="annotate-rate-row">
+              <label className="label-sm" id="conf-label">How confident are you with this pattern? <span className="help-inline">choosing saves</span></label>
+              <div className="pill-group" id="conf-group" role="group" aria-labelledby="conf-label">
+                {[[1, "Low"], [2, "Medium"], [3, "High"]].map(([v, l]) => <button key={v} type="button" className={conf === v ? "sel" : ""} disabled={rating && conf !== v} onClick={() => rate(v as number)}>{l}</button>)}
+              </div>
               {!attempt.gave_up && !attempt.unsolved && <label className="small annotate-looked"><input type="checkbox" id="annotate-looked" checked={looked} onChange={(e) => setLooked(e.target.checked)} /> I looked at the answer</label>}
               {!noteOpen && <button id="btn-annotate-add-note" className="button is-ghost is-small" type="button" onClick={() => setNoteOpen(true)}>Add a note</button>}
+              <div className="overlay-actions">
+                <button id="btn-close-annotate" className="button is-ghost" type="button" title="Leave it unrated for now" onClick={dismiss}>Close</button>
+                {attempt.via === "editor" && attempt.code && attempt.confidence == null && !attempt.unsolved && (
+                  <button id="btn-optimize-annotate" className="button" type="button" title="Back to the editor from this accepted code; a better Accepted replaces it before you rate" onClick={keepOptimizing}>Keep optimizing</button>)}
+              </div>
             </div>
             {noteOpen && <input id="annotate-note" className="input" type="text" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} aria-label="Note on this solve" placeholder="Anything to remember about this solve" value={note} onChange={(e) => setNote(e.target.value)} autoFocus />}
-            <div className="overlay-actions">
-              <button id="btn-close-annotate" className="button is-ghost" type="button" title="Leave it unrated for now" onClick={dismiss}>Close</button>
-              {attempt.via === "editor" && attempt.code && attempt.confidence == null && !attempt.unsolved && (
-                <button id="btn-optimize-annotate" className="button" type="button" title="Back to the editor from this accepted code; a better Accepted replaces it before you rate" onClick={keepOptimizing}>Keep optimizing</button>)}
-            </div>
           </footer>
         )}
       </div>
