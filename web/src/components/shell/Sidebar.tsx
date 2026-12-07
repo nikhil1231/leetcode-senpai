@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useState } from "react";
 import { modelName } from "@/lib/models";
 import { Icon } from "@/components/Icon";
 import { Pips } from "@/components/readiness/Pips";
@@ -57,7 +58,7 @@ function DesignNav({ view }: { view: string }) {
       <span className="design-nav-label">SYSTEM DESIGN</span>
       {SD_NAV.map(([id, label, icon]) => (
         <Link key={id} href={id === "home" ? "/system-design" : `/system-design/${id}`} data-design-view={id}
-          className={id === active ? "is-active" : ""} aria-current={id === active ? "page" : undefined}><Icon id={icon} />{label}</Link>
+          className={id === active ? "is-active" : ""} aria-current={id === active ? "page" : undefined}><Icon id={icon} /><span className="nav-label">{label}</span></Link>
       ))}
       <div className="design-nav-note">Think it through.<br />Build it simply.<br />Explain the trade-offs.</div>
     </nav>
@@ -73,7 +74,7 @@ function TrackNav({ track, view }: { track: SectionId; view: string }) {
       <span className="design-nav-label">{SECTIONS[track].full.toUpperCase()}</span>
       {TRACK_NAV[kind].map(([id, label, icon]) => (
         <Link key={id} href={id ? `/${track}/${id}` : `/${track}`} data-track-view={id || "home"}
-          className={id === active ? "is-active" : ""} aria-current={id === active ? "page" : undefined}><Icon id={icon} />{label}</Link>
+          className={id === active ? "is-active" : ""} aria-current={id === active ? "page" : undefined}><Icon id={icon} /><span className="nav-label">{label}</span></Link>
       ))}
       {kind === "readiness" && (
         <>
@@ -82,7 +83,7 @@ function TrackNav({ track, view }: { track: SectionId; view: string }) {
             const r = readiness?.sections.find((s) => s.id === id);
             return (
               <Link key={id} href={`/${id === "leetcode" ? "leetcode/today" : id}`} className="rd-nav-link" data-go-section={id}
-                style={{ "--c": `var(--sec-${id})` } as React.CSSProperties}><i />{SECTIONS[id].full}<em>{r ? pctText(r) : ""}</em></Link>
+                style={{ "--c": `var(--sec-${id})` } as React.CSSProperties}><i /><span className="nav-label">{SECTIONS[id].full}</span><em>{r ? pctText(r) : ""}</em></Link>
             );
           })}
         </>
@@ -98,9 +99,9 @@ function ReadinessChip({ section }: { section: SectionId }) {
   const o = d.overall, known = !unknownBand(o.band);
   const iv = d.interview && d.interview.days_left >= 0 ? ` · ${d.interview.days_left}d` : "";
   return (
-    <Link id="readiness-chip" className="readiness-chip" href="/readiness"
+    <Link id="readiness-chip" className="readiness-chip" href="/readiness" data-tip={`Readiness ${known ? o.ready + "%" : o.band.toLowerCase()}`}
       aria-label={`Interview readiness ${known ? `${o.ready} percent, ${o.band}` : o.band.toLowerCase()}. Open the overview.`}>
-      <span className="rd-chip-top"><span>Readiness{iv}</span><em>{known ? o.ready + "%" : "–"}</em></span>
+      <span className="rd-chip-top"><span className="nav-label">Readiness{iv}</span><em>{known ? o.ready + "%" : "–"}</em></span>
       <Pips rows={d.sections} />
     </Link>
   );
@@ -117,23 +118,42 @@ export function Sidebar({ section, segments }: { section: SectionId; segments: s
   const overview = useOverview().data;
   const updated = formatUpdatedAt(useMe().data?.code_updated_at?.iso);
   const on = overview?.llm_enabled;
+  const collapsed = useUi((s) => s.railCollapsed);
+  const setRail = useUi((s) => s.setRail);
+  const [tip, setTip] = useState<{ text: string; top: number; left: number; on: boolean }>({ text: "", top: 0, left: 0, on: false });
+  // Folded to icons, a hover names the button. Drawn outside the <aside> so its blur doesn't trap the fixed position.
+  const showTip = (e: React.MouseEvent | React.FocusEvent) => {
+    if (!collapsed) return hideTip();
+    const el = (e.target as HTMLElement).closest<HTMLElement>("a, button");
+    const text = el?.dataset.tip ?? el?.textContent?.trim();
+    if (!el || !text || !el.closest(".sidebar")) return hideTip();
+    const r = el.getBoundingClientRect();
+    setTip({ text, top: r.top + r.height / 2, left: r.right + 10, on: true });
+  };
+  const hideTip = () => setTip((t) => (t.on ? { ...t, on: false } : t));
   return (
-    <aside className="sidebar">
-      <SectionSwitcher section={section} />
+    <>
+    <aside className="sidebar" onMouseOver={showTip} onMouseLeave={hideTip} onFocus={showTip} onBlur={hideTip} onClick={hideTip}>
+      <div className="sidebar-head">
+        <SectionSwitcher section={section} />
+        <button type="button" id="btn-rail-toggle" className="rail-toggle" data-tip="Expand sidebar" aria-expanded={!collapsed}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? undefined : "Collapse sidebar"} onClick={() => { hideTip(); setRail(!collapsed); }}><Icon id="i-menu" /></button>
+      </div>
       {section === "leetcode" && <LeetcodeNav tab={segments[0] === "sprint" ? "today" : segments[0] ?? "today"} />}
       {section === "system-design" && <DesignNav view={segments[0] ?? "home"} />}
       {TRACKS.includes(section) && <TrackNav track={section} view={segments[0] ?? "home"} />}
       <div className="sidebar-foot">
         <button id="btn-palette" className="palette-trigger" type="button" aria-label="Search and jump to anything"
-          aria-keyshortcuts="Control+K Meta+K" onClick={() => setPalette(true)}><span>Search</span><kbd>{typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘K" : "Ctrl K"}</kbd></button>
+          aria-keyshortcuts="Control+K Meta+K" data-tip="Search" onClick={() => setPalette(true)}><Icon id="i-search" /><span className="nav-label">Search</span><kbd>{typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘K" : "Ctrl K"}</kbd></button>
         <ReadinessChip section={section} />
-        <Link id="btn-go-tutor" className="go-tutor" href="/readiness/tutor" title="Back to your tutor, from anywhere">
-          <Icon id="i-tutor" /><span>Your tutor</span>
+        <Link id="btn-go-tutor" className="go-tutor" href="/readiness/tutor" title={collapsed ? undefined : "Back to your tutor, from anywhere"} data-tip="Your tutor">
+          <Icon id="i-tutor" /><span className="nav-label">Your tutor</span>
         </Link>
         <div className="foot-row foot-chips">
           <div id="coach-chip">
             <Link className={`coach-chip${on ? " ai-on" : ""}`} href="/leetcode/settings#settings-AI%20models"
-              title={on ? `Page coach: ${overview?.chat_model}${overview?.chat_model_free ? " (free, LocalRouter)" : ""}. Change models in Settings.` : "Coach not configured"}>
+              data-tip={on ? `Page coach: ${modelName(overview?.chat_model || overview?.llm_model)}` : "Coach off"}
+              title={collapsed ? undefined : on ? `Page coach: ${overview?.chat_model}${overview?.chat_model_free ? " (free, LocalRouter)" : ""}. Change models in Settings.` : "Coach not configured"}>
               <span className="coach-dot" /><span className="coach-model">{on ? modelName(overview?.chat_model || overview?.llm_model) : "Coach off"}</span>
             </Link>
           </div>
@@ -141,9 +161,11 @@ export function Sidebar({ section, segments }: { section: SectionId; segments: s
         </div>
         <div className="foot-row foot-user">
           <div id="user-chip">{updated && <span className="last-updated" title={updated}>Updated {updated}</span>}</div>
-          <Link id="btn-go-settings" className="go-settings" href="/leetcode/settings" title="Settings" aria-label="Settings"><Icon id="i-gear" /></Link>
+          <Link id="btn-go-settings" className="go-settings" href="/leetcode/settings" title={collapsed ? undefined : "Settings"} data-tip="Settings" aria-label="Settings"><Icon id="i-gear" /></Link>
         </div>
       </div>
     </aside>
+    <div className={`rail-tip${tip.on ? " is-on" : ""}`} role="presentation" style={{ top: tip.top, left: tip.left }}>{tip.text}</div>
+    </>
   );
 }

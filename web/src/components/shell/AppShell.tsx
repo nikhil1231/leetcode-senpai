@@ -4,7 +4,7 @@ import { IconSprite } from "@/components/Icon";
 import { HeadingProvider } from "@/lib/heading";
 import { useRoute } from "@/lib/nav";
 import { SECTIONS, TRACKS } from "@/lib/sections";
-import { useUi } from "@/lib/ui-store";
+import { RAIL_KEY, useUi } from "@/lib/ui-store";
 import { noteVisit, startUsage } from "@/lib/usage";
 import { usePathname, useRouter } from "next/navigation";
 import { setNavigator } from "@/lib/navigate";
@@ -39,6 +39,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", meta.hue ? `hsl(${meta.hue} 14% 6.5%)` : "#0a0c11");
     document.title = section === "leetcode" ? "Leetcode Senpai" : `${meta.name} · Senpai`;
   }, [section, meta]);
+
+  // The sidebar can fold to an icon rail; the saved choice is applied before the transition class, so a reload doesn't animate.
+  const collapsed = useUi((s) => s.railCollapsed);
+  useEffect(() => {
+    let saved = false;
+    try { saved = window.localStorage.getItem(RAIL_KEY) === "1"; } catch { /* default open */ }
+    useUi.setState({ railCollapsed: saved });
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("rail-anim")));
+    return () => cancelAnimationFrame(id);
+  }, []);
+  useEffect(() => { document.body.classList.toggle("rail-collapsed", collapsed); }, [collapsed]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

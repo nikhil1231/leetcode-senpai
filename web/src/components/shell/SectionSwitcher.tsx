@@ -54,7 +54,7 @@ export function SectionSwitcher({ section }: { section: SectionId }) {
 
   return (
     <div className="section-switcher" ref={root}>
-      <button className="brand" id="section-trigger" type="button" ref={trigger} aria-expanded={open} aria-controls="section-menu"
+      <button className="brand" id="section-trigger" data-tip={section === "leetcode" ? "LeetCode · switch section" : `${meta.name} · switch section`} type="button" ref={trigger} aria-expanded={open} aria-controls="section-menu"
         aria-label={`Switch learning section. Current: ${section === "leetcode" ? "LeetCode" : meta.name}`} onClick={() => setOpen(!open)}>
         <img className="app-logo" src="/app-icon.png" alt="" aria-hidden="true" />
         <div className="brand-text"><span className="brand-name">{meta.name}</span><span className="brand-sub">{meta.sub}</span></div>

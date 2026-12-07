@@ -8,6 +8,8 @@ export const savedScope = (): Scope => {
   try { return window.localStorage.getItem(SCOPE_KEY) === "all" ? "all" : "core"; } catch { return "core"; }
 };
 
+export const RAIL_KEY = "lc-rail-collapsed";
+
 // Cross-cutting UI state that no single page owns: which dialog is open, the page coach, the palette.
 interface UiState {
   paletteOpen: boolean;
@@ -15,6 +17,8 @@ interface UiState {
   quickStartOpen: boolean;
   pageCoachOpen: boolean;
   scope: Scope;
+  railCollapsed: boolean;
+  setRail: (v: boolean) => void;
   setPalette: (v: boolean) => void;
   setCookie: (v: boolean) => void;
   setQuickStart: (v: boolean) => void;
@@ -23,7 +27,8 @@ interface UiState {
 }
 
 export const useUi = create<UiState>((set) => ({
-  paletteOpen: false, cookieOpen: false, quickStartOpen: false, pageCoachOpen: false, scope: "core",
+  railCollapsed: false, paletteOpen: false, cookieOpen: false, quickStartOpen: false, pageCoachOpen: false, scope: "core",
+  setRail: (v) => { try { window.localStorage.setItem(RAIL_KEY, v ? "1" : "0"); } catch { /* per-browser nicety */ } set({ railCollapsed: v }); },
   setPalette: (v) => set({ paletteOpen: v }),
   setCookie: (v) => set({ cookieOpen: v }),
   setQuickStart: (v) => set({ quickStartOpen: v }),

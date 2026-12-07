@@ -48,3 +48,45 @@ body.section-design .topbar-side > #active-task { display: flex !important; }
   .active-task-copy { flex: 1; }
   .active-task-copy strong { max-width: 160px; }
 }
+
+/* Collapsible sidebar: folds to an icon rail (body.rail-collapsed, desktop only), with a tooltip naming each button. */
+@property --rail { syntax: "<length>"; inherits: true; initial-value: 244px; }
+.sidebar-head { display: contents; }
+.sidebar .nav-label { min-width: 0; white-space: nowrap; }
+.palette-trigger > .nav-icon { display: none; }
+.rail-tip { position: fixed; z-index: 200; transform: translate(-6px, -50%); padding: 6px 10px; border: 1px solid var(--line-hi, var(--line)); border-radius: 8px; background: var(--bg-elev, #151a22); color: var(--text); font-size: 12px; font-weight: 550; white-space: nowrap; box-shadow: 0 8px 24px #0008; opacity: 0; pointer-events: none; transition: opacity .14s var(--ease), transform .14s var(--ease); }
+.rail-tip.is-on { opacity: 1; transform: translate(0, -50%); }
+@media (min-width: 961px) {
+  body.rail-anim { transition: --rail .28s var(--ease); }
+  body.rail-collapsed { --rail: 68px; }
+  .sidebar-head { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 24px; }
+  .sidebar-head .section-switcher { flex: 1; margin-bottom: 0; }
+  body.rail-collapsed .sidebar-head { flex-direction: column; align-items: center; gap: 8px; }
+  body.rail-collapsed .sidebar-head .section-switcher { flex: none; width: 100%; }
+  .rail-toggle { display: grid; place-items: center; width: 34px; height: 34px; margin-top: 4px; flex: none; padding: 0; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease); }
+  .rail-toggle:hover, .rail-toggle:focus-visible { background: var(--panel2); color: var(--text); }
+  .rail-toggle .nav-icon { width: 20px; height: 20px; }
+  .sidebar .nav, .sidebar .design-nav { overflow-x: hidden; }
+  .sidebar .nav-label, .sidebar .brand-text, .sidebar .design-nav-label, .sidebar .design-nav-note, .sidebar .last-updated, .sidebar .palette-trigger kbd, .sidebar .rd-nav-link em { transition: opacity .18s var(--ease), max-width .28s var(--ease), max-height .28s var(--ease), margin .28s var(--ease), padding .28s var(--ease); }
+  body.rail-collapsed .sidebar .nav-label, body.rail-collapsed .sidebar .brand-text, body.rail-collapsed .sidebar .section-chevron,
+  body.rail-collapsed .sidebar .last-updated, body.rail-collapsed .sidebar .palette-trigger kbd, body.rail-collapsed .sidebar .rd-nav-link em,
+  body.rail-collapsed .sidebar .rd-pips, body.rail-collapsed .sidebar .coach-model { opacity: 0; max-width: 0; overflow: hidden; margin: 0; padding: 0; flex-basis: 0; }
+  body.rail-collapsed .sidebar .design-nav-label, body.rail-collapsed .sidebar .design-nav-note { opacity: 0; max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; }
+  body.rail-collapsed .sidebar .brand-text { display: flex; }
+  /* Icon-only controls: everything is a centred 40px square. */
+  body.rail-collapsed .sidebar .brand { justify-content: center; padding: 8px 0; gap: 0; }
+  body.rail-collapsed .sidebar .nav li a, body.rail-collapsed .sidebar .design-nav :is(a, button), body.rail-collapsed .sidebar .go-tutor,
+  body.rail-collapsed .sidebar .palette-trigger { justify-content: center; gap: 0; padding-left: 0; padding-right: 0; }
+  body.rail-collapsed .sidebar .palette-trigger > .nav-icon { display: block; }
+  body.rail-collapsed .sidebar .readiness-chip { align-items: center; padding: 8px 0; gap: 0; }
+  body.rail-collapsed .sidebar .rd-chip-top { justify-content: center; }
+  body.rail-collapsed .sidebar .rd-chip-top em { font-size: 12px; }
+  body.rail-collapsed .sidebar .design-nav :is(a, button).rd-nav-link { padding: 8px 0; }
+  body.rail-collapsed .sidebar .nav li.is-active a::before { left: -14px; }
+  body.rail-collapsed .sidebar .foot-chips { justify-content: center; }
+  body.rail-collapsed .sidebar .coach-chip { justify-content: center; padding: 10px 0; gap: 0; }
+  body.rail-collapsed .sidebar .foot-user { justify-content: center; }
+  body.rail-collapsed .sidebar .go-settings { margin: 0; }
+  body.rail-collapsed .sidebar #user-chip { flex: 0; padding: 0; }
+  body.rail-collapsed .section-menu { top: 0; left: calc(100% + 10px); }
+}

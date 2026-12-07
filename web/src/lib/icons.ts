@@ -12,6 +12,8 @@ export const SPRITE: Record<string, string> = {
   "i-settings": "<path d=\"M4 7.5h10M18 7.5h2M4 16.5h2M10 16.5h10\" /><circle cx=\"16\" cy=\"7.5\" r=\"2.3\" /><circle cx=\"8\" cy=\"16.5\" r=\"2.3\" />",
   "i-drill": "<path d=\"M13.2 3.2L6 13.4h5.2L10.8 20.8L18 10.6h-5.2z\" />",
   "i-focus": "<circle cx=\"12\" cy=\"12\" r=\"6.6\" /><path d=\"M12 2.4v3.2M12 18.4v3.2M2.4 12h3.2M18.4 12h3.2\" />",
+  "i-menu": "<path d=\"M4 7h16M4 12h16M4 17h16\" />",
+  "i-search": "<circle cx=\"11\" cy=\"11\" r=\"6.5\" /><path d=\"M16 16l4.5 4.5\" />",
   "i-plus": "<path d=\"M12 5.5v13M5.5 12h13\" />"
 };
 
