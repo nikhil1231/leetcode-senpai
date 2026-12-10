@@ -67,6 +67,8 @@ body.section-design .topbar-side > #active-task { display: flex !important; }
   .rail-toggle:hover, .rail-toggle:focus-visible { background: var(--panel2); color: var(--text); }
   .rail-toggle .nav-icon { width: 20px; height: 20px; }
   .sidebar .nav, .sidebar .design-nav { overflow-x: hidden; }
+  /* The sidebar replaces the old horizontal tabs' centred layout. */
+  .sidebar #tabs { margin: 0; padding: 0; max-width: none; min-width: 0; }
   .sidebar .nav-label, .sidebar .brand-text, .sidebar .design-nav-label, .sidebar .design-nav-note, .sidebar .last-updated, .sidebar .palette-trigger kbd, .sidebar .rd-nav-link em { transition: opacity .18s var(--ease), max-width .28s var(--ease), max-height .28s var(--ease), margin .28s var(--ease), padding .28s var(--ease); }
   body.rail-collapsed .sidebar .nav-label, body.rail-collapsed .sidebar .brand-text, body.rail-collapsed .sidebar .section-chevron,
   body.rail-collapsed .sidebar .last-updated, body.rail-collapsed .sidebar .palette-trigger kbd, body.rail-collapsed .sidebar .rd-nav-link em,
@@ -75,7 +77,7 @@ body.section-design .topbar-side > #active-task { display: flex !important; }
   body.rail-collapsed .sidebar .brand-text { display: flex; }
   /* Icon-only controls: everything is a centred 40px square. */
   body.rail-collapsed .sidebar .brand { justify-content: center; padding: 8px 0; gap: 0; }
-  body.rail-collapsed .sidebar .nav li a, body.rail-collapsed .sidebar .design-nav :is(a, button), body.rail-collapsed .sidebar .go-tutor,
+  body.rail-collapsed .sidebar #tabs li a, body.rail-collapsed .sidebar .design-nav :is(a, button), body.rail-collapsed .sidebar .go-tutor,
   body.rail-collapsed .sidebar .palette-trigger { justify-content: center; gap: 0; padding-left: 0; padding-right: 0; }
   body.rail-collapsed .sidebar .palette-trigger > .nav-icon { display: block; }
   body.rail-collapsed .sidebar .readiness-chip { align-items: center; padding: 8px 0; gap: 0; }

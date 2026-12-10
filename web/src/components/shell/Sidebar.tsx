@@ -43,7 +43,7 @@ function LeetcodeNav({ tab }: { tab: string }) {
       <ul>
         {LEETCODE_TABS.map((t) => (
           <li key={t.id} className={t.id === tab ? "is-active" : ""} data-tab={t.id}>
-            <Link href={`/leetcode/${t.id}`}><Icon id={t.icon} /><span>{t.label}</span></Link>
+            <Link href={`/leetcode/${t.id}`}><Icon id={t.icon} /><span className="nav-label">{t.label}</span></Link>
           </li>
         ))}
       </ul>
