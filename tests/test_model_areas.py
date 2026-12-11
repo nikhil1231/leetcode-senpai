@@ -11,7 +11,7 @@ CATALOG = [
     {'id': 'deepseek/deepseek-v4.1-flash', 'supported_parameters': ['structured_outputs'],
      'architecture': {'input_modalities': ['text'], 'output_modalities': ['text']}},
     {'id': 'moonshotai/kimi-k3.1', 'supported_parameters': [], 'architecture': {'output_modalities': ['text']}},
-    {'id': 'google/gemini-nano-banana-2.1', 'supported_parameters': ['structured_outputs'],
+    {'id': 'google/gemini-nano-banana-3', 'supported_parameters': [],
      'architecture': {'input_modalities': ['text', 'image'], 'output_modalities': ['image', 'text']}},
 ]
 SONNET = 'anthropic/claude-sonnet-5.5'
@@ -37,8 +37,8 @@ def test_each_kind_offers_what_its_calls_can_use(models):
     ids = lambda kind: [o['id'] for o in ma.options(kind)]  # noqa: E731
     assert ids('chat')[:2] == ['anthropic/claude-opus-5.5', SONNET] and all(o['free'] for o in ma.options('chat')[:2])
     assert 'moonshotai/kimi-k3.1' in ids('chat') and 'moonshotai/kimi-k3.1' not in ids('structured')
-    assert ids('vision') == ['google/gemini-nano-banana-2.1', 'openai/gpt-6.1-terra']
-    assert ids('image') == ['google/gemini-nano-banana-2.1']
+    assert ids('vision') == ['openai/gpt-6.1-terra']
+    assert ids('image') == ['google/gemini-nano-banana-3']
     assert not any(m.startswith('anthropic/') for k in ('structured', 'vision', 'image') for m in ids(k))
     assert 'elevenlabs/scribe-v2' in ids('stt')
     areas = {a['key']: a for a in ma.describe()}
@@ -60,6 +60,22 @@ def test_saving_checks_each_choice_and_blank_goes_back(models):
         ma.save(store, {'debrief': 'openai/gpt-6.1-terra'})
     ma.save(store, {'debrief': SONNET})
     assert ma.model_for('debrief') == SONNET
+
+
+@pytest.mark.parametrize('saved, default, expected', [
+    ('', 'google/gemini-nano-banana-3', 'google/gemini-nano-banana-3'),
+    ('', 'google/gemini-nano-banana-2.1', 'google/gemini-nano-banana-3'),
+    ('google/gemini-nano-banana-2.1', 'vendor/custom', 'google/gemini-nano-banana-3'),
+    ('vendor/custom', 'google/gemini-nano-banana-3', 'vendor/custom'),
+    ('', 'vendor/custom', 'vendor/custom'),
+])
+def test_wallpaper_upgrades_the_previous_default_without_rewriting_settings(models, monkeypatch, saved, default, expected):
+    monkeypatch.setattr(config, 'WALL_IMAGE_MODEL', default)
+    settings = {'models': {'wall_image': saved, 'wall_review': 'openai/gpt-6.1-terra'}}
+    ma.apply(settings)
+    assert ma.model_for('wall_image') == expected
+    assert ma.model_for('wall_review') == 'openai/gpt-6.1-terra'
+    assert settings['models']['wall_image'] == saved
 
 
 @pytest.mark.parametrize('saved, used', [

@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from server import config, llm, main, wall, wall_gen
+from server import config, llm, main, model_areas, wall, wall_gen
 from server.knowledge_base import api
 from tests.fake_store import FakeStore
 
@@ -100,7 +100,7 @@ def models(monkeypatch):
     monkeypatch.setattr(llm, '_raw_generate', lambda *a, **k: json.dumps(COPY))
 
     def image(model, prompt, aspect, edit=None):
-        calls['image'].append({'prompt': prompt, 'edit': edit is not None})
+        calls['image'].append({'model': model, 'prompt': prompt, 'aspect': aspect, 'edit': edit is not None})
         return {'image': png(), 'mime': 'image/png', 'model': model, 'usage': {'cost': 0.05}}
     monkeypatch.setattr(llm, '_raw_image', image)
     monkeypatch.setattr(llm, '_raw_look', lambda *a, **k: calls['reviews'].pop(0))
@@ -112,10 +112,13 @@ def models(monkeypatch):
 
 
 def test_make_edits_a_failed_try_and_keeps_the_passing_one(models):
+    model_areas.apply({'models': {'wall_image': 'google/gemini-nano-banana-2.1'}})
     store = FakeStore('me')
     p = wall_gen.make(store, NOW)
     assert p['ok'] and p['attempts'] == 2 and p['lesson'] == 'jc' and p['copy'] == COPY and p['cost'] == 0.1
     assert [c['edit'] for c in models['image']] == [False, True]
+    assert all(c['model'] == 'google/gemini-nano-banana-3' and c['aspect'] == '9:16' for c in models['image'])
+    assert p['model'] == 'google/gemini-nano-banana-3'
     assert 'atomicty' in models['image'][1]['prompt']            # the redraw is told what to fix
     stored = Image.open(io.BytesIO(store.get_knowledge(wall_gen.IMAGES, p['_key'])['data']))
     assert stored.format == 'JPEG' and stored.width == wall_gen.WIDTH

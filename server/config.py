@@ -111,7 +111,7 @@ PODCAST_STYLE = os.environ.get("PODCAST_STYLE", "drama").strip().lower()
 # The wall's wallpaper posters (server/wall_gen.py): an image model draws an infographic of a lesson
 # you hold badly; WALL_REVIEW_MODEL writes its words and reviews it. A new poster at most every WALL_EVERY_HOURS, WALL_PER_DAY a day
 # (each try about $0.06); the phone's poster changes every WALL_SLOT_HOURS within DRIP_WINDOW.
-WALL_IMAGE_MODEL = os.environ.get("WALL_IMAGE_MODEL", "google/gemini-nano-banana-2.1").strip()
+WALL_IMAGE_MODEL = os.environ.get("WALL_IMAGE_MODEL", "google/gemini-nano-banana-3").strip()
 WALL_REVIEW_MODEL = os.environ.get("WALL_REVIEW_MODEL", "openai/gpt-6.1-terra").strip()
 WALL_EVERY_HOURS = float(os.environ.get("WALL_EVERY_HOURS", "4"))
 WALL_PER_DAY = int(os.environ.get("WALL_PER_DAY", "3"))

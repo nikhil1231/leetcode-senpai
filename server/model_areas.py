@@ -102,11 +102,13 @@ def model_for(key: str) -> str:
     """The model an area uses now: the saved choice, else the main model for an area that follows it, else the default."""
     area = BY_KEY[key]
     picked = (_chosen.get(key) or '').strip()
-    if picked:
-        return llm.upgrade_model(picked)
-    if area.follows_main:
+    if not picked and area.follows_main:
         return model_for(MAIN)
-    return llm.upgrade_model(area.default())
+    model = picked or area.default()
+    # Nikhil's wallpaper upgrade (2026-12-11), including the previous saved/env default.
+    if key == 'wall_image' and model == 'google/gemini-nano-banana-2.1':
+        model = 'google/gemini-nano-banana-3'
+    return llm.upgrade_model(model)
 
 
 def free(model: str) -> bool:

@@ -253,7 +253,7 @@ def build():
         {"id": m, "supported_parameters": ["structured_outputs"],
          "architecture": {"input_modalities": ["text", "image"], "output_modalities": out}}
         for m, out in (("openai/gpt-6.1-terra", ["text"]), ("openai/gpt-6-luna", ["text"]), ("openai/gpt-6.2-sol", ["text"]), ("openai/gpt-6.2-astra", ["text"]),
-                       ("deepseek/deepseek-v4.1-flash", ["text"]), ("google/gemini-nano-banana-2.1", ["image", "text"]))], float("inf")
+                       ("deepseek/deepseek-v4.1-flash", ["text"]), ("google/gemini-nano-banana-3", ["image", "text"]))], float("inf")
 
     def reject(*args, **kwargs):
         raise RuntimeError("Model calls are off in the fake dev server")

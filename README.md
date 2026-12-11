@@ -208,6 +208,16 @@ Settings → Notifications controls which server logs appear as toasts: None, Er
 
 API details: [OpenRouter structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs).
 
+Wallpaper posters use [Nano Banana 3](https://openrouter.ai/google/gemini-nano-banana-3),
+OpenRouter ID `google/gemini-nano-banana-3` (verified against its model catalogue on 11 December 2026),
+with the existing `OPENROUTER_API_KEY`. Settings → AI models → Wall poster image selects the model;
+`WALL_IMAGE_MODEL` supplies the default. The previous Nano Banana 2.1 choice, whether saved or supplied
+by the environment, now resolves to Nano Banana 3; other explicit choices are preserved. Generation
+and repair still request 2K, 9:16 images, with the same review, storage, rotation and cadence.
+After deployment, check the effective model in Settings (or the authenticated `GET /api/models`,
+area `wall_image`), then generate a poster on the Wall. `GET /api/wall/posters` records the model
+returned by the provider for each new poster; existing posters keep their original model metadata.
+
 ### Run on startup
 
 Docker makes the app package portable, but each operating system still needs a
