@@ -29,7 +29,7 @@ import time
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import Response
 
-from . import config, llm
+from . import config, fasanara, llm
 from .drip import cards as dcards
 from .knowledge_base import api as kb_api, model as kmodel
 from .tutor import story
@@ -426,11 +426,15 @@ def _wallpaper(uid, now):
     """-> (poster, None) when one is up, else (None, the lesson card standing in for it, or None)."""
     from . import wall_gen
     store = kb_api.get_store(uid)
-    _, _, _, mis, views = _views(uid, now)
-    ranked = struggles(views)
+    focus = fasanara.focused(store.get_settings())   # only posters made for the Fasanara focus, or only the others
+    if focus:
+        mis, views = [], fasanara.views()
+    else:
+        _, _, _, mis, views = _views(uid, now)
+    ranked = fasanara.ranked() if focus else struggles(views)
     local = dt.datetime.fromtimestamp(now, dcards.tz_for(store.get_settings()))
     n = wake_slot(local, config.DRIP_WINDOW, config.WALL_SLOT_HOURS)
-    p = current(store.list_knowledge(wall_gen.POSTERS), ranked, n, now, config.WALL_SLOT_HOURS * 3600,
+    p = current(fasanara.visible(store.list_knowledge(wall_gen.POSTERS), focus), ranked, n, now, config.WALL_SLOT_HOURS * 3600,
                 config.WALL_FRESH_HOURS * 3600, is_night(local, config.DRIP_WINDOW, config.WALL_SLOT_HOURS), wall_gen.DARK)
     if p or not ranked:
         return p, None

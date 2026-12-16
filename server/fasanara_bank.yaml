@@ -1,0 +1,754 @@
+# The Fasanara take-home question bank: questions an interviewer could ask while Nikhil walks through his submission
+# (java-eng-takehome-nikhil), each with a model answer taken from the code and NOTES.md. Read by server/fasanara.py.
+# topic: explain | failure | why | limits | extend. kind: the knowledge-point kind (colours the poster, picks the voice).
+# refs: where in the submission the answer can be checked (files under core/, connectors/, events/, or NOTES.md sections).
+# Answers about "what exists" state what the code does; answers about "how to extend" say so ("I would") and never claim
+# the code already does it. Source of truth is the submission, not this file: if the submission changes, change this.
+version: 1
+questions:
+  # ---- explain a class or a flow --------------------------------------------------------------
+  - slug: chain-detector
+    topic: explain
+    kind: mechanism
+    prompt: Explain what PositionBeforeChainDetector does and how it decides a fill is missing.
+    claim: >-
+      It works per market (venue, account, instrument), one millisecond at a time in time order. Hyperliquid gives every
+      fill a startPosition, the position just before it. For each millisecond it finds where the position starts and
+      ends (the start plus the sum of the fill sizes), and the next millisecond's reported start must equal that end.
+      If it does not, the detector records a Gap holding the position it expected and the one reported, and the
+      difference is the size of what is missing. A millisecond that does not form one chain is not trusted for its start:
+      the detector carries the previous end forward plus that millisecond's total size.
+    refs: 'core/.../service/PositionBeforeChainDetector.java, NOTES.md "Positions from fills"'
+
+  - slug: millisecond-chain
+    topic: explain
+    kind: mechanism
+    prompt: Why does MillisecondChain exist, and how does startOf find where a millisecond begins?
+    claim: >-
+      The tid is not ordered within a millisecond (sorting by tid gave 760 false breaks), so fills in one millisecond
+      cannot be compared in order, and only the position at the end of a millisecond is meaningful. startOf takes each
+      fill's start (positionBefore) and end (start plus size) and matches starts against ends inside the millisecond.
+      Exactly one start must be left unmatched and all the fills must join into one chain; that unmatched start is
+      where the millisecond begins. A missing fill, a cycle or two unjoined chains give no start. A millisecond with
+      one fill just uses its positionBefore.
+    refs: 'core/.../service/MillisecondChain.java, AI-PITFALLS.md "Sorting by (time, tid)"'
+
+  - slug: opening
+    topic: explain
+    kind: mechanism
+    prompt: What is a market's opening, and why is the position before it left unknown rather than worked out backwards?
+    claim: >-
+      The opening is the first millisecond whose fills form one chain, stored with the position at its start
+      (position_opening: anchored_at and size). The series is replayed from there. Before it the position is unknown.
+      An earlier version projected backwards from a later millisecond's startPosition minus the sizes before it, but if
+      the skipped millisecond hid a missing fill the whole prefix was wrong and still labelled RECONSTRUCTED. Four tests
+      asserted the back-projection, so they passed. It was found in the second independent review.
+    refs: 'core/.../service/ReconstructingFillIngest.java (openingOf), NOTES.md "Positions from fills", AI-PITFALLS.md'
+
+  - slug: ingest-flow
+    topic: explain
+    kind: mechanism
+    prompt: Walk me through what happens from a batch of fills arriving at core to a position being queryable.
+    claim: >-
+      KafkaIngestLoop polls the fills topic (up to 2,000 records) and hands the values to FillsTopicHandler. The
+      handler passes the fills to ReconstructingFillIngest, which inserts them (the key is venue, account, fill_id,
+      conflicts do nothing), groups them by market and rebuilds each market under its advisory lock in one transaction:
+      position points, opening and gaps. Then the handler records the batch's watermarks, and only after that does the
+      loop commit the offsets. That order means fills are written before the watermark that covers them.
+    refs: 'core/.../ingest/KafkaIngestLoop.java, ingest/FillsTopicHandler.java, service/ReconstructingFillIngest.java, tracker.env'
+
+  - slug: extend-or-rebuild
+    topic: explain
+    kind: mechanism
+    prompt: In ReconstructingFillIngest, how does it decide between extending a market's series and rebuilding it?
+    claim: >-
+      It takes the earliest fill time in the batch for that market. If the market has an opening, that time is after
+      the opening, and there is a position point before it, it extends: replay from that point's size over the stored
+      fills from that time, replace the points from there, and recheck the gaps from a millisecond that stands alone.
+      Otherwise (no opening yet, or a fill at or before the opening) it rebuilds: work out the opening from all the
+      stored fills, replay from it, replace every point and the opening, and recheck the gaps from the start. Either
+      way it recomputes from stored fills, not from the batch.
+    refs: 'core/.../service/ReconstructingFillIngest.java'
+
+  - slug: advisory-lock
+    topic: explain
+    kind: mechanism
+    prompt: What does the per-market Postgres advisory lock do, and what exactly is locked?
+    claim: >-
+      JdbiAdvisoryLock opens a transaction and calls pg_advisory_xact_lock on a hash of the name
+      "position|venue|account|instrument", then runs the market's reconstruction inside it. The lock is released at
+      commit or rollback, so two core instances cannot interleave writes to one market's series, while different
+      markets do not block each other. Because the work recomputes from the stored fills rather than from its own
+      batch, an instance that waited and then runs sees current data. Tests shuffle one history into many batchings and
+      force two workers to race.
+    refs: 'core/.../store/JdbiAdvisoryLock.java, NOTES.md "Positions from fills"'
+
+  - slug: watermark-meaning
+    topic: explain
+    kind: principle
+    prompt: What does the fills watermark mean, and what does it not guarantee?
+    claim: >-
+      The watermark W is the connector's claim that its sources were connected and overlapping, and that Kafka had
+      acknowledged every fill it received, before W. It does not prove no fill is missing: the WebSocket could omit a
+      fill without disconnecting. Its job is to separate drift that a fill still in transit may correct (pending) from
+      drift that nothing in transit will correct (a break). An earlier draft called it "fills complete through", which
+      overstated it.
+    refs: 'NOTES.md "The fills watermark", AI-PITFALLS.md "Wrong claims about the design", connectors/common/.../StreamCompletenessTracker.java'
+
+  - slug: watermark-moves
+    topic: explain
+    kind: mechanism
+    prompt: How does the watermark advance, and when does it stop?
+    claim: >-
+      At startup it is the latest watermark found on the fills topic. After a backfill it moves to the time of the last
+      REST request minus HYPERLIQUID_BACKFILL_MARGIN (5 seconds), and only if that request was made after the stream
+      opened. While the stream stays connected, each fill at time T moves it to T minus 1 microsecond, because one
+      millisecond's fills can span messages. On a disconnect it stops until the next backfill closes the gap. It only
+      ever moves forward. It is published on the fills topic after the fills it covers.
+    refs: 'connectors/common/.../completeness/StreamCompletenessTracker.java, ReconnectingConnector.java, NOTES.md'
+
+  - slug: drift-classes
+    topic: explain
+    kind: mechanism
+    prompt: How is drift between the exchange's position and your reconstruction classified into match, pending and break?
+    claim: >-
+      Drift is the reported size minus the reconstructed size at the snapshot's time. Zero is a MATCH. A non-zero drift
+      at or before the watermark is a BREAK, because fills are known to be covered up to there and should agree. A
+      non-zero drift after the watermark is PENDING, because a fill in transit may still correct it. If the
+      reconstruction is unknown there is no drift to classify.
+    refs: 'core/.../service/WatermarkDriftClassifier.java, service/SnapshotTimePositionChecker.java'
+
+  - slug: reconcile-clearinghouse
+    topic: explain
+    kind: mechanism
+    prompt: How do you reconcile positions against the exchange's clearinghouseState?
+    claim: >-
+      The exchange sends a snapshot about every 5 seconds per margin account, mapped to an AccountState with each
+      position's size. For each margin account's latest snapshot, SnapshotTimePositionChecker compares every market's
+      reported size with the reconstruction at that snapshot's own time, not at now, then classifies the difference
+      against the watermark. Comparing against the reconstruction now was an earlier mistake: a fill after the snapshot
+      showed as a difference, and unknown markets counted as matching. That is why /checks exists and unknown is a
+      status of its own.
+    refs: 'core/.../service/SnapshotTimePositionChecker.java, AI-PITFALLS.md "Unknown positions were shown as 0", NOTES.md "Reconciliation"'
+
+  - slug: residual
+    topic: explain
+    kind: mechanism
+    prompt: Explain the account value residual. What is it checking that the position check cannot?
+    claim: >-
+      For each margin account, between consecutive snapshots, the change in account value is compared with realised PnL
+      minus fees plus funding plus transfers plus the change in unrealised PnL. The difference is the residual. The
+      position check confirms sizes only, so the residual is the evidence that covers fees, PnL, funding and transfers.
+      Quiet intervals had a residual of 0 to six decimals. Over 17 to 43 minute runs the total was 0.012 to 0.164 USDC
+      on main and about 0.37 on xyz. Ledger types the connector does not map are logged and would show up in it.
+    refs: 'core/.../service/ComponentAccountValueReconciler.java, NOTES.md "Account value", "Where the residual comes from"'
+
+  - slug: statuses
+    topic: explain
+    kind: fact
+    prompt: What do RECONSTRUCTED, FLAT, INCOMPLETE and UNKNOWN mean, and what reasons can UNKNOWN give?
+    claim: >-
+      RECONSTRUCTED and FLAT are a size from an unbroken chain of fills since the market's opening (FLAT meaning zero).
+      INCOMPLETE is a size, but a known gap in the fills lies between the opening and the requested time, so the size
+      is wrong by the gap's amount; coverage.gapsBefore lists the gaps. UNKNOWN has no size, with a reason:
+      NO_FILLS_IN_WINDOW (no fill held for the market), BEFORE_FILL_WINDOW (it has an opening but the time is before
+      the first fill held), or NO_START_POSITION (the time is before any millisecond with an unambiguous start).
+    refs: 'core/.../service/CoverageAwarePositionQuery.java, model/PositionStatus.java, model/UnknownReason.java, NOTES.md "REST API"'
+
+  - slug: incomplete-not-repaired
+    topic: explain
+    kind: tradeoff
+    prompt: Why does a gap leave a market INCOMPLETE instead of being repaired?
+    claim: >-
+      A gap is recorded, not repaired: the series after it stays wrong by the gap's size and is marked INCOMPLETE, with
+      the gaps listed in coverage.gapsBefore. A labelled re-anchor after an unrecoverable gap was cut, because it needs
+      a rule for which snapshot to trust, and without one a re-anchor would hide the very gap that drift exists to
+      show. If a late fill later explains the gap, the gap is rechecked and disappears.
+    refs: 'NOTES.md "Positions from fills", "What you cut" item 2, core/.../service/CoverageAwarePositionQuery.java'
+
+  - slug: at-time-query
+    topic: explain
+    kind: mechanism
+    prompt: How is "the position at time T" answered, and why is it fast?
+    claim: >-
+      position_point holds the position at the end of each millisecond in which the market traded, keyed by venue,
+      account, instrument and time. The query takes the latest point at or before T, ordered by time descending with
+      limit 1, so it is one backward scan of the primary key. The notes measured 0.18 ms on 17,000 fills. Between points
+      the position is unchanged, which is why storing only the millisecond ends is enough.
+    refs: 'core/.../store/JdbiPositionStore.java (SELECT_AT), db/migration/V1__schema.sql, NOTES.md'
+
+  - slug: backfill-paging
+    topic: explain
+    kind: mechanism
+    prompt: How does the connector backfill over REST, and when does it stop paging?
+    claim: >-
+      PagingBackfiller fetches from a start time, publishes the page's events, and takes the page's latest time. If the
+      page is empty or its latest time is not after the start it stops; otherwise it fetches again from that latest
+      time. The time of the final request is what it returns, and the watermark is set to that minus the margin. Calls
+      go through a sliding-window rate limiter (1,100 weight a minute against the venue's 1,200 per IP). With no
+      watermark on the topic it starts at HYPERLIQUID_BACKFILL_START, which is the epoch.
+    refs: 'connectors/hyperliquid/.../PagingBackfiller.java, retry/SlidingWindowRateLimiter.java, tracker.env'
+
+  - slug: connector-loop
+    topic: explain
+    kind: mechanism
+    prompt: Describe ReconnectingConnector's main loop.
+    claim: >-
+      It opens the stream, then start() records the stream-open time, backfills (from the watermark if there is one,
+      otherwise from the backfill start), tells the completeness tracker how far the backfill reached, publishes the
+      watermark and resets the backoff. Then followLive polls the stream, publishes each batch and waits for Kafka's
+      acknowledgement, feeds fill times to the tracker and publishes the watermark if it moved. If nothing is heard for
+      the liveness timeout (30 seconds) it throws. Any failure marks the stream lost, waits an exponential backoff
+      (1 second up to 1 minute) and starts again.
+    refs: 'connectors/common/.../ReconnectingConnector.java, tracker.env'
+
+  - slug: delivery-guarantees
+    topic: explain
+    kind: principle
+    prompt: What are your delivery guarantees from the venue to Postgres, and what makes duplicates harmless?
+    claim: >-
+      The producer uses acks=all and idempotence and waits for every acknowledgement before carrying on. Core commits a
+      consumer group's offsets only after a batch is written, so delivery is at-least-once. Every insert is keyed on
+      the event's identity (for a fill, venue, account and fill_id, with conflicts ignored), the watermark only moves to
+      the greater value, and every batch recomputes its markets, so a duplicate is stored once and a crash between two
+      writes is repaired when the batch comes again.
+    refs: 'connectors/common/.../publish/KafkaPublisher.java, core/.../ingest/KafkaIngestLoop.java, store/JdbiFillStore.java, store/JdbiWatermarkStore.java'
+
+  # ---- failure: what happens if ---------------------------------------------------------------
+  - slug: ws-drops-mid-ms
+    topic: failure
+    kind: mechanism
+    prompt: The WebSocket drops in the middle of a millisecond's fills. What happens?
+    claim: >-
+      The stream closing, or an error, throws StreamClosedException, and the connector marks the stream lost, so the
+      watermark stops moving. It sat at the last fill's time minus 1 microsecond, which is just before that
+      millisecond because its fills can span messages. After the backoff the connector reopens the WebSocket first,
+      then backfills over REST from the watermark, so the whole millisecond is read again. Fills already published are
+      duplicates and stored once. Until the backfill closes the gap, any drift after the watermark is pending, not a break.
+    refs: 'connectors/common/.../ReconnectingConnector.java, StreamCompletenessTracker.java, WebSocketTextStream.java, NOTES.md'
+
+  - slug: silent-stream
+    topic: failure
+    kind: mechanism
+    prompt: The WebSocket stays open but goes quiet. How do you notice?
+    claim: >-
+      Every message received updates a TimeoutLivenessTracker. followLive checks it after each poll, and if nothing has
+      been heard for HYPERLIQUID_LIVENESS_TIMEOUT (30 seconds) it throws StreamClosedException, which sends the
+      connector through the same lost-and-reconnect path, backfilling from the watermark. Account snapshots arrive about
+      every 5 seconds, so 30 seconds of silence is abnormal. What it cannot catch is a stream that keeps talking but
+      omits a fill, which is why the watermark is not a proof of completeness.
+    refs: 'connectors/common/.../liveness/TimeoutLivenessTracker.java, ReconnectingConnector.java (followLive), NOTES.md'
+
+  - slug: kafka-outage
+    topic: failure
+    kind: mechanism
+    prompt: Kafka goes down while the system is running. What happens in each service?
+    claim: >-
+      In core, an empty poll is followed by a metadata request, so a dead broker makes the loop fail; /health goes 503
+      within about 4 seconds and was 200 again 8 seconds after Kafka returned. In the connector, a publish that is not
+      acknowledged throws, which counts as a lost connection, so it backs off and reconnects and then backfills from its
+      watermark, which only covers fills Kafka had acknowledged. Stopping Kafka for 25 seconds and recreating the
+      container kept topics, messages and offsets, and no fill was lost, because the data directory is on a volume.
+    refs: 'core/.../ingest/KafkaIngestLoop.java (confirmBrokerReachable), connectors/common/.../publish/KafkaPublisher.java, compose.yaml, NOTES.md "Restarts, replays"'
+
+  - slug: kafka-not-persistent
+    topic: failure
+    kind: procedure
+    prompt: Your first restart tests all passed but Kafka was not actually persistent. How did that happen and how was it found?
+    claim: >-
+      compose mounted a kafka-data volume at /var/lib/kafka/data but never set KAFKA_LOG_DIRS, so the broker wrote
+      inside the container. Every drill used stop and start, which keeps the container's files, so all of them passed,
+      and the AI's own review reported "every Kafka drill passed". The independent review found it by recreating the
+      container. KAFKA_LOG_DIRS is now set to the volume. The lesson is to test a durability claim by recreating the
+      container, and to check that the volume fills up.
+    refs: 'compose.yaml (KAFKA_LOG_DIRS), AI-PITFALLS.md, NOTES.md "AI pitfalls"'
+
+  - slug: duplicate-fills
+    topic: failure
+    kind: mechanism
+    prompt: The same fill arrives twice, from a replay or from two connectors. What happens?
+    claim: >-
+      The fill table's primary key is (venue, account, fill_id), where the fill id is the tid, and the insert ignores
+      conflicts, so it is stored once. Positions are computed from the stored fills, not by adding up batches, so a
+      duplicate cannot be double counted. Two connectors on one wallet key to the same partition; when both were
+      stopped for 10 minutes and restarted, both resumed from the watermark, every fill was published twice and stored
+      once, and core keeps the later watermark.
+    refs: 'core/.../store/JdbiFillStore.java, db/migration/V1__schema.sql, compose.two-connectors.yaml, NOTES.md'
+
+  - slug: stuck-record
+    topic: failure
+    kind: mechanism
+    prompt: One record can never be stored. What does core do, and how far does the damage spread?
+    claim: >-
+      The batch throws, the loop records the failure with the partition and offset (for example fills-3@0), rewinds
+      every assigned partition to its committed offset and retries every 5 seconds, never skipping the record. That topic
+      stops, because one consumer polls all six partitions and a failed batch rewinds all of them, while the other
+      topics, the API and the charts carry on. /health returns 503 naming the record. To move past one that can never
+      be stored you reset the offset on that partition. Pausing only that partition and quarantining the record was cut
+      for time.
+    refs: 'core/.../ingest/KafkaIngestLoop.java (attemptNextBatch, rewindIfNeeded, recordFailure), NOTES.md "What you cut" item 3'
+
+  - slug: core-crash
+    topic: failure
+    kind: mechanism
+    prompt: Core crashes after storing a batch's fills but before recomputing positions. What state are you left in?
+    claim: >-
+      The offsets are committed only after the whole batch is handled, so the batch is delivered again. The fill
+      inserts do nothing the second time, but every batch recomputes its markets from the earliest fill in it whether or
+      not any fill was new, so the positions are repaired. The first version recomputed only from the earliest new fill,
+      so redelivery found nothing new and positions stayed stale for good, and its own tests encoded that bug. A full
+      replay of every topic from the earliest offset left fill, position_point, position_opening and gap identical.
+    refs: 'core/.../service/ReconstructingFillIngest.java, AI-PITFALLS.md "Fill ingest was not crash-safe", NOTES.md "Restarts, replays"'
+
+  - slug: postgres-down
+    topic: failure
+    kind: mechanism
+    prompt: Postgres goes down. What happens?
+    claim: >-
+      /health returns 503 within about 3 seconds, the database connection timeout, and API requests fail fast with
+      503. The ingest loops' batches fail, offsets are not committed, and they retry every 5 seconds, so nothing is
+      lost. Ingest resumed 11 seconds after Postgres returned. The Kafka offsets and the Postgres rows are in different
+      stores, which is why the order is write first, commit offset second.
+    refs: 'core/.../service/DatabaseAndIngestHealthCheck.java, ingest/KafkaIngestLoop.java, tracker.env, NOTES.md "Restarts, replays"'
+
+  - slug: connector-restart
+    topic: failure
+    kind: mechanism
+    prompt: The connector restarts. How does it know where to resume, given it keeps no state?
+    claim: >-
+      At startup KafkaTopicCheckpointReader finds the latest FillsWatermark for the account on the fills topic. It works
+      out which partition the key hashes to, using Kafka's own murmur2 partitioning, then reads backwards in steps of
+      2,000 records until it finds one. That checkpoint seeds the watermark and the backfill resumes from it. In the live
+      run it backfilled 84 fills and was following the stream 6 seconds after starting. If the topic holds no
+      watermark for the account, it backfills from the epoch.
+    refs: 'connectors/common/.../completeness/KafkaTopicCheckpointReader.java, hyperliquid/Main.java, NOTES.md'
+
+  - slug: late-fill
+    topic: failure
+    kind: mechanism
+    prompt: A fill arrives late, with an exchange time well in the past. What changes?
+    claim: >-
+      It is stored with its original exchange time and a new ingested_at. Its market is recomputed from that
+      millisecond onwards (rebuilt, with a new opening, if it is before the opening) and the gaps are checked again, so a
+      gap it explains disappears. Drift is computed when read, so reconciliation history changes after the fact and a past
+      break can become a match, and API answers for times after the fill change. A correction that reuses the fill id is
+      dropped as a duplicate.
+    refs: 'core/.../service/ReconstructingFillIngest.java, NOTES.md "Design questions" 5'
+
+  - slug: backfill-health
+    topic: failure
+    kind: procedure
+    prompt: During the first cold backfill the connector reported unhealthy. Why, and what did you change?
+    claim: >-
+      The AI counted each backfill page as a sign of life, but the rate limiter sleeps about 52 seconds between pages,
+      longer than the 30 second liveness timeout, so the first live cold start failed two health checks. The fix was to
+      sleep in slices that report liveness (HeartbeatSleeper), so waiting on the limit still counts as alive.
+    refs: 'connectors/common/.../liveness/HeartbeatSleeper.java, AI-PITFALLS.md "The connector went unhealthy during backfill"'
+
+  - slug: storage-lost
+    topic: failure
+    kind: mechanism
+    prompt: You lose the Postgres volume, or you lose Kafka. What can you get back?
+    claim: >-
+      If Postgres is lost and Kafka is kept, a replay rebuilds everything: stop core, reset each consumer group to the
+      earliest offset and start it again, and fill, position_point, position_opening and gap were identical afterwards. Kafka keeps 30
+      days. If Kafka is lost, the watermark goes with it, and only what the API's window still holds can be backfilled;
+      the exchange keeps no past account state, so the old snapshots are gone. Offsets and rows live in different stores.
+    refs: 'NOTES.md "Restarts, replays" and "Limitations", kafka/create-topics.sh'
+
+  - slug: twelve-hours-down
+    topic: failure
+    kind: mechanism
+    prompt: The whole system is down for twelve hours. What do you lose?
+    claim: >-
+      If only core was down, Kafka holds 30 days, so core reads the backlog from its offsets and loses nothing.
+      Otherwise the connector backfills from its watermark, but the API held only 4 to 19 hours of this wallet on the
+      days observed, so the oldest part of the outage can be lost for good. For a market that traded before and after,
+      the chain records a gap of the lost net size and the series is INCOMPLETE. Lost fills that net to zero leave no gap
+      but their fees and realised PnL are missing. A market opened and closed in the outage does not appear. There is no
+      reported series for it.
+    refs: 'NOTES.md "Design questions" 1'
+
+  # ---- why this choice and not X --------------------------------------------------------------
+  - slug: why-kafka
+    topic: why
+    kind: tradeoff
+    prompt: Why put Kafka between the connector and core instead of writing straight to Postgres?
+    claim: >-
+      With Kafka between them, core can be down and read the backlog from its offsets afterwards (30 days of retention),
+      and a replay of the topics rebuilds every derived table. The events are venue-neutral, so another connector only
+      has to publish the same records, and several connectors can follow one wallet. The watermark rides on the same
+      topic as the fills it covers. The cost is two stores, offsets in Kafka and rows in Postgres, so delivery is
+      at-least-once and the writes have to be idempotent.
+    refs: 'NOTES.md "Architecture", "Kafka", "Restarts, replays"'
+
+  - slug: why-key
+    topic: why
+    kind: tradeoff
+    prompt: Why is the fills topic keyed by venue and account? What ordering does that give you?
+    claim: >-
+      The key is venue|account for fills and watermarks, so one wallet's fills and its watermarks land on one
+      partition, and a watermark follows the fills it covers. Two connectors on one wallet share that partition too.
+      The partitioner hashes keys onto a fixed number of partitions, so wallets share partitions; one wallet per
+      partition is not true. Kafka orders only within a partition, and nothing relies on the order of one instrument's
+      fills. The ordering that mattered was the watermark arriving after its fills, which is why both are on one topic.
+      account-states and cash-flows add the margin account to the key.
+    refs: 'events/.../Keys.java, FillsTopicEvent.java, AI-PITFALLS.md "Partitions and keys presented as settled"'
+
+  - slug: why-six-partitions
+    topic: why
+    kind: tradeoff
+    prompt: Why six partitions? Could you change it later?
+    claim: >-
+      Honestly it was picked without much discussion, and the notes say so. It is one tunable, KAFKA_TOPIC_PARTITIONS,
+      and the topic-setup script refuses to run if an existing topic has a different count, because changing it remaps
+      keys and breaks per-wallet ordering, so changing it means recreating the topic deliberately. With one consumer
+      polling every partition, a stuck record holds its whole topic.
+    refs: 'kafka/create-topics.sh, tracker.env, AI-PITFALLS.md, NOTES.md "100 wallets across 20 venues"'
+
+  - slug: why-postgres
+    topic: why
+    kind: tradeoff
+    prompt: Why Postgres for the store?
+    claim: >-
+      What the design uses from it: numeric for exact sizes and prices and timestamptz for times; primary keys that make
+      inserts idempotent; transactions so a market's points, opening and gaps are replaced together; advisory locks to
+      serialise one market's rebuild across instances; and SQL for the at-time query and for the reported against
+      reconstructed join (a lateral subquery). Rows are inserted once and never changed for raw tables, and derived tables
+      can be rebuilt from them.
+    refs: 'core/.../store/*.java, db/migration/V1__schema.sql, NOTES.md "Data model"'
+
+  - slug: why-decimal
+    topic: why
+    kind: fact
+    prompt: Why numeric and BigDecimal, and why round positions to five decimal places?
+    claim: >-
+      Sizes are compared for exact equality along the chain, so floating point would invent gaps. Hyperliquid's WLD
+      positions carry float noise, and exact comparison gave 48 false gaps over the full window, although the sample
+      checked first looked fine. The mapper therefore rounds a reported size to 5 decimal places (half-even) when it has
+      more.
+    refs: 'connectors/hyperliquid/.../HyperliquidMapper.java (position, MAX_SIZE_DECIMALS), AI-PITFALLS.md "The chain held for all 1,985 links"'
+
+  - slug: why-recompute-earliest
+    topic: why
+    kind: tradeoff
+    prompt: Why does every batch recompute its markets from the batch's earliest fill rather than just from the new fills?
+    claim: >-
+      Because a crash between storing fills and recomputing would otherwise leave positions stale for good: on
+      redelivery nothing is new. Recomputing from the earliest fill in the batch, new or not, makes a redelivered batch
+      repair the market, and makes the result independent of how fills are split into batches. The cost is time: on a
+      market with 17,000 fills it takes seconds.
+    refs: 'core/.../service/ReconstructingFillIngest.java, NOTES.md "Limitations", AI-PITFALLS.md'
+
+  - slug: why-watermark-margin
+    topic: why
+    kind: tradeoff
+    prompt: Why T minus 1 microsecond on the live stream, and a fixed 5 second margin after a backfill?
+    claim: >-
+      One millisecond's fills can span several messages, so after seeing a fill at T the connector cannot yet claim T is
+      complete; T minus 1 microsecond is just before it. After a backfill the stream was already open, and REST may lag
+      the stream or the clocks differ, so the watermark is the last request's time minus a margin
+      (HYPERLIQUID_BACKFILL_MARGIN, 5 seconds). The AI proposed min(requestedAt, latest exchange time) instead, which on
+      a quiet wallet never closes the gap and stalls until a reconnect, so a fixed margin was used.
+    refs: 'connectors/common/.../completeness/StreamCompletenessTracker.java, AI-PITFALLS.md "A watermark fix that would stall"'
+
+  - slug: why-at-least-once
+    topic: why
+    kind: tradeoff
+    prompt: Why at-least-once with idempotent writes rather than exactly-once?
+    claim: >-
+      The offsets live in Kafka and the rows in Postgres, so they cannot be committed in one transaction. Committing
+      the offset after the rows are written means a crash repeats a batch rather than losing it, and the keyed inserts
+      make the repeat harmless. The alternative named in the notes is to commit the consumer offsets in the same
+      transaction as the rows, which would keep a promoted standby consistent with where it resumes. It is not built.
+    refs: 'core/.../ingest/KafkaIngestLoop.java, NOTES.md "Live-live in two datacentres"'
+
+  - slug: why-read-time-drift
+    topic: why
+    kind: tradeoff
+    prompt: Why is drift computed at read time instead of stored?
+    claim: >-
+      Drift depends on the reconstruction, the snapshots and the watermark, all of which can change when a late fill or
+      a new watermark arrives. A stored value would go stale. Computing it on read means a recovered fill corrects it
+      and the answer always reflects the current data. The consequence is that the history of reconciliation changes
+      after the fact, and the system cannot say what it believed yesterday.
+    refs: 'NOTES.md "Positions from fills", "A late fill"'
+
+  - slug: why-no-grafana
+    topic: why
+    kind: tradeoff
+    prompt: Why did you serve your own charts page instead of using Grafana?
+    claim: >-
+      Drift status (match, pending, break) and the residual are computed in Java from the watermark and the stored
+      data, not stored as columns, so Grafana on Postgres would not show them without duplicating the logic. The charts
+      are a static page served by core with uPlot and no build step, polling every 5 seconds. A monitoring console built
+      earlier had grown to 53 files and 1,710 lines, as big as core, so it was removed.
+    refs: 'NOTES.md "Charts", AI-PITFALLS.md "Oversized tooling"'
+
+  - slug: why-perp-by-name
+    topic: why
+    kind: tradeoff
+    prompt: How do you decide a fill is a perp, and what is wrong with that approach?
+    claim: >-
+      By the form of the coin name, since the docs give no rule: letters and digits (BTC) or a builder-dex prefix
+      (xyz:TSLA) are perps, @107 or PURR/USDC are spot, and #717030 is an outcome coin; spot and outcome fills are
+      dropped, and any other form is dropped with a warning once. A perp listed under a new naming form would be dropped
+      until the pattern is updated, and the position check would show a mismatch. The robust check is membership in the
+      perp universe from allPerpMetas, refreshed when an unknown coin appears. Classifying by the fill's dir was
+      rejected because a spot fill had dir "Spot Dust Conversion".
+    refs: 'connectors/hyperliquid/.../HyperliquidMapper.java, NOTES.md "Limitations", AI-PITFALLS.md'
+
+  - slug: why-tid
+    topic: why
+    kind: fact
+    prompt: Why is a fill's identity its tid and not the transaction hash?
+    claim: >-
+      The transaction hash is not unique: one taker order fills many makers, and each is a separate fill under the same
+      hash. The tid identifies a fill, so fill_id is the tid. The tid is not ordered within a millisecond, which is why
+      the chain logic never sorts by it.
+    refs: 'NOTES.md "Data model", connectors/hyperliquid/.../HyperliquidMapper.java (fill)'
+
+  # ---- limitations he would be challenged on --------------------------------------------------
+  - slug: limit-unknown-positions
+    topic: limits
+    kind: principle
+    prompt: Most open positions in your system are UNKNOWN. Why, and what would fix it?
+    claim: >-
+      A market opened before the fill window and not traded since has no fills, so it has no opening (39 of 55 markets
+      unknown on 12 December). The first item on the cut list is the fix: take openings for those markets from the
+      hourly szi in userFunding, which was checked live (every open position has an entry and it matches). It was cut
+      because it is a second source of openings, needs its own rule for lining an hourly szi up with the fills around it,
+      and needs a field saying where an opening came from.
+    refs: 'NOTES.md "Limitations you found", "What you cut" item 1'
+
+  - slug: limit-fill-window
+    topic: limits
+    kind: fact
+    prompt: How far back does the exchange let you read fills, and how does that shape the backfill?
+    claim: >-
+      It is not a documented constant. The docs say userFillsByTime returns at most 2,000 fills per response and only
+      the 10,000 most recent, but paging returned 16,555 fills on 8 December (8.5 hours) and about 16,500 on 11 December
+      (3.9 hours); on 12 December core stored 13,624 perp fills covering 19 hours. Since the window is a count of fills
+      and not a time span, a backfill starting at "now minus 24 hours" would silently stop short on a quiet wallet, so it
+      starts at the epoch.
+    refs: 'NOTES.md "Limitations you found", AI-PITFALLS.md "The backfill started at now - 24h", tracker.env'
+
+  - slug: limit-big-millisecond
+    topic: limits
+    kind: principle
+    prompt: What breaks if a single millisecond has a very large number of fills?
+    claim: >-
+      Paging continues from a page's latest timestamp, so a millisecond with more than 2,000 fills would lose the rest.
+      Movement inside a millisecond is not kept at all, only the position at its end, so peak exposure is understated.
+      A correction that reuses a fill id is dropped as a duplicate.
+    refs: 'NOTES.md "Limitations you found", connectors/hyperliquid/.../PagingBackfiller.java'
+
+  - slug: limit-net-zero
+    topic: limits
+    kind: principle
+    prompt: Which lost fills does your gap detector not catch?
+    claim: >-
+      Lost fills that net to zero leave the chain intact, so no gap is recorded. The position is right but their fees and
+      realised PnL are missing, and the chain says nothing about fees or PnL. A market opened and closed entirely inside
+      the lost period never appears. The watermark is no help either, as a fill the WebSocket omits without disconnecting
+      would not stop it. The residual is the check that would show missing fees or PnL.
+    refs: 'NOTES.md "Positions from fills", "The fills watermark"'
+
+  - slug: limit-evidence
+    topic: limits
+    kind: principle
+    prompt: How do you prove the positions are correct?
+    claim: >-
+      You cannot prove it, only gather evidence, per position and continuously, of different strengths. A recent
+      watermark shows protocol completeness, but a fill the venue never sent would not break it. No gap since the
+      opening shows chain consistency, but misses losses that net to zero. Snapshot agreement before the watermark
+      compares two numbers that both come from the venue, and confirms size, not fees or PnL. The residual near zero and
+      explained does cover fees and PnL. Missing: independent verification such as re-reading REST on a schedule,
+      alerts on breaks and stale data, and provenance of each opening.
+    refs: 'NOTES.md "Design questions" 4'
+
+  - slug: limit-residual
+    topic: limits
+    kind: principle
+    prompt: How confident are you in your explanation of the residual?
+    claim: >-
+      It is a hypothesis, not a proven cause. Partly closing fills seem to leave a residual equal to the closed size times a
+      constant, because the exchange appears to compute closedPnl from the reported entryPx rounded to about six
+      significant figures while cash moves by the unrounded cost basis. It fits two 11 December runs, analysed with scripts
+      outside the repository on data now outside the API's window, so it cannot be reproduced from the repo. main's fitted
+      constants each came from a single interval, so that fit shows consistency, not a test. The AI's three earlier guesses
+      were all wrong.
+    refs: 'NOTES.md "Where the residual comes from", AI-PITFALLS.md "Three guesses at the residual"'
+
+  - slug: limit-funding-ledger
+    topic: limits
+    kind: principle
+    prompt: What isn't checked for completeness in the cash flows?
+    claim: >-
+      REST funding entries all have the hash 0x000...0, so funding is keyed on (time, coin), and nothing checks funding for
+      completeness; a missed payment would show only in the residual. Ledger types other than deposit, withdraw, send,
+      account-class transfer and vault deposit are logged and skipped, for example subAccountTransfer, which was seen live
+      on other wallets and moves USDC in the main margin account. Liquidations are among the unmapped types.
+    refs: 'connectors/hyperliquid/.../HyperliquidMapper.java (ledgerUpdate), NOTES.md "Limitations you found"'
+
+  - slug: limit-watermark-only-fills
+    topic: limits
+    kind: principle
+    prompt: What is the practical effect of only fills moving the watermark?
+    claim: >-
+      Only fills advance the watermark, so a snapshot that arrives after the last fill stays pending until the next fill
+      moves the watermark past it. A drift shown as pending on a quiet market therefore does not by itself mean a fill is
+      in transit.
+    refs: 'NOTES.md "Limitations you found", core/.../service/WatermarkDriftClassifier.java'
+
+  - slug: ai-mistakes
+    topic: limits
+    kind: principle
+    prompt: Name the most serious mistakes the AI made in this project and how each was found.
+    claim: >-
+      Kafka was not persistent (no KAFKA_LOG_DIRS), found by recreating the container in the independent review. Fill
+      ingest was not crash-safe because it recomputed only from the earliest new fill, found while explaining the ingest
+      loop. Openings were inferred backwards, so a hidden missing fill mislabelled a prefix RECONSTRUCTED, found in the
+      second independent review, and four tests asserted the wrong behaviour. The gap detector was measured as a function
+      but not as wired (per batch it lost its anchor), found when the code was reviewed. The backfill started at now minus
+      24 hours, found by the candidate. All five are fixed.
+    refs: 'NOTES.md "AI pitfalls", AI-PITFALLS.md'
+
+  - slug: ai-tests-lesson
+    topic: limits
+    kind: principle
+    prompt: The AI wrote the code and the tests. What does that mean for how much you trust the tests?
+    claim: >-
+      A test written by the code's author encodes the author's assumption. Four tests asserted the backwards-projected
+      opening, so they passed while the behaviour was wrong. The ingest tests encoded the crash bug, and the gap tests
+      first compared against the code's own running total. Tests that gave every case to one batch hid a batch-boundary
+      bug, so tests now shuffle one history into many batchings. A second model reviewed the code and notes twice without
+      the conversation, and the candidate read, probed and broke it against the live venue.
+    refs: 'AI-PITFALLS.md "Would have lost data or given wrong positions", NOTES.md "AI pitfalls"'
+
+  # ---- how would this extend to the team's world ----------------------------------------------
+  - slug: extend-many-venues
+    topic: extend
+    kind: tradeoff
+    prompt: How does this extend to 100 wallets across 20 venues? What survives and what does not?
+    claim: >-
+      Survives: the venue-neutral events, keys and topics, keyed idempotent writes, the schema keyed by venue and
+      account, the two connector interfaces (VenueStream and Backfiller), per-account watermarks, the per-market lock
+      and reconciliation per margin account. Does not: one wallet per connector process (Hyperliquid allows 10
+      WebSocket users and 1,200 weight a minute per IP, so a pool of IPs and a scheduler are needed); gap detection and
+      openings, which need positionBefore, so most venues need snapshot anchors and sequence checks; finding the startup
+      watermark by scanning a partition, which belongs in a compacted topic; and six partitions with a stuck record
+      holding its whole topic.
+    refs: 'NOTES.md "Design questions" 3'
+
+  - slug: extend-drop-copy
+    topic: extend
+    kind: tradeoff
+    prompt: Your venue gave each fill a startPosition. Exchange drop-copy feeds usually don't. How would the design cope?
+    claim: >-
+      What exists: core reads the field as the event's optional positionBefore, so a venue without it never anchors and
+      its positions are UNKNOWN rather than wrong. What I would add: the notes name the method for venues without it, a
+      snapshot at a known sequence number plus the fills after it, with completeness from the feed's sequence numbers
+      (a missing number is a gap). The venue-neutral Fill, the connector interfaces, the watermark and the per-market
+      lock would stay; the anchor and gap detector would be per-venue implementations.
+    refs: 'NOTES.md "Positions from fills", events/.../Fill.java, core/.../service/GapDetector.java'
+
+  - slug: extend-liquidation-risk
+    topic: extend
+    kind: tradeoff
+    prompt: Middle office cares about account-level liquidation risk. What does the system have today and what would you add?
+    claim: >-
+      What exists: reconstructed positions per market, the exchange's reported positions with entry price and unrealised
+      PnL, account value per margin account, and the residual. It does not capture margin or liquidation-price fields,
+      and liquidation ledger entries are one of the unmapped types that would show up in the residual. What I would add:
+      take the margin fields the venue reports in the account snapshots, store them in the account-state record, derive
+      distance to liquidation per margin account on read, and alert on it, since alerts on breaks and stale data are
+      already listed as missing.
+    refs: 'events/.../AccountState.java, ReportedPosition.java, NOTES.md "Reconciliation", "Proving positions are correct"'
+
+  - slug: extend-collateral
+    topic: extend
+    kind: tradeoff
+    prompt: How would you track collateral across margin accounts, or across venues?
+    claim: >-
+      What exists: account_state holds the account value per margin account (main and each HIP-3 dex such as xyz) at
+      each snapshot, and cash_flow holds funding and transfers (deposit, withdraw, send, class transfer, vault deposit)
+      with a margin account on each, and the residual reconciles the two. So the collateral movement between margin
+      accounts is already modelled as transfers. What I would add: the same shape per venue, then a view across venues,
+      with transfers between venues matched on both sides. The unmapped ledger types are the gap to close first.
+    refs: 'db/migration/V1__schema.sql, core/.../service/ComponentAccountValueReconciler.java, HyperliquidMapper.java (ledgerUpdate)'
+
+  - slug: extend-bursts
+    topic: extend
+    kind: tradeoff
+    prompt: A few thousand trades a minute, in bursts. What breaks first?
+    claim: >-
+      What I measured: every batch recomputes its markets from its earliest fill, which takes seconds at 17,000 fills, so
+      the cost grows with a market's history; ingest has one consumer per topic polling all six partitions up to 2,000
+      records, and a stuck record holds the whole topic. What I would change: make the recompute cheaper than from the
+      batch's earliest fill, run several core instances in one consumer group (the advisory lock already stops two
+      instances interleaving one market), raise the partition count deliberately by recreating the topic, and pause only
+      a failing partition.
+    refs: 'NOTES.md "Limitations you found", core/.../ingest/KafkaIngestLoop.java, tracker.env'
+
+  - slug: extend-alerting
+    topic: extend
+    kind: tradeoff
+    prompt: Their team uses Telegram alerts and Grafana. How would you wire this in?
+    claim: >-
+      What exists: /health says which ingest loop is failing, down to the partition@offset of a record that cannot be
+      stored, and the drift status (match, pending, break) and the watermark are computed in core. Alerts on breaks and
+      stale data are listed as missing. What I would add: export drift status counts, watermark age and ingest status as
+      metrics for Grafana, and send a Telegram message on a break, a stale watermark or a failing ingest loop. Drift is
+      computed in Java, so the status has to come from core, not from Postgres columns.
+    refs: 'core/.../service/DatabaseAndIngestHealthCheck.java, model/IngestStatus.java, NOTES.md "Health", "Proving positions are correct"'
+
+  - slug: extend-timescale
+    topic: extend
+    kind: tradeoff
+    prompt: Would TimescaleDB help here?
+    claim: >-
+      The raw fill, account_state and position_point tables are append-mostly time series keyed by time, and the main
+      queries are range scans and "latest at or before T", so a hypertable on the time column and downsampled series for
+      the chart's stepMillis are natural candidates. It would not change the correctness design: the idempotent keys,
+      the per-market advisory lock and the rewrite of derived rows would still be needed. I have not built or measured it.
+    refs: 'db/migration/V1__schema.sql, core/.../store/JdbiPositionStore.java, NOTES.md'
+
+  - slug: extend-asof
+    topic: extend
+    kind: tradeoff
+    prompt: Can the system tell me what it believed yesterday about the position at some time T?
+    claim: >-
+      No: it answers what the position was at T, not what was believed at T yesterday, because position_point,
+      position_opening and gap are rewritten in place. But the inputs are insert-only and every fill carries ingested_at,
+      so the position as believed at D is a replay of the fills with ingested_at up to D. Drift as of D also needs the
+      snapshots filtered by when they were stored (only the connector's observed_at exists) and the watermark as of D,
+      which is a single overwritten row. Corrections would have to be kept as superseding rows, and recorded_from and
+      recorded_to on derived rows would turn the replay into a lookup. Not built.
+    refs: 'NOTES.md "Design questions" 5'
+
+  - slug: extend-two-sites
+    topic: extend
+    kind: tradeoff
+    prompt: How would you run this live-live across two datacentres?
+    claim: >-
+      One connector per site is easy, since two already publish the same fills safely. The hard part is that "losing
+      either site loses nothing" and "either site keeps writing alone" cannot both hold, because a partition looks like
+      the other site failing. For zero loss, one Kafka cluster stretched over both sites with acks=all and rack-aware
+      placement; min.insync.replicas counts replicas, not sites, so replication factor 4 needs it at 3, and losing a site
+      stops producers until an operator lowers it. A third-site KRaft voter decides which side carries on. Postgres gets a
+      synchronous standby, which blocks commits when unreachable. MirrorMaker 2 keeps both writable but loses the last
+      seconds.
+    refs: 'NOTES.md "Design questions" 2'
+
+  - slug: extend-compose-hetzner
+    topic: extend
+    kind: tradeoff
+    prompt: Your stack is Docker Compose on a single machine. What would you change to run it on their Hetzner VMs?
+    claim: >-
+      What the compose file has today: Postgres 17, a single-node KRaft Kafka with replication factor 1, healthchecks,
+      restart unless-stopped, config in tracker.env and the database password in the compose file as tracker. So I would
+      set the Kafka replication factor and min in-sync replicas above 1 (which needs more brokers), back up and replicate
+      Postgres, move credentials out of the compose file, and point the healthchecks at alerting. Any of that is a change
+      to the file, not to the application, which takes its settings from the environment.
+    refs: 'compose.yaml, tracker.env, kafka/create-topics.sh'

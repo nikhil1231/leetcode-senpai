@@ -18,7 +18,7 @@ import time
 
 import httpx
 
-from .. import config, llm
+from .. import config, fasanara, llm
 from ..knowledge_base import api as kb_api, catalog as kcat, model as kmodel
 from . import assess, cards, context, telegram
 
@@ -116,11 +116,14 @@ class Bot:
                 return
         if self.state['paused']:
             return
-        eased = self.eased()
+        eased, focus = self.eased(), self.focus()
         if eased != bool(self.state.get('eased')):
             self.state.update(eased=eased, next_at=None)   # re-space the day at the new pace
             if eased:
                 self.say(cards.EASED_TEXT)
+            self.save()
+        if focus != bool(self.state.get('focus')):
+            self.state.update(focus=focus, next_at=None)   # the Fasanara focus changes the pace
             self.save()
         local = dt.datetime.fromtimestamp(now, self.tz())
         if self.state['next_at'] is None:
@@ -155,7 +158,7 @@ class Bot:
 
     def bedtime(self, now):
         """Once a day after DRIP_BEDTIME: if you missed anything today, a link to go over it."""
-        if not config.DRIP_BEDTIME or self.state['paused'] or self.state.get('bedtime_day') == self.state['day']:
+        if not config.DRIP_BEDTIME or self.state['paused'] or self.focus() or self.state.get('bedtime_day') == self.state['day']:
             return
         start, _ = cards.window(config.DRIP_BEDTIME + '-23:59')
         local = dt.datetime.fromtimestamp(now, self.tz())
@@ -215,8 +218,13 @@ class Bot:
         except Exception:
             log.warning('Drip could not answer a tap', exc_info=True)
 
+    def focus(self):
+        return fasanara.focused(self.store.get_settings())
+
     def usual_per_day(self):
-        return cards.clamp_per_day(self.state.get('per_day') or config.DRIP_PER_DAY)
+        """The questions a day you asked for; with the Fasanara focus on, `fasanara.PACE` times that."""
+        n = cards.clamp_per_day(self.state.get('per_day') or config.DRIP_PER_DAY)
+        return n * fasanara.PACE if self.focus() else n
 
     def per_day(self):
         """Today's pace: the usual one, lighter after a poor night, and one a day while cards go unanswered."""
@@ -285,7 +293,7 @@ class Bot:
                 self.say(cards.frequency_text(self.usual_per_day(), config.DRIP_WINDOW, current=True))
             else:
                 self.state.update(per_day=n, next_at=None)
-                self.say(cards.frequency_text(n, config.DRIP_WINDOW))
+                self.say(cards.frequency_text(self.usual_per_day(), config.DRIP_WINDOW))
         elif cmd == '/stats':
             c, _, states, seen, mis = kb_api.evidence(self.store, now)
             summary = kmodel.summary(c, states, seen, mis, now)
@@ -358,6 +366,8 @@ class Bot:
 
     # ---- cards --------------------------------------------------------------------------
     def point(self, c):
+        if fasanara.is_point(c['point']):
+            return fasanara.point(c['point'])
         pid = kcat.canonical(kcat.CATALOG, c['point'])
         return kcat.CATALOG['points'].get(pid) if pid else None
 
@@ -386,8 +396,26 @@ class Bot:
             self.save()
             return {'sent': True, 'reason': 'ok', 'point': c['point']}
 
+    def send_fasanara(self, now):
+        """A question from the take-home bank. Marked like any other, but nothing goes into the knowledge base."""
+        asked = self.state.setdefault('fasanara', {})
+        point = fasanara.pick(asked, self.rng)
+        self.state['n'] += 1
+        n = self.state['n']
+        c = {'n': n, 'point': point['id'], 'reason': 'fasanara', 'text': cards.card_text(point, context=point['subtopic']),
+             'sent_at': now, 'status': 'pending', 'app': None, 'ask': point['prompt']}
+        msg = self.say(c['text'], self.card_buttons(c))
+        c['message_id'] = (msg or {}).get('message_id')
+        self.put_card(c)
+        asked[point['slug']] = now
+        self.state.update(pending=n, sent=self.state['sent'] + 1)
+        self.save()
+        return c
+
     def send_card(self, now, app=None):
         self.roll_day(now)
+        if self.focus():
+            return self.send_fasanara(now)
         cat, evs, states, seen, mis = kb_api.evidence(self.store, now)
         mis = [m for m in mis if not kb_api.parked(m, now)]   # resting gaps are not asked about
         known = cards.met(evs, SOURCE)
@@ -439,7 +467,8 @@ class Bot:
             return self.button(f'reveal:{c["n"]}')
         verdict, clean = grade['verdict'], grade['verdict'] == 'right'
         self.record(c, point, clean, cards.depth(point), text[:500], now, partial=verdict == 'partly')
-        assess.consequences(self.store, SOURCE, f'card-{c["n"]}', point, grade, text, now, 'on Telegram')
+        if not fasanara.is_point(point['id']):
+            assess.consequences(self.store, SOURCE, f'card-{c["n"]}', point, grade, text, now, 'on Telegram')
         c.update(status='answered', answer=text[:2000], verdict=verdict, feedback=grade['feedback'], answered_at=now)
         self.put_card(c)
         self.state.update(pending=None, right=self.state['right'] + clean)
@@ -466,9 +495,10 @@ class Bot:
         self.say(cards.chat_text(point, reply))
 
     def record(self, c, point, clean, depth, note, now, partial=False):
-        kb_api.write_events(self.store, SOURCE, [{'key': f'card-{c["n"]}', 'points': [point['id']], 'clean': clean,
-                                                  'partial': partial and not clean, 'depth': depth, 'strength': 'soft',
-                                                  'note': note, 'ref': f'card-{c["n"]}'}], now)
+        if not fasanara.is_point(point['id']):
+            kb_api.write_events(self.store, SOURCE, [{'key': f'card-{c["n"]}', 'points': [point['id']], 'clean': clean,
+                                                      'partial': partial and not clean, 'depth': depth, 'strength': 'soft',
+                                                      'note': note, 'ref': f'card-{c["n"]}'}], now)
         self.state['answered'] += 1
         if self.state['pending'] == c['n']:
             self.state['pending'] = None
@@ -476,7 +506,8 @@ class Bot:
 
     def close(self, c, status, now):
         """A card nobody answered: it was still shown, so it counts as an exposure."""
-        kb_api.write_events(self.store, SOURCE, [{'key': f'card-{c["n"]}-shown', 'kind': 'exposure', 'points': [c['point']]}], now)
+        if not fasanara.is_point(c['point']):
+            kb_api.write_events(self.store, SOURCE, [{'key': f'card-{c["n"]}-shown', 'kind': 'exposure', 'points': [c['point']]}], now)
         c.update(status=status, closed_at=now)
         self.put_card(c)
         if c.get('gap'):   # ignored twice: the gap rests for a week, and the weekly brief hands it to the tutor

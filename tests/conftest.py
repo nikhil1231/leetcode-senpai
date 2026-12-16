@@ -17,6 +17,13 @@ def _no_polite_delay(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fasanara_focus_off(monkeypatch):
+    """The focus is on by default in the app; tests of everything else start without it."""
+    from server import config
+    monkeypatch.setitem(config.DEFAULT_SETTINGS, "fasanara_focus", False)
+
+
+@pytest.fixture(autouse=True)
 def _no_fsrs_fuzz(monkeypatch):
     """FSRS fuzzes intervals by design, so two identical advances land on
     different dates. Off in tests, so they can say what a card should do."""

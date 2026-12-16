@@ -26,6 +26,14 @@ submissions — no browser extension.
   score trend; weekly goals, daily XP, mastery moments.
 - **FSRS** scheduler (swappable back to SM-2 via `SCHEDULER=sm2`).
 
+## Fasanara focus
+
+One switch (Settings > Senpai, `fasanara_focus`, on by default until the final round on 21 Dec 2026). On: Codi asks only
+questions from `server/fasanara_bank.yaml` (model answers checked against the take-home submission, marked like any
+other card, nothing recorded in the knowledge base) at twice the usual pace within the usual hours, and the wallpaper
+makes and shows only posters of that bank. Off: system design questions and the earlier posters return; nothing is
+deleted. No automatic switch-off. Code: `server/fasanara.py`.
+
 ## Senpai (learning planner and teacher)
 
 **Senpai** owns learning evidence, curriculum sequencing, practice sessions, teaching interventions and

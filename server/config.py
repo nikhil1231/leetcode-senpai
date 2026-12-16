@@ -190,6 +190,7 @@ DEFAULT_SETTINGS = {
     "senpai_min_evidence_weeks": 2,
     "daily_coach_enabled": True,
     "daily_coach_timezone": "UTC",
+    "fasanara_focus": True,   # Codi and the wallpaper only about the Fasanara take-home; on at deploy, Nikhil switches it off
     "daily_coach_time": "00:05",
     "username": "kunde",
     "poll_interval_seconds": 20,

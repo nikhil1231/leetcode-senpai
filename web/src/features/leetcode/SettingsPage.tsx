@@ -37,7 +37,7 @@ function SettingsForm({ c }: { c: Any }) {
   const refresh = () => qc.invalidateQueries();
   const [s, setS] = useState<Any>({
     target_job: c.target_job || "", senpai_charter: c.senpai_charter || "", senpai_weekly_minutes: c.senpai_weekly_minutes, senpai_session_minutes: c.senpai_session_minutes,
-    senpai_mode: c.senpai_mode, senpai_depth: c.senpai_depth, senpai_focus_note: c.senpai_focus_note || "", daily_coach_enabled: !!c.daily_coach_enabled,
+    senpai_mode: c.senpai_mode, senpai_depth: c.senpai_depth, senpai_focus_note: c.senpai_focus_note || "", daily_coach_enabled: !!c.daily_coach_enabled, fasanara_focus: !!c.fasanara_focus,
     daily_coach_timezone: c.daily_coach_timezone || "UTC", daily_coach_time: c.daily_coach_time || "00:05", senpai_weekly_day: +c.senpai_weekly_day,
     senpai_learning_rate: c.senpai_learning_rate, senpai_max_weekly_shift: c.senpai_max_weekly_shift, senpai_max_focus: c.senpai_max_focus,
     senpai_focus_cooldown_days: c.senpai_focus_cooldown_days, senpai_min_evidence_weeks: c.senpai_min_evidence_weeks,
@@ -79,7 +79,7 @@ function SettingsForm({ c }: { c: Any }) {
       const n = (k: string) => Number(s[k]);
       await api("/config", "POST", {
         ...(c.target_job_source === "job_scout" ? {} : { target_job: s.target_job }),
-        daily_coach_enabled: s.daily_coach_enabled, daily_coach_timezone: String(s.daily_coach_timezone).trim(), daily_coach_time: s.daily_coach_time,
+        daily_coach_enabled: s.daily_coach_enabled, fasanara_focus: s.fasanara_focus, daily_coach_timezone: String(s.daily_coach_timezone).trim(), daily_coach_time: s.daily_coach_time,
         senpai_charter: s.senpai_charter, senpai_weekly_minutes: n("senpai_weekly_minutes"), senpai_session_minutes: n("senpai_session_minutes"), senpai_mode: s.senpai_mode,
         senpai_depth: s.senpai_depth, senpai_focus_note: s.senpai_focus_note, senpai_weekly_day: n("senpai_weekly_day"), senpai_learning_rate: n("senpai_learning_rate"),
         senpai_max_weekly_shift: n("senpai_max_weekly_shift"), senpai_max_focus: n("senpai_max_focus"), senpai_focus_cooldown_days: n("senpai_focus_cooldown_days"),
@@ -142,6 +142,8 @@ function SettingsForm({ c }: { c: Any }) {
       </div>
       <Field label="Your focus, in your words (optional)"><input className="input" maxLength={1000} value={s.senpai_focus_note} onChange={(e) => set("senpai_focus_note")(e.target.value)} placeholder="e.g. graphs feel shaky; design interviews in three weeks" /></Field>
       <div className="settings-field"><label><input type="checkbox" checked={s.daily_coach_enabled} onChange={(e) => set("daily_coach_enabled")(e.target.checked)} /> Generate daily reviews automatically</label></div>
+      <div className="settings-field"><label><input type="checkbox" checked={s.fasanara_focus} onChange={(e) => set("fasanara_focus")(e.target.checked)} /> Fasanara focus</label>
+        <p className="help">Codi asks only about the Fasanara take-home, about twice as often, and the wallpaper shows only posters about it. Turn it off and everything else comes back; nothing is deleted.</p></div>
       <div className="settings-row">
         <Field label="Timezone"><input className="input" value={s.daily_coach_timezone} onChange={(e) => set("daily_coach_timezone")(e.target.value)} placeholder="Europe/London" /></Field>
         <Field label="Daily review time"><input className="input" type="time" value={s.daily_coach_time} required onChange={(e) => set("daily_coach_time")(e.target.value)} /></Field>

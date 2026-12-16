@@ -22,7 +22,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import config, llm, model_areas, wall
+from . import config, fasanara, llm, model_areas, wall
 from .knowledge_base import api as kb_api, model as kmodel
 
 log = logging.getLogger(__name__)
@@ -226,10 +226,12 @@ def make(store, now, lesson=None, force=False, pin=False):
     (with `force`, else the lesson whose poster is oldest). `pin`: asked for by hand, so it goes up
     now if it passes (wall.current).
     -> the kept poster (passing, or the best failed try, which never goes up), or None."""
-    views, mis, ranked = _state(store, now)
-    library = store.list_knowledge(POSTERS)
+    focus = fasanara.focused(store.get_settings())
+    views, mis, ranked = (fasanara.views(), [], fasanara.ranked()) if focus else _state(store, now)
+    library = fasanara.visible(store.list_knowledge(POSTERS), focus)
+    pace = {'min_age_hours': config.WALL_EVERY_HOURS} if focus else {}   # one lesson only: it may have a poster every cadence
     target = next((l for l in ranked if l['lesson'] == lesson), None) if lesson else \
-        wall.to_make(ranked, library, now, KEPT) or (wall.stalest(ranked, library) if force else None)
+        wall.to_make(ranked, library, now, KEPT, **pace) or (wall.stalest(ranked, library) if force else None)
     if not target:
         return None
     b = wall.brief(wall.rotate(target, library), views, mis)
@@ -265,7 +267,7 @@ def make(store, now, lesson=None, force=False, pin=False):
     return store.put_knowledge(POSTERS, key, {
         'lesson': b['lesson'], 'title': b['title'], 'section': b['section'], 'points': b['points'],
         'ideas': [i['claim'] for i in b['ideas']], 'copy': copy, 'created_at': now, 'version': PROMPT_VERSION,
-        'style': style['name'], 'ok': ok, 'review': review, 'attempts': attempt, 'model': model, 'reviewer': model_areas.model_for('wall_review'),
+        'style': style['name'], 'focus': fasanara.SECTION if focus else None, 'ok': ok, 'review': review, 'attempts': attempt, 'model': model, 'reviewer': model_areas.model_for('wall_review'),
         'cost': round(spent, 4), 'bytes': len(data), 'pinned_at': time.time() if pin else None})   # from when it is ready
 
 
@@ -277,7 +279,8 @@ def due(library, now, every_hours, per_day):
 
 
 def tick(store, now):
-    if llm.enabled() and due(store.list_knowledge(POSTERS), now, config.WALL_EVERY_HOURS, config.WALL_PER_DAY):
+    library = fasanara.visible(store.list_knowledge(POSTERS), fasanara.focused(store.get_settings()))
+    if llm.enabled() and due(library, now, config.WALL_EVERY_HOURS, config.WALL_PER_DAY):
         return make(store, now)
     return None
 

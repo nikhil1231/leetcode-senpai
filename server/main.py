@@ -356,6 +356,7 @@ class SettingsUpdate(BaseModel):
     target_job: str | None = Field(default=None, max_length=4000)
     daily_coach_enabled: bool | None = Field(default=None, strict=True)
     daily_coach_timezone: str | None = None
+    fasanara_focus: bool | None = Field(default=None, strict=True)
     daily_coach_time: str | None = None
     senpai_charter: str | None = Field(default=None, max_length=3000)
     voice_tutor: str | None = Field(default=None, max_length=3000)
