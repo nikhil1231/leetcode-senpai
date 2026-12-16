@@ -1,5 +1,6 @@
 """Fasanara focus: the question bank, Codi's questions and pace while it is on, and the wallpaper filter."""
 import datetime as dt
+import json
 import random
 import types
 from zoneinfo import ZoneInfo
@@ -7,7 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 
-from server import config, fasanara, main, wall, wall_gen
+from server import config, fasanara, llm, main, wall, wall_gen
 from server.drip import bot as drip, cards
 from server.knowledge_base import api, catalog as kcat
 from tests.fake_store import FakeStore
@@ -54,7 +55,7 @@ def test_the_wallpaper_lesson_deals_the_topics_round_robin():
 
 
 def test_only_posters_for_the_current_mode_are_visible():
-    old, mine = {'_key': 'old', 'lesson': 'jc'}, {'_key': 'mine', 'lesson': fasanara.LESSON, 'focus': fasanara.SECTION}
+    old, mine = {'_key': 'old', 'lesson': 'jc'}, {'_key': 'mine', 'lesson': fasanara.LESSON, 'focus': fasanara.SECTION, 'plain': True}
     assert fasanara.visible([old, mine], True) == [mine] and fasanara.visible([old, mine], False) == [old]
     assert fasanara.visible([old, {**old, 'focus': None}], True) == []
     assert fasanara.focused({'fasanara_focus': True}) and not fasanara.focused({}) and not fasanara.focused(None)
@@ -207,12 +208,12 @@ def test_the_phone_never_gets_an_older_poster_while_the_focus_is_on(client, monk
     store.settings['fasanara_focus'] = True
     now = c.get('/api/wall/now').json()
     assert now['poster'] is None and now['card']['title'] == fasanara.TITLE          # on, none made yet: a plain card, not 'old'
-    assert set(now['card']['ideas']) <= {p['claim'] for p in fasanara.bank()} and len(now['card']['ideas']) == 3
+    assert set(now['card']['ideas']) <= {p['claim'] for p in fasanara.bank()} and len(now['card']['ideas']) == fasanara.PER_POSTER == 1
     r = c.get('/api/wall/poster.png', params={'w': 400, 'h': 800})
     assert r.headers['content-type'] == 'image/png'                                  # the stand-in card, not the red JPEG
     for hour in range(0, 24, 2):   # whatever the slot, night or day, the one up is the focus poster
         clock['now'] = NOW + hour * 3600
-        put_poster(store, 'mine', '#0000ff', lesson=fasanara.LESSON, focus=fasanara.SECTION, created_at=NOW - 60)
+        put_poster(store, 'mine', '#0000ff', lesson=fasanara.LESSON, focus=fasanara.SECTION, created_at=NOW - 60, plain=True)
         assert c.get('/api/wall/now').json()['poster']['id'] == 'mine'
     r = c.get('/api/wall/poster.png', params={'w': 400, 'h': 800})
     assert r.headers['content-type'] == 'image/jpeg'
@@ -221,12 +222,41 @@ def test_the_phone_never_gets_an_older_poster_while_the_focus_is_on(client, monk
     assert store.get_knowledge(wall_gen.POSTERS, 'old') and store.get_knowledge(wall_gen.POSTERS, 'mine')   # nothing was deleted
 
 
-def test_a_poster_made_under_the_focus_is_about_the_take_home_and_is_marked(models):
+FOCUS = {'headline': 'One lock per market', 'boxes': [
+    {'label': 'The problem', 'line': 'Two fills race on one position.', 'visual': 'two arrows meeting'},
+    {'label': 'The fix', 'line': 'One lock for each market.', 'visual': 'a padlock'},
+    {'label': 'The catch', 'line': 'Different markets never wait.', 'visual': 'two parallel lanes'}]}
+
+
+def as_copy(f):
+    return {'headline': f['headline'], 'panels': [{'label': b['label'], 'takeaway': b['line'], 'visual': b['visual']} for b in f['boxes']]}
+
+
+def test_focus_copy_is_a_few_short_boxes():
+    assert wall_gen.focus_copy_ok(as_copy(FOCUS))
+    words = sum(len(f'{b["label"]} {b["line"]}'.split()) for b in FOCUS['boxes']) + len(FOCUS['headline'].split())
+    assert words <= wall_gen.FOCUS_MAX_WORDS
+    box = {'label': 'Why', 'takeaway': 'Because.'}
+    assert not wall_gen.focus_copy_ok({'headline': 'x', 'panels': [box, box]})                       # too few boxes
+    assert not wall_gen.focus_copy_ok({'headline': 'x', 'panels': [box] * 5})                        # too many
+    assert not wall_gen.focus_copy_ok({'headline': 'x', 'panels': [box, box, {**box, 'takeaway': 'a b c d e f g h'}]})   # a long line
+    assert not wall_gen.focus_copy_ok({'headline': 'x', 'panels': [box, box, {**box, 'label': 'a b c'}]})              # a long label
+    assert not wall_gen.focus_copy_ok({'headline': 'x', 'panels': [box, box, {**box, 'takeaway': 'It waits \u2014 then goes'}]})
+    long = {'label': 'Why', 'takeaway': 'one two three four five six seven'}
+    assert not wall_gen.focus_copy_ok({'headline': 'a b c d e', 'panels': [long] * 4})              # over the total
+    ip = wall_gen.image_prompt({}, as_copy(FOCUS))
+    assert 'Small label above it: "The fix"' in ip and 'Detail' not in ip
+
+
+def test_a_poster_made_under_the_focus_is_about_the_take_home_and_is_marked(models, monkeypatch):
+    monkeypatch.setattr(llm, '_raw_generate', lambda *a, **k: json.dumps(FOCUS))
     store = FakeStore('me')
     store.settings['fasanara_focus'] = True
     models['reviews'] = [review() for _ in range(6)]
     p = wall_gen.make(store, NOW)
     first = fasanara.ranked()[0]['points']
+    assert [b['label'] for b in p['copy']['panels']] == [b['label'] for b in FOCUS['boxes']] and wall_gen.focus_copy_ok(p['copy'])
+    assert p['plain'] and len(p['points']) == 1
     assert p['ok'] and p['focus'] == fasanara.SECTION and p['lesson'] == fasanara.LESSON and p['title'] == fasanara.TITLE
     assert p['points'] == first and p['ideas'] == [fasanara.point(i)['claim'] for i in first]
     assert wall_gen.make(store, NOW + 60) is None                      # inside the cadence: no second one yet
@@ -237,8 +267,18 @@ def test_a_poster_made_under_the_focus_is_about_the_take_home_and_is_marked(mode
     assert plain['lesson'] == 'jc' and not plain['focus']
 
 
+def test_the_dense_first_posters_are_hidden_but_kept(client):
+    c, store = client
+    put_poster(store, 'dense', '#00ff00', lesson=fasanara.LESSON, focus=fasanara.SECTION)
+    put_poster(store, 'plain', '#0000ff', lesson=fasanara.LESSON, focus=fasanara.SECTION, plain=True)
+    lib = store.list_knowledge(wall_gen.POSTERS)
+    assert [p['id'] if 'id' in p else None for p in fasanara.visible(lib, True)] == [p['id'] if 'id' in p else None for p in lib if p.get('plain')]
+    assert len(fasanara.visible(lib, True)) == 1 and fasanara.visible(lib, False) == []
+    assert store.get_knowledge(wall_gen.POSTERS, 'dense')
+
+
 def test_the_cadence_counts_only_posters_of_the_current_mode(models, monkeypatch):
-    from server import llm
+    monkeypatch.setattr(llm, '_raw_generate', lambda *a, **k: json.dumps(FOCUS))
     monkeypatch.setattr(config, 'OPENROUTER_API_KEY', 'test')
     store = FakeStore('me')
     put_poster(store, 'old', '#ff0000', created_at=NOW - 600)

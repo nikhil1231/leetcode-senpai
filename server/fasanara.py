@@ -18,7 +18,7 @@ LESSON = 'fasanara-takehome'
 TITLE = 'Fasanara take-home'
 PREFIX = f'{SECTION}.takehome.'
 PACE = 2   # the drip's usual questions a day, times this, while the focus is on
-PER_POSTER = 3
+PER_POSTER = 1   # one idea a poster
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fasanara_bank.yaml')
 TOPICS = ('explain', 'failure', 'why', 'limits', 'extend')
 LABELS = {'explain': 'Explain the code', 'failure': 'What if it fails', 'why': 'Why this and not that',
@@ -84,12 +84,15 @@ def views():
 
 def ranked():
     """The one lesson the focus makes posters of, in wall.struggles' shape. Its pool deals the topics round robin,
-    so the three ideas on a poster are about different things."""
+    so successive posters are about different things."""
     by = {t: [p['id'] for p in bank() if p['topic'] == t] for t in TOPICS}
     pool = [by[t][i] for i in range(max(map(len, by.values()))) for t in TOPICS if i < len(by[t])]
     return [{'lesson': LESSON, 'title': TITLE, 'section': SECTION, 'score': 1, 'points': pool[:PER_POSTER], 'pool': pool}]
 
 
 def visible(library, focus):
-    """The posters the wallpaper may use: with the focus on only those made for it, otherwise only the others."""
-    return [p for p in library if (p.get('focus') == SECTION) == bool(focus)]
+    """The posters the wallpaper may use: with the focus on only those made for it in the plain, few-words style (the
+    denser first ones stay stored but are never shown); off, only the non-Fasanara ones."""
+    if focus:
+        return [p for p in library if p.get('focus') == SECTION and p.get('plain')]
+    return [p for p in library if p.get('focus') != SECTION]

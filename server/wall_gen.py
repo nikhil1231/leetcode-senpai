@@ -27,8 +27,8 @@ from .knowledge_base import api as kb_api, model as kmodel
 
 log = logging.getLogger(__name__)
 POSTERS, IMAGES = 'wall_posters', 'wall_images'
-PROMPT_VERSION = 'wall-8'   # wall-8: each poster gets its own style (palette, background, layout); wall-7: glanceable copy
-KEPT = ('wall-4', 'wall-5', 'wall-6', 'wall-7', PROMPT_VERSION)
+PROMPT_VERSION = 'wall-9'   # wall-9: Fasanara posters are one idea in 3-4 short labelled boxes; wall-8: each poster gets its own style (palette, background, layout); wall-7: glanceable copy
+KEPT = ('wall-4', 'wall-5', 'wall-6', 'wall-7', 'wall-8', PROMPT_VERSION)
 # The panels' colours (a bright modern infographic: warm to cool), each with the text colour that reads on it. Every
 # poster uses these; pick_style rotates which of them lead, so the colours stay but the poster does not repeat.
 PALETTE = (('tangerine', '#FFA41B', 'charcoal'), ('vermilion', '#FF5A1F', 'white'), ('raspberry pink', '#F2316F', 'white'),
@@ -107,6 +107,33 @@ class PosterCopy(BaseModel):
     panels: list[Panel]
 
 
+class FocusBox(BaseModel):
+    label: str = Field(description="what this box is about, one or two words, like 'The problem' or 'The fix'")
+    line: str = Field(description="one plain sentence a colleague would say, at most 6 words, no jargon stacking")
+    visual: str = Field(description="one simple icon for the box, described by its shape; no text, numbers or letters; at most 6 words")
+
+
+class FocusCopy(BaseModel):
+    headline: str = Field(description="the one idea as a short plain phrase, at most 5 words")
+    boxes: list[FocusBox]
+
+
+# The Fasanara posters are a nudge, not a lesson: one idea, a headline and 3-4 short labelled boxes, about 30 words in all.
+FOCUS_BOXES, FOCUS_MAX_WORDS, FOCUS_MAX_LINE, FOCUS_MAX_LABEL, FOCUS_MAX_HEADLINE = (3, 4), 34, 6, 2, 5
+
+
+def focus_copy_ok(copy):
+    """Whether Fasanara poster copy is glanceable: 3-4 boxes, short labels and lines, at most FOCUS_MAX_WORDS words
+    in all (the headline included), and no em dashes."""
+    panels = copy.get('panels') or []
+    words = lambda t: len((t or '').split())  # noqa: E731
+    total = words(copy.get('headline')) + sum(words(p.get('label')) + words(p.get('takeaway')) for p in panels)
+    text = ' '.join([copy.get('headline') or ''] + [f"{p.get('label')} {p.get('takeaway')}" for p in panels])
+    return (FOCUS_BOXES[0] <= len(panels) <= FOCUS_BOXES[1] and 0 < words(copy.get('headline')) <= FOCUS_MAX_HEADLINE
+            and all(0 < words(p.get('label')) <= FOCUS_MAX_LABEL and 0 < words(p.get('takeaway')) <= FOCUS_MAX_LINE for p in panels)
+            and total <= FOCUS_MAX_WORDS and '\u2014' not in text and '\u2013' not in text)
+
+
 class PosterReview(BaseModel):
     text_correct: bool = Field(description="every word on the poster is spelled correctly; no garbled, repeated, invented or half-formed text")
     facts_correct: bool = Field(description="nothing the poster states is wrong or misleading against the ideas given; leaving a detail out is fine")
@@ -128,6 +155,21 @@ COPY_SYSTEM = ("You write the words for a study poster that becomes a phone lock
                "do not state, and never contradict one.")
 
 
+FOCUS_SYSTEM = ("You write the words for a phone lock screen poster that nudges someone to remember one idea from their own "
+                "take-home project. It is read in a two-second glance, so keep it very short and plain: how you would "
+                "explain it to a colleague at their desk. A headline of at most 5 words, then 3 or 4 boxes, each with a "
+                "label of one or two words (like 'The problem', 'What I did', 'Why', 'The catch') and one short sentence "
+                "of at most 6 words. About 30 words in all. No slick or marketing phrasing, no jargon stacking, no "
+                "em dashes, no code, symbols or slashes. Numbers as digits. Pick the single most useful idea in the claim; "
+                "leave the detail out, it is asked about elsewhere. Never add a fact the claim does not state, and never "
+                "contradict it.")
+
+
+def focus_prompt(b):
+    return (f"The idea to put on the poster (one idea, shortened hard):\n{b['ideas'][0]['claim']}\n\n"
+            "Write the headline and the boxes.")
+
+
 def copy_prompt(b):
     ideas = []
     for i, idea in enumerate(b['ideas'], 1):
@@ -144,13 +186,15 @@ def image_prompt(b, copy, style={**STYLES[0], 'palette': PALETTE}):
         name, hex_, ink = style['palette'][(i - 1) % len(style['palette'])]
         mark = (f'Big figure: "{p["figure"]}" with the small label "{p["figure_label"]}" under it.' if p.get('figure')
                 else f'Icon: {p["visual"]}.')
-        return f'Panel {i} ({name} {hex_}, {ink} text). Takeaway: "{p["takeaway"]}". Detail: "{p["detail"]}". {mark}'
+        label = f' Small label above it: "{p["label"]}".' if p.get('label') else ''
+        detail = f' Detail: "{p["detail"]}".' if p.get('detail') else ''
+        return f'Panel {i} ({name} {hex_}, {ink} text). Takeaway: "{p["takeaway"]}".{label}{detail} {mark}'
     panels = '\n'.join(panel(i, p) for i, p in enumerate(copy['panels'], 1))
     return f"""Design a vertical 9:16 infographic poster: the phone lock screen wallpaper of a software engineer revising for interviews.
 Topic label: "{copy['headline']}"
 {panels}
 Write exactly the quoted text above and nothing else: no extra captions, footnotes or labels, no colour names or codes, and no text inside the icons. Every word spelled exactly as given.
-Style: a modern flat infographic, the quality of a design studio's print. Background: {style['background']}. Each panel is a solid block of its own vivid colour given above, exactly that colour, with all its text in the text colour given (white, or dark charcoal #22232B). Layout: {style['layout']} Hierarchy, so the poster teaches in a two-second glance: in each panel the takeaway is the biggest, boldest text on the whole poster; the detail is a smaller medium-weight line under it; a big figure, when given, is a very large bold number with its small label beneath, in place of an icon. Otherwise the panel's icon is a clean flat icon, all icons in the same style (no diagrams, flows, arrows or code). The topic label is small, uppercase and letter-spaced in {style['topic']} at the very top, with a short thin rule in the first panel's colour. One clean geometric sans-serif typeface. A strong grid: the panels fill the poster's height, aligned and evenly spaced.
+Style: a modern flat infographic, the quality of a design studio's print. Background: {style['background']}. Each panel is a solid block of its own vivid colour given above, exactly that colour, with all its text in the text colour given (white, or dark charcoal #22232B). Layout: {style['layout']} Hierarchy, so the poster teaches in a two-second glance: in each panel the takeaway is the biggest, boldest text on the whole poster; the detail, when given, is a smaller medium-weight line under it, and a label is small and uppercase; a big figure, when given, is a very large bold number with its small label beneath, in place of an icon. Otherwise the panel's icon is a clean flat icon, all icons in the same style (no diagrams, flows, arrows or code). The topic label is small, uppercase and letter-spaced in {style['topic']} at the very top, with a short thin rule in the first panel's colour. One clean geometric sans-serif typeface. A strong grid: the panels fill the poster's height, aligned and evenly spaced.
 Avoid: glossy, 3D, bevels or heavy drop shadows, stickers, badges, emoji, confetti, starbursts, ribbons and decorative clutter.
 Use the whole canvas from the very top edge to the bottom: there is no area to keep clear. All text large enough to read on a phone lock screen.
 The background must run seamlessly to every edge: no border, frame or band. Margins of 5% on the sides. No watermark, signature, logos or fake phone UI."""
@@ -177,8 +221,11 @@ def review_prompt(b, copy):
     shown = copy and {**copy, 'panels': [{k: v for k, v in p.items() if v and not (k == 'visual' and p.get('figure'))}
                                          for p in copy['panels']]}
     words = json.dumps(shown, ensure_ascii=False) if shown else '(none given)'
+    short = ("\nThis poster deliberately shows one idea in a few very short boxes (about 30 words): do not ask for more text, "
+             "and score it 6 or less if it carries any text beyond what it was asked to show.") if copy and copy.get('panels') and \
+        'label' in copy['panels'][0] else ''
     return (f"Poster topic: {b['title']}\nThe full ideas behind it (the poster shortens them):\n{ideas}\n\n"
-            f"The text it was asked to show, word for word: {words}\n\nReview the attached poster.")
+            f"The text it was asked to show, word for word: {words}{short}\n\nReview the attached poster.")
 
 
 def passed(r):
@@ -208,6 +255,21 @@ def _state(store, now):
     return views, mis, wall.struggles(views)
 
 
+def _focus_copy(b):
+    """The Fasanara poster's words (one idea, a few short labelled boxes), or None when the model cannot keep them short."""
+    for _ in range(2):
+        try:
+            raw = llm._raw_generate('openrouter', model_areas.model_for('wall_review'), FOCUS_SYSTEM, focus_prompt(b), FocusCopy)
+            c = FocusCopy.model_validate(json.loads(raw))
+            copy = {'headline': c.headline, 'panels': [{'label': x.label, 'takeaway': x.line, 'figure': '', 'figure_label': '',
+                                                        'detail': '', 'visual': x.visual} for x in c.boxes]}
+            if focus_copy_ok(copy):
+                return copy
+        except Exception:
+            log.warning('Fasanara poster copy for %s failed', b['lesson'], exc_info=True)
+    return None
+
+
 def _copy(b):
     """The poster's words, or the claims themselves when the text model fails."""
     try:
@@ -235,7 +297,9 @@ def make(store, now, lesson=None, force=False, pin=False):
     if not target:
         return None
     b = wall.brief(wall.rotate(target, library), views, mis)
-    copy, style = _copy(b), pick_style(library, b['lesson'])
+    copy, style = (_focus_copy(b) if focus else _copy(b)), pick_style(library, b['lesson'])
+    if not copy:
+        return None
     best, last, spent = None, None, 0.0
     for attempt in range(1, ATTEMPTS + 1):
         try:
@@ -267,7 +331,7 @@ def make(store, now, lesson=None, force=False, pin=False):
     return store.put_knowledge(POSTERS, key, {
         'lesson': b['lesson'], 'title': b['title'], 'section': b['section'], 'points': b['points'],
         'ideas': [i['claim'] for i in b['ideas']], 'copy': copy, 'created_at': now, 'version': PROMPT_VERSION,
-        'style': style['name'], 'focus': fasanara.SECTION if focus else None, 'ok': ok, 'review': review, 'attempts': attempt, 'model': model, 'reviewer': model_areas.model_for('wall_review'),
+        'style': style['name'], 'focus': fasanara.SECTION if focus else None, 'plain': True if focus else None, 'ok': ok, 'review': review, 'attempts': attempt, 'model': model, 'reviewer': model_areas.model_for('wall_review'),
         'cost': round(spent, 4), 'bytes': len(data), 'pinned_at': time.time() if pin else None})   # from when it is ready
 
 
