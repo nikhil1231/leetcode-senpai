@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 import { modelName } from "@/lib/models";
 import { Icon } from "@/components/Icon";
 import { Pips } from "@/components/readiness/Pips";
@@ -38,14 +40,21 @@ function Notes({ lines }: { lines: string[] }) {
 }
 
 function LeetcodeNav({ tab }: { tab: string }) {
+  // Temporary: the take-home practice page, linked while the Fasanara focus is on.
+  const focus = useQuery({ queryKey: ["api", "/config"], queryFn: () => api("/config") }).data?.fasanara_focus;
   return (
     <nav className="nav" id="tabs" aria-label="Sections">
       <ul>
-        {LEETCODE_TABS.map((t) => (
+        {LEETCODE_TABS.flatMap((t) => [
           <li key={t.id} className={t.id === tab ? "is-active" : ""} data-tab={t.id}>
             <Link href={`/leetcode/${t.id}`}><Icon id={t.icon} /><span className="nav-label">{t.label}</span></Link>
-          </li>
-        ))}
+          </li>,
+          t.id === "today" && focus && (
+            <li key="fasanara" className={tab === "fasanara" ? "is-active" : ""} data-tab="fasanara">
+              <Link href="/leetcode/fasanara"><Icon id="i-drill" /><span className="nav-label">Fasanara</span></Link>
+            </li>
+          ),
+        ])}
       </ul>
     </nav>
   );

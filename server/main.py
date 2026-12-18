@@ -59,6 +59,7 @@ from .feed import router as feed_router
 from .wall import router as wall_router
 from . import wall_gen
 from .drip.api import router as drip_router
+from .fasanara_page import router as fasanara_router
 from .podcast import router as podcast_router
 from .study_prompt import router as study_prompt_router
 from .handover import router as handover_router
@@ -133,6 +134,7 @@ app.include_router(night_shift_router)
 app.include_router(feed_router)
 app.include_router(wall_router)
 app.include_router(drip_router)
+app.include_router(fasanara_router)
 app.include_router(podcast_router)
 app.include_router(study_prompt_router)
 app.include_router(handover_router)

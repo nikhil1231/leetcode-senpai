@@ -1,14 +1,17 @@
 """Fasanara focus: the question bank, Codi's questions and pace while it is on, and the wallpaper filter."""
+import collections
 import datetime as dt
+import html
 import json
 import random
 import types
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
 
-from server import config, fasanara, llm, main, wall, wall_gen
+from server import config, fasanara, fasanara_page, llm, main, wall, wall_gen
 from server.drip import bot as drip, cards
 from server.knowledge_base import api, catalog as kcat
 from tests.fake_store import FakeStore
@@ -22,14 +25,100 @@ LON = ZoneInfo('Europe/London')
 
 def test_the_bank_is_well_formed():
     pts = fasanara.bank()
-    assert 40 <= len(pts) <= 70
+    assert len(pts) >= 100 and len({p['prompt'].lower() for p in pts}) == len(pts)
     assert len({p['id'] for p in pts}) == len(pts) and all(fasanara.is_point(p['id']) for p in pts)
     assert {p['topic'] for p in pts} == set(fasanara.TOPICS)
     for p in pts:
         assert p['kind'] in kcat.KINDS and p['prompt'][-1] in '?.' and len(p['claim'].split()) >= 30 and p['refs']
-        assert '—' not in p['claim'] + p['prompt']
+        assert len({o.lower() for o in p['options']}) == 4 and p['answer'] in range(4) and len(p['why'].split()) >= 5
+        assert '—' not in ' '.join([p['claim'], p['prompt'], p['why'], *p['options']])
     assert fasanara.point(pts[0]['id']) is pts[0] and fasanara.point('sd.cache-aside.x') is None
     assert not any(fasanara.is_point(i) for i in kcat.CATALOG['points'])   # never confused with a knowledge-base point
+
+
+def test_the_right_option_is_spread_over_a_to_d_and_does_not_stand_out_by_length():
+    pts = fasanara.bank()
+    spread = collections.Counter(p['answer'] for p in pts)
+    assert set(spread) == {0, 1, 2, 3} and max(spread.values()) - min(spread.values()) <= len(pts) * 0.05
+    for pick_length in (max, min):   # strictly the longest (or shortest) no more often than chance
+        stands_out = [p for p in pts if len(p['options'][p['answer']]) == pick_length(map(len, p['options']))
+                      and [len(o) for o in p['options']].count(len(p['options'][p['answer']])) == 1]
+        assert len(stands_out) <= len(pts) * 0.25
+
+
+TAKEHOME = Path('/home/nikhil/takehome/fasanara')
+
+
+@pytest.mark.skipif(not TAKEHOME.is_dir(), reason='the take-home sources are only on the box')
+def test_every_source_reference_points_at_text_that_exists():
+    missing = []
+    for p in fasanara.bank():
+        for ref in p['refs']:
+            private = ref.startswith('notes:')
+            name, _, anchor = ref.removeprefix('notes:').partition('#')
+            path = (TAKEHOME if private else TAKEHOME / 'java-eng-takehome-nikhil') / name
+            if not anchor or not path.is_file() or ' '.join(anchor.split()) not in ' '.join(path.read_text().split()):
+                missing.append((p['slug'], ref))
+    assert missing == []
+
+
+def test_wrong_and_unseen_questions_come_first_and_telegram_shares_the_page_answers():
+    rng, store = random.Random(2), FakeStore('me')
+    slugs = [p['slug'] for p in fasanara.bank()]
+    fasanara.record(store, slugs[0], True, 10)
+    fasanara.record(store, slugs[1], False, 20)
+    order = [p['slug'] for p in fasanara.queue(fasanara.progress(store), rng)]
+    assert order[0] == slugs[1] and order[-1] == slugs[0]
+    for _ in range(50):
+        assert fasanara.pick({}, rng, fasanara.progress(store))['slug'] not in slugs[:2]   # answered on the page, and just now
+    for t, slug in enumerate(slugs):
+        fasanara.record(store, slug, slug != slugs[1], 100 + t)
+    assert fasanara.pick({}, rng, fasanara.progress(store))['slug'] == slugs[1]   # the one still wrong
+
+
+def test_the_page_api_serves_the_bank_and_records_answers(monkeypatch):
+    store = FakeStore('me')
+    monkeypatch.setattr(fasanara_page, 'get_store', lambda uid: store)
+    main.app.dependency_overrides[main.auth.require_user] = lambda: 'me'
+    try:
+        c = TestClient(main.app)
+        first = c.get('/api/fasanara').json()['questions']
+        assert len(first) == len(fasanara.bank()) and first[0]['status'] == 'new'
+        q = first[0]
+        assert c.post('/api/fasanara/answer', json={'slug': q['slug'], 'pick': (q['answer'] + 1) % 4}).json() == {'right': False}
+        again = c.get('/api/fasanara').json()['questions'][0]
+        assert (again['slug'], again['status']) == (q['slug'], 'wrong')
+        assert c.post('/api/fasanara/answer', json={'slug': q['slug'], 'pick': q['answer']}).json() == {'right': True}
+        assert fasanara.progress(store)[q['slug']]['n'] == 2
+        assert c.post('/api/fasanara/answer', json={'slug': 'nope', 'pick': 0}).status_code == 404
+        assert c.post('/api/fasanara/answer', json={'slug': q['slug'], 'pick': 4}).status_code == 422
+    finally:
+        main.app.dependency_overrides.clear()
+
+
+def tap(card, pick, update_id):
+    return {'update_id': update_id, 'callback_query': {'id': f'q{update_id}', 'data': f'pick:{card["n"]}:{pick}',
+                                                      'message': {'message_id': card['message_id'], 'chat': {'id': 42}}}}
+
+
+@pytest.mark.parametrize('right', [True, False])
+def test_a_tap_marks_the_card_explains_it_and_a_second_tap_does_nothing(env, right):
+    b, store, tg, clock, _ = env
+    store.settings['fasanara_focus'] = True
+    c = b.send_card(clock.t)
+    point = fasanara.point(c['point'])
+    rows = tg.sent[-1]['reply_markup']['inline_keyboard']
+    assert [btn['text'] for btn in rows[0]] == list('ABCD') and f'D. {html.escape(point["options"][3], quote=False)}' in tg.last()
+    pick = point['answer'] if right else (point['answer'] + 1) % 4
+    tg.updates = [tap(c, pick, 1)]
+    b.step(poll=0)
+    assert tg.last().startswith('✅' if right else '❌') and html.escape(point['why'], quote=False) in tg.last()
+    done, sent = fasanara.progress(store)[point['slug']], len(tg.sent)
+    assert done['right'] is right and done['n'] == 1 and events(store) == []
+    tg.updates = [tap(c, point['answer'], 2)]
+    b.step(poll=0)
+    assert len(tg.sent) == sent and fasanara.progress(store)[point['slug']] == done and b.state['answered'] == 1
+    assert ('answerCallbackQuery', {'callback_query_id': 'q2', 'text': drip.CLOSED}) in tg.taps
 
 
 def test_pick_asks_everything_once_before_repeating_and_changes_topic():
@@ -37,7 +126,7 @@ def test_pick_asks_everything_once_before_repeating_and_changes_topic():
     for t in range(len(fasanara.bank())):
         p = fasanara.pick(asked, rng)
         assert p['slug'] not in asked
-        if order:
+        if order and any(q['slug'] not in asked and q['topic'] != order[-1]['topic'] for q in fasanara.bank()):
             assert p['topic'] != order[-1]['topic']
         asked[p['slug']] = t + 1
         order.append(p)
@@ -83,9 +172,9 @@ def test_with_the_focus_on_codi_asks_only_take_home_questions_and_marks_them(env
     store.settings['fasanara_focus'] = True
     c = b.send_card(clock.t)   # what /next and the schedule both do
     point = fasanara.point(c['point'])
-    assert point and c['reason'] == 'fasanara' and 'options' not in c
-    assert point['prompt'] in tg.last() and point['subtopic'] in tg.last()
-    assert [row[0]['callback_data'] for row in tg.sent[-1]['reply_markup']['inline_keyboard']][0] == f'reveal:{c["n"]}'
+    assert point and c['reason'] == 'fasanara' and c['options'] == point['options']
+    assert html.escape(point['prompt'], quote=False) in tg.last() and point['subtopic'] in tg.last()
+    assert [row[0]['callback_data'] for row in tg.sent[-1]['reply_markup']['inline_keyboard']] == [f'pick:{c["n"]}:0', f'reveal:{c["n"]}']
     grades.append({'verdict': 'partly', 'feedback': 'You have the chain, but not what a carried millisecond is.',
                    'missing': 'what happens to a millisecond that is not one chain', 'follow_up': 'And a broken millisecond?'})
     tg.updates = [msg('it compares each fill start with the previous end')]

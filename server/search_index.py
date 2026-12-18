@@ -5,7 +5,7 @@ Nothing here depends on the model.
 """
 from fastapi import APIRouter, Depends
 
-from . import auth
+from . import auth, fasanara
 from .store import get_store
 from .system_design_curriculum import LESSONS as SD_LESSONS
 from .tracks import courses, practical
@@ -42,4 +42,7 @@ def problems(store):
 
 @router.get('/search-index')
 def search_index(uid: str = Depends(auth.require_user)):
-    return {'items': lessons() + problems(get_store(uid))}
+    store = get_store(uid)
+    extra = [{'kind': 'page', 'title': 'Fasanara multiple choice', 'sub': 'Take-home practice', 'route': '#/leetcode/fasanara'}] \
+        if fasanara.focused(store.get_settings()) else []
+    return {'items': extra + lessons() + problems(store)}

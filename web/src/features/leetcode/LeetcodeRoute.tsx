@@ -12,6 +12,7 @@ import { PlaybookPage } from "./PlaybookPage";
 import { HistoryPage } from "./HistoryPage";
 import { ProblemsPage } from "./ProblemsPage";
 import { SettingsPage } from "./SettingsPage";
+import { FasanaraPage } from "@/features/fasanara/FasanaraPage";
 import { QuickfirePage } from "./QuickfirePage";
 import { VisualisePage } from "./VisualisePage";
 import { SprintModal } from "@/features/run/SprintModal";
@@ -27,14 +28,16 @@ const PAGES: Record<string, (rest: string[]) => React.ReactNode> = {
   history: () => <HistoryPage />,
   problems: () => <ProblemsPage />,
   settings: () => <SettingsPage />,
+  fasanara: () => <FasanaraPage />,   // temporary, not a tab: linked from the sidebar while the focus is on
   practice: () => <QuickfirePage />,
   sprint: () => <SprintModal onClose={() => navigate("/leetcode/today")} />,
   visualise: (rest) => <VisualisePage topic={rest[0]} />,
 };
 
 export function LeetcodeRoute({ tab, rest = [] }: { tab: string; rest?: string[] }) {
-  const known = tab === "sprint" || LEETCODE_TABS.some((t) => t.id === tab);
-  useEffect(() => { if (known && tab !== "sprint") rememberLeetcodeTab(tab); }, [tab, known]);
+  const isTab = LEETCODE_TABS.some((t) => t.id === tab);
+  const known = isTab || tab === "sprint" || tab === "fasanara";
+  useEffect(() => { if (isTab) rememberLeetcodeTab(tab); }, [tab, isTab]);
   if (!known) notFound();
   const Page = PAGES[tab];
   return <section className="tab">{Page ? Page(rest) : <p className="empty">Coming soon.</p>}</section>;

@@ -397,13 +397,16 @@ class Bot:
             return {'sent': True, 'reason': 'ok', 'point': c['point']}
 
     def send_fasanara(self, now):
-        """A question from the take-home bank. Marked like any other, but nothing goes into the knowledge base."""
+        """A multiple choice question from the take-home bank. Marked like any other, but nothing goes into the
+        knowledge base."""
         asked = self.state.setdefault('fasanara', {})
-        point = fasanara.pick(asked, self.rng)
+        point = fasanara.pick(asked, self.rng, fasanara.progress(self.store))
         self.state['n'] += 1
         n = self.state['n']
-        c = {'n': n, 'point': point['id'], 'reason': 'fasanara', 'text': cards.card_text(point, context=point['subtopic']),
-             'sent_at': now, 'status': 'pending', 'app': None, 'ask': point['prompt']}
+        composed = {'question': point['prompt'], 'lead': point['subtopic'], 'options': point['options']}
+        c = {'n': n, 'point': point['id'], 'reason': 'fasanara', 'text': cards.card_text(point, composed=composed),
+             'sent_at': now, 'status': 'pending', 'app': None, 'ask': point['prompt'], 'options': point['options'],
+             'answer': point['answer'], 'why': point['why']}
         msg = self.say(c['text'], self.card_buttons(c))
         c['message_id'] = (msg or {}).get('message_id')
         self.put_card(c)
@@ -495,7 +498,9 @@ class Bot:
         self.say(cards.chat_text(point, reply))
 
     def record(self, c, point, clean, depth, note, now, partial=False):
-        if not fasanara.is_point(point['id']):
+        if fasanara.is_point(point['id']):
+            fasanara.record(self.store, point['slug'], clean, now)   # shared with the practice page
+        else:
             kb_api.write_events(self.store, SOURCE, [{'key': f'card-{c["n"]}', 'points': [point['id']], 'clean': clean,
                                                       'partial': partial and not clean, 'depth': depth, 'strength': 'soft',
                                                       'note': note, 'ref': f'card-{c["n"]}'}], now)
