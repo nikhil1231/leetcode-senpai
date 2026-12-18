@@ -8,7 +8,7 @@ import type { Fact } from "./data/types";
 import { CodeBlock, Reveal, SectionTitle } from "./bits";
 
 function Facts({ items }: { items: Fact[] }) {
-  return <dl className="fz-facts">{items.map((f) => <div key={f.k}><dt>{f.k}</dt><dd>{f.v}</dd></div>)}</dl>;
+  return <dl className="fz-facts">{items.map((f) => <div key={f.k}><dt>{f.k.replaceAll("_", "_\u200b").replaceAll(".", ".\u200b")}</dt><dd>{f.v}</dd></div>)}</dl>;
 }
 
 export function DataModelView() {
@@ -55,7 +55,7 @@ export function DataModelView() {
           </div>
           <dl className="fz-facts is-tight">
             <div><dt>Primary key</dt><dd><code>({t.columns.filter((c) => c.pk).map((c) => c.name).join(", ")})</code></dd></div>
-            {t.indexes && <div><dt>Indexes</dt><dd>{t.indexes.map((i) => <div key={i}>{i}</div>)}</dd></div>}
+            {t.indexes && <div><dt>Indexes</dt><dd className="fz-dd-list">{t.indexes.map((i) => <div key={i}>{i}</div>)}</dd></div>}
             <div><dt>Written by</dt><dd>{t.writer}</dd></div>
             <div><dt>Read by</dt><dd>{t.readers}</dd></div>
           </dl>
@@ -94,7 +94,7 @@ export function KafkaView() {
             <div className="fz-kicker">Topic</div>
             <h3><code>{t.name}</code></h3>
             <dl className="fz-facts is-tight">
-              <div><dt>Key</dt><dd><code>{t.key}</code></dd></div>
+              <div><dt>Key</dt><dd><code>{t.key.replaceAll("|", "|\u200b")}</code></dd></div>
               <div><dt>Values</dt><dd>{t.values}</dd></div>
               <div><dt>Consumer group</dt><dd><code>{t.group}</code></dd></div>
             </dl>
@@ -134,8 +134,8 @@ export function CodeMapView() {
       <div className="fz-modules">
         {CODE_MAP.map((m) => (
           <article key={m.name} className="fz-card fz-module">
-            <div className="fz-kicker">{m.path}</div>
-            <h3>{m.name}</h3>
+            <div className="fz-kicker">Gradle module</div>
+            <h3><code>{m.path}</code></h3>
             <p>{m.role}</p>
             {m.packages.map((p) => (
               <div key={p.name} className="fz-package">

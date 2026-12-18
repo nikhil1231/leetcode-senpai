@@ -1,13 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
 import { modelName } from "@/lib/models";
 import { Icon } from "@/components/Icon";
 import { Pips } from "@/components/readiness/Pips";
 import { SectionSwitcher } from "./SectionSwitcher";
 import { LEETCODE_TABS, SECTIONS, SIX, TRACKS, type SectionId } from "@/lib/sections";
+import { COMPANIES } from "@/lib/companies";
 import { pctText, unknownBand, useMe, useOverview, useReadiness } from "@/lib/queries";
 import { useUi } from "@/lib/ui-store";
 
@@ -40,22 +39,28 @@ function Notes({ lines }: { lines: string[] }) {
 }
 
 function LeetcodeNav({ tab }: { tab: string }) {
-  // Temporary: the take-home practice page, linked while the Fasanara focus is on.
-  const focus = useQuery({ queryKey: ["api", "/config"], queryFn: () => api("/config") }).data?.fasanara_focus;
   return (
     <nav className="nav" id="tabs" aria-label="Sections">
       <ul>
-        {LEETCODE_TABS.flatMap((t) => [
+        {LEETCODE_TABS.map((t) => (
           <li key={t.id} className={t.id === tab ? "is-active" : ""} data-tab={t.id}>
             <Link href={`/leetcode/${t.id}`}><Icon id={t.icon} /><span className="nav-label">{t.label}</span></Link>
-          </li>,
-          t.id === "today" && focus && (
-            <li key="fasanara" className={tab === "fasanara" ? "is-active" : ""} data-tab="fasanara">
-              <Link href="/leetcode/fasanara"><Icon id="i-drill" /><span className="nav-label">Fasanara</span></Link>
-            </li>
-          ),
-        ])}
+          </li>
+        ))}
       </ul>
+    </nav>
+  );
+}
+
+function CompaniesNav({ company }: { company: string }) {
+  return (
+    <nav className="design-nav" aria-label="Companies">
+      <span className="design-nav-label">COMPANIES</span>
+      <Link href="/companies" className={company ? "" : "is-active"} aria-current={company ? undefined : "page"}><Icon id="i-today" /><span className="nav-label">All companies</span></Link>
+      {COMPANIES.map((c) => (
+        <Link key={c.id} href={`/companies/${c.id}`} className={c.id === company ? "is-active" : ""} aria-current={c.id === company ? "page" : undefined}
+          data-tip={c.name}><Icon id="i-drill" /><span className="nav-label">{c.name}</span></Link>
+      ))}
     </nav>
   );
 }
@@ -150,6 +155,7 @@ export function Sidebar({ section, segments }: { section: SectionId; segments: s
       </div>
       {section === "leetcode" && <LeetcodeNav tab={segments[0] === "sprint" ? "today" : segments[0] ?? "today"} />}
       {section === "system-design" && <DesignNav view={segments[0] ?? "home"} />}
+      {section === "companies" && <CompaniesNav company={segments[0] ?? ""} />}
       {TRACKS.includes(section) && <TrackNav track={section} view={segments[0] ?? "home"} />}
       <div className="sidebar-foot">
         <button id="btn-palette" className="palette-trigger" type="button" aria-label="Search and jump to anything"

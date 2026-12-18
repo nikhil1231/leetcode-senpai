@@ -1,7 +1,7 @@
 // The learning spaces plus Overview. One place for names, hues and URLs, so the switcher, sidebar, palette and
 // routing agree. Hues mirror themes.css (browser chrome colour only; the page itself follows the CSS tokens).
 
-export type SectionId = "readiness" | "leetcode" | "system-design" | "fundamentals" | "ai" | "experience" | "practical" | "finance" | "data";
+export type SectionId = "readiness" | "leetcode" | "system-design" | "fundamentals" | "ai" | "experience" | "practical" | "finance" | "data" | "companies";
 
 export const SECTIONS: Record<SectionId, { name: string; sub: string; tagline: string; hue?: number; short: string; full: string }> = {
   readiness: { name: "Overview", sub: "Interview readiness", tagline: "", hue: 45, short: "Overview", full: "Overview" },
@@ -13,11 +13,12 @@ export const SECTIONS: Record<SectionId, { name: string; sub: string; tagline: s
   practical: { name: "Practical Coding", sub: "Build, debug and review", tagline: "Build, extend, debug and review real code.", hue: 78, short: "Practical", full: "Practical Coding" },
   data: { name: "Data Engineering", sub: "Kafka, Flink, Spark, Kubernetes", tagline: "Data pipelines, from the log to the lakehouse.", hue: 245, short: "Data", full: "Data Engineering" },
   finance: { name: "Finance", sub: "Ledgers, margin and markets", tagline: "How a trading desk keeps its money straight.", hue: 345, short: "Finance", full: "Finance" },
+  companies: { name: "Companies", sub: "Company prep", tagline: "One company's process: its take-home and its rounds.", hue: 145, short: "Companies", full: "Companies" },
 };
 
-// The six that count towards interview readiness; Finance and Data Engineering are role-specific prep, kept out of it.
+// The six that count towards interview readiness; Finance, Data Engineering and Companies are role-specific prep, kept out of it.
 export const SIX: SectionId[] = ["leetcode", "system-design", "fundamentals", "ai", "experience", "practical"];
-export const SPACES: SectionId[] = [...SIX, "data", "finance"];
+export const SPACES: SectionId[] = [...SIX, "data", "finance", "companies"];
 export const TRACKS: SectionId[] = ["fundamentals", "ai", "experience", "practical", "finance", "data", "readiness"];
 export const isSection = (s: string): s is SectionId => s in SECTIONS;
 export const isTrack = (s: string) => TRACKS.includes(s as SectionId);

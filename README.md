@@ -30,7 +30,7 @@ submissions — no browser extension.
 
 One switch (Settings > Senpai, `fasanara_focus`, on by default until the final round on 21 Dec 2026). On: Codi asks only
 multiple choice questions (A to D) from `server/fasanara_bank.yaml` (checked against the take-home submission, nothing
-recorded in the knowledge base), a temporary practice page at `/leetcode/fasanara` (linked in the sidebar) asks the same
+recorded in the knowledge base), a practice page at `/companies/fasanara/quiz` (in the Companies section, with the rest of the take-home prep) asks the same
 bank with wrong and unseen ones first and shares what has been answered, at twice the usual pace within the usual hours, and the wallpaper
 makes and shows only posters of that bank. Off: system design questions and the earlier posters return; nothing is
 deleted. No automatic switch-off. Code: `server/fasanara.py`.

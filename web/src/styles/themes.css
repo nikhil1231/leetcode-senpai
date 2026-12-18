@@ -11,6 +11,7 @@
   --sec-practical: #b9d95f;
   --sec-finance: #ef8fb0;
   --sec-data: #9d97f5;
+  --sec-companies: #5fd08f;
   --sec-readiness: #e4c76b;
   --accent-rgb: 124, 134, 255;
   --accent-2-rgb: 167, 139, 250;
@@ -52,10 +53,12 @@ body[data-section]:not([data-section="leetcode"]) .button.is-link:hover { backgr
 body[data-section="system-design"] .app-logo { filter: hue-rotate(-71deg); }
 body[data-section="fundamentals"] .app-logo { filter: hue-rotate(-31deg); }
 body[data-section="ai"] .app-logo { filter: hue-rotate(54deg); }
+body[data-section="companies"]     { --h: 145; --accent: #5fd08f; --accent-2: #8de6b1; --accent-strong: #43bf77; --accent-rgb: 95, 208, 143; --accent-2-rgb: 141, 230, 177; --on-accent: #08261a; }
 body[data-section="experience"] .app-logo { filter: hue-rotate(146deg); }
 body[data-section="practical"] .app-logo { filter: hue-rotate(-158deg) saturate(.95); }
 body[data-section="finance"] .app-logo { filter: hue-rotate(109deg); }
 body[data-section="data"] .app-logo { filter: hue-rotate(9deg); }
+body[data-section="companies"] .app-logo { filter: hue-rotate(-95deg); }
 body[data-section="readiness"] .app-logo { filter: hue-rotate(163deg); }
 /* a hairline of the section colour across the top of the sidebar, so the place is readable at a glance */
 .sidebar { box-shadow: inset 0 2px 0 var(--accent); }
@@ -70,6 +73,7 @@ body[data-section="readiness"] .app-logo { filter: hue-rotate(163deg); }
 .section-option[data-section="practical"] { --sec: var(--sec-practical); }
 .section-option[data-section="finance"] { --sec: var(--sec-finance); }
 .section-option[data-section="data"] { --sec: var(--sec-data); }
+.section-option[data-section="companies"] { --sec: var(--sec-companies); }
 .section-option[data-section="readiness"] { --sec: var(--sec-readiness); }
 .section-option .section-option-icon { color: var(--sec); background: color-mix(in srgb, var(--sec) 14%, transparent); border-color: color-mix(in srgb, var(--sec) 32%, transparent); }
 .section-option:hover, .section-option:focus-visible { border-color: color-mix(in srgb, var(--sec) 40%, transparent); }

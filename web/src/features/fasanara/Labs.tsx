@@ -78,7 +78,7 @@ export function ChainLab() {
                 <button key={f.id} type="button" className={`fz-fill${lost.includes(f.id) ? " is-lost" : ""}`} aria-pressed={!lost.includes(f.id)} aria-label={`Fill ${f.id}, size ${fmt(f.size)}, start ${sized(f.before)}${lost.includes(f.id) ? ", lost" : ""}`} onClick={() => toggle(f)}>
                   <span className="fz-fill-id">{f.id}</span>
                   <span className="fz-fill-size">{fmt(f.size)}</span>
-                  <span className="fz-fill-meta">start {sized(f.before)} · tid {f.tid}</span>
+                  <span className="fz-fill-meta"><span>start {sized(f.before)}</span><span>tid {f.tid}</span></span>
                 </button>
               ))}
             </div>

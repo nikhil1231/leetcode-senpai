@@ -14,7 +14,7 @@ export function DetailBody({ d }: { d: Detail }) {
       <p className="fz-lede">{d.summary}</p>
       {d.facts && (
         <dl className="fz-facts">
-          {d.facts.map((f) => <div key={f.k}><dt>{f.k}</dt><dd>{f.v}</dd></div>)}
+          {d.facts.map((f) => <div key={f.k}><dt>{f.k.replaceAll("_", "_\u200b").replaceAll(".", ".\u200b")}</dt><dd>{f.v}</dd></div>)}
         </dl>
       )}
       {d.sections?.map((s) => (

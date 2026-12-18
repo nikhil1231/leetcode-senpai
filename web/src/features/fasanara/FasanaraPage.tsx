@@ -13,9 +13,9 @@ import { GRILL, PITCH } from "./data/practice";
 import { DESIGN_QS } from "./data/defend";
 import { FLOWS } from "./data/flows";
 
-// Temporary (until the Fasanara final round): everything about the take-home, a Hyperliquid position tracker in Java,
-// that the interview can ask about. /leetcode/fasanara/<view>; the content is static, in ./data.
-const BASE = "/leetcode/fasanara";
+// Everything about the Fasanara take-home, a Hyperliquid position tracker in Java, that the interview can ask about.
+// /companies/fasanara/<view>; the content is static, in ./data. The view list is shared with the palette (lib/companies).
+const BASE = "/companies/fasanara";
 
 interface View { id: string; label: string; sub: string; render: () => ReactNode }
 

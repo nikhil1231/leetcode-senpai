@@ -168,7 +168,7 @@ export const DETAILS: Record<string, Detail> = {
       ] },
     ],
     decisions: [
-      { what: "Backfill from the epoch, not now − 24 h", why: "The window is a count of fills. On a quiet wallet a 24 h start silently stops short of what the API holds. The scaffold default came with a test that locked it in; Nikhil caught it." },
+      { what: "Backfill from the epoch, not now − 24 h", why: "The window is a count of fills. On a quiet wallet a 24 h start silently stops short of what the API holds. The scaffold default came with a test that locked it in; I caught it." },
     ],
     facts: [
       { k: "Measured cold start", v: "about 14,000 fills plus funding and ledger in 14 s at 1100 weight with no rate-limit wait (that backfill costs roughly 1,000 weight)" },
@@ -385,7 +385,7 @@ export const DETAILS: Record<string, Detail> = {
       ] },
     ],
     decisions: [
-      { what: "A compose job, not an AdminClient in the app", why: "Kept the services free of topic administration; Nikhil chose to keep the compose service.", rejected: "Wrapping the broker entrypoint (depends on the image's internals and SIGTERM isn't forwarded); auto-create with a producer-side enum (consumers can still auto-create strays)." },
+      { what: "A compose job, not an AdminClient in the app", why: "Kept the services free of topic administration; I chose to keep the compose service.", rejected: "Wrapping the broker entrypoint (depends on the image's internals and SIGTERM isn't forwarded); auto-create with a producer-side enum (consumers can still auto-create strays)." },
     ],
     code: ["kafka/create-topics.sh", "compose.yaml: kafka-topics (restart: \"no\")"],
   },
@@ -457,13 +457,13 @@ export const DETAILS: Record<string, Detail> = {
       { k: "Stack", v: "Javalin (virtual threads), raw kafka-clients, JDBI, HikariCP, Flyway, Jackson 3" },
       { k: "Pool", v: "CORE_DB_POOL_SIZE=10, CORE_DB_CONNECTION_TIMEOUT=PT3S (then 503)" },
       { k: "Start-up", v: "connect, Flyway migrate, start three loops on virtual threads, start the API" },
-      { k: "Packages", v: "api, ingest, service, store, model (by layer, Nikhil's call)" },
+      { k: "Packages", v: "api, ingest, service, store, model (by layer, my call)" },
       { k: "Health", v: "/health/live always 200 while running; /health 200 only if the DB answers and every loop is consuming" },
     ],
     decisions: [
       { what: "No framework: Javalin, kafka-clients, JDBI, Flyway", why: "Behaviour visible in code you can read and defend, not annotations; the problem is SQL-shaped, so no JPA.", rejected: "Spring Boot, JPA, Reactor." },
       { what: "A failed batch is retried in place, never skipped and never fatal", why: "Skipping silently presents incomplete positions as complete; exiting took the API and the healthy topics down in a crash loop. The topic waits, the rest carries on, and /health names the record." },
-      { what: "Core packaged by layer", why: "Nikhil finds one directory per kind of thing easier to review against the schema, at about 45 files.", rejected: "Package by feature (Claude's preference); conceded that the 'hiding' argument was hollow because everything was public for wiring anyway." },
+      { what: "Core packaged by layer", why: "I find one directory per kind of thing easier to review against the schema, at about 45 files.", rejected: "Package by feature (Claude's preference); conceded that the 'hiding' argument was hollow because everything was public for wiring anyway." },
     ],
     ask: [
       { q: "Could you run two core instances?", a: "Yes. Each topic's consumer group splits partitions between them, every write is keyed and idempotent, and each market's reconstruction runs in one transaction under a Postgres advisory lock, rebuilt from stored fills rather than its batch. ConcurrentReconstructionTest forces two workers to race; it fails with a no-op lock." },

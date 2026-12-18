@@ -1,5 +1,5 @@
-"""/api/fasanara: the temporary multiple choice practice page for the take-home. Delete with the focus: this file,
-web/src/features/fasanara, its tab in LeetcodeRoute and its link in the sidebar and palette."""
+"""/api/fasanara: the multiple choice practice on the take-home, shown at /companies/fasanara/quiz (web/src/features/fasanara).
+Delete with the focus: this file and the Fasanara entry in web/src/lib/companies.ts and its pages."""
 import random
 import time
 

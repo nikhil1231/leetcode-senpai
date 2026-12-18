@@ -11,6 +11,9 @@ const config: NextConfig = {
   allowedDevOrigins: ["127.0.0.1"],   // dev server reached by IP (screenshots, phone on the LAN would add its own)
   skipTrailingSlashRedirect: true,
   experimental: { proxyTimeout: 180_000 },   // model-graded calls can take a while
+  async redirects() {
+    return [{ source: "/leetcode/fasanara/:path*", destination: "/companies/fasanara/:path*", permanent: false }];
+  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_URL}/api/:path*` }];
   },
