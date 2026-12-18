@@ -1,89 +1,111 @@
 "use client";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import Link from "next/link";
+import type { ReactNode } from "react";
 import { useHeading } from "@/lib/heading";
-import { Loader } from "@/components/ui/Loader";
+import { ArchitectureView } from "./Architecture";
+import { FlowsView } from "./Flows";
+import { AlgorithmsView } from "./Labs";
+import { CodeMapView, DataModelView, DemoView, KafkaView, NumbersView } from "./Reference";
+import { allDecisions, DecisionsView, DesignQsView, LimitsView, PitfallsView } from "./Defend";
+import { GrillView } from "./Grill";
+import { FasanaraQuiz } from "./Quiz";
+import { GRILL, PITCH } from "./data/practice";
+import { DESIGN_QS } from "./data/defend";
+import { FLOWS } from "./data/flows";
 
-// Temporary (until the Fasanara final round): multiple choice on the take-home, from the same bank as Codi's cards.
-// Quickfire's card and options. Previously wrong and unseen questions come first (server/fasanara.py).
-export interface Question {
-  slug: string; subtopic: string; prompt: string; options: string[]; answer: number; why: string; claim: string; status: "new" | "wrong" | "right";
-}
-const LETTERS = "ABCD";
+// Temporary (until the Fasanara final round): everything about the take-home, a Hyperliquid position tracker in Java,
+// that the interview can ask about. /leetcode/fasanara/<view>; the content is static, in ./data.
+const BASE = "/leetcode/fasanara";
 
-export function FasanaraPage() {
-  useHeading("Fasanara", "Multiple choice on the take-home");
-  // Never kept or refetched under the reader: saving an answer changes the order, which must not swap the question.
-  const q = useQuery<{ questions: Question[] }>({ queryKey: ["fasanara"], queryFn: () => api("/fasanara"), staleTime: Infinity, gcTime: 0 });
-  const [queue, setQueue] = useState<Question[] | null>(null);
-  const [index, setIndex] = useState(0);
-  const [picked, setPicked] = useState<number | null>(null);
-  const [error, setError] = useState("");
-  const top = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (q.data && !queue) setQueue(q.data.questions); }, [q.data, queue]);
+interface View { id: string; label: string; sub: string; render: () => ReactNode }
 
-  if (q.error && !queue) return <div className="empty"><p>{(q.error as Error).message}</p><button className="button" type="button" onClick={() => q.refetch()}>Try again</button></div>;
-  if (!queue) return <Loader message="Loading the questions…" />;
-  const current = queue[index];
-  if (!current) return <p className="empty">No questions yet.</p>;
-  const answered = queue.filter((x) => x.status !== "new").length;
-  const right = queue.filter((x) => x.status === "right").length;
-  const done = picked !== null;
+const GROUPS: { name: string; views: View[] }[] = [
+  { name: "Understand", views: [
+    { id: "overview", label: "Overview", sub: "The take-home on one page", render: () => <Overview /> },
+    { id: "architecture", label: "Architecture", sub: "Select any part for its details", render: () => <ArchitectureView /> },
+    { id: "data", label: "Data model", sub: "Tables, keys, indexes and queries", render: () => <DataModelView /> },
+    { id: "kafka", label: "Kafka", sub: "Topics, keys, config and delivery", render: () => <KafkaView /> },
+    { id: "flows", label: "Scenarios", sub: "Step through starts and failures", render: () => <FlowsView /> },
+    { id: "algorithms", label: "Algorithms", sub: "Chain, watermark and residual labs", render: () => <AlgorithmsView /> },
+    { id: "code", label: "Code map", sub: "Modules, packages and tests", render: () => <CodeMapView /> },
+  ] },
+  { name: "Defend", views: [
+    { id: "decisions", label: "Decisions", sub: "What was chosen, why, and what lost", render: () => <DecisionsView /> },
+    { id: "questions", label: "Design questions", sub: "The five written answers", render: () => <DesignQsView /> },
+    { id: "limits", label: "Limits and cuts", sub: "What it can't do, and what's next", render: () => <LimitsView /> },
+    { id: "pitfalls", label: "AI pitfalls", sub: "What the AI got wrong and how it was caught", render: () => <PitfallsView /> },
+    { id: "numbers", label: "Numbers", sub: "Measured figures to have to hand", render: () => <NumbersView /> },
+  ] },
+  { name: "Practise", views: [
+    { id: "grill", label: "Grill me", sub: "Open questions, answered out loud", render: () => <GrillView /> },
+    { id: "demo", label: "Demo script", sub: "Run it live, step by step", render: () => <DemoView /> },
+    { id: "quiz", label: "Multiple choice", sub: "Multiple choice on the take-home", render: () => <FasanaraQuiz /> },
+  ] },
+];
+export const FASANARA_VIEWS = GROUPS.flatMap((g) => g.views.map((v) => ({ id: v.id, label: v.label, group: g.name })));
 
-  const save = (slug: string, pick: number) => {
-    setError("");
-    api("/fasanara/answer", "POST", { slug, pick }).catch(() => setError("That answer didn’t save, so it may be asked again."));
-  };
-  const choose = (i: number) => {
-    if (done) return;
-    setPicked(i);
-    setQueue(queue.map((x) => (x.slug === current.slug ? { ...x, status: i === x.answer ? "right" : "wrong" } : x)));
-    save(current.slug, i);
-  };
-  const next = async () => {
-    setError("");
-    if (index + 1 < queue.length) setIndex(index + 1);
-    else {   // been through them all: fetch the new order (wrong ones first)
-      const fresh = await q.refetch();
-      if (fresh.error || !fresh.data) { setError("Couldn’t load the next round. Try again."); return; }
-      setQueue(fresh.data.questions);
-      setIndex(0);
-    }
-    setPicked(null);
-    top.current?.scrollIntoView?.({ block: "start" });
-  };
-
+function Overview() {
+  const cards: { view: string; title: string; text: string }[] = [
+    { view: "architecture", title: "Architecture", text: "The whole system as a diagram. Select Kafka for its topics, keys and config, Postgres for its tables and keys, any class for its decisions." },
+    { view: "flows", title: `${FLOWS.length} scenarios`, text: "Cold start, one fill end to end, WebSocket drop, restart, a crash mid-batch, a poison record, two connectors, a late fill, Kafka and Postgres down, replay." },
+    { view: "algorithms", title: "Labs", text: "Lose fills and watch the chain find them; move the watermark and see breaks turn to pending; work a residual interval." },
+    { view: "questions", title: "Design questions", text: `All ${DESIGN_QS.length}: twelve hours down, live-live, 100 wallets, proving correctness, late fills. Short answer, full argument, follow-ups.` },
+    { view: "decisions", title: `${allDecisions().length} decisions`, text: "Searchable, each with the reason and the alternative it beat." },
+    { view: "grill", title: `Grill me: ${GRILL.length} questions`, text: "Answer out loud, reveal, mark yourself. The weak ones come back first." },
+  ];
   return (
-    <div className="light-workspace" ref={top}>
-      <div className="light-run-bar">
-        <span className="light-run-title">{answered} of {queue.length} answered</span>
-        <span className="light-tally">{right} right · {answered - right} to revisit</span>
+    <div className="fz-stack">
+      <section className="fz-hero fz-card">
+        <div className="fz-kicker">Java engineering take-home · Hyperliquid position tracker</div>
+        <h2>{PITCH.oneLiner}</h2>
+        <ol className="fz-pitch">{PITCH.thirty.map((p) => <li key={p}>{p}</li>)}</ol>
+        <div className="fz-stack-tags" aria-label="Stack">
+          {["Java 21", "virtual threads", "Kafka 4.1 KRaft", "PostgreSQL 17", "Javalin", "JDBI", "Flyway", "HikariCP", "Testcontainers", "uPlot", "Docker Compose"].map((t) => <span key={t} className="fz-chip">{t}</span>)}
+        </div>
+      </section>
+      <div className="fz-pillars">
+        {PITCH.pillars.map((p) => <div key={p.title} className="fz-card fz-pillar"><h3>{p.title}</h3><p>{p.text}</p></div>)}
       </div>
-      <article className="light-question">
-        <div className="light-question-meta">{current.subtopic}</div>
-        <h2 className="light-prompt">{current.prompt}</h2>
-        <div className="light-options" role="group" aria-label="Answer choices">
-          {current.options.map((option, i) => (
-            <button key={`${current.slug}-${i}`} type="button" disabled={done} onClick={() => choose(i)}
-              className={`light-option${done && i === current.answer ? " is-correct" : ""}${done && i === picked && i !== current.answer ? " is-wrong" : ""}`}>
-              <kbd className="light-key">{LETTERS[i]}</kbd><span>{option}</span></button>
-          ))}
-        </div>
-        <p className="light-error" role="alert">{error}</p>
-        <div aria-live="polite">
-          {done && (
-            <>
-              <section className={`light-feedback ${picked === current.answer ? "is-correct" : ""}`}>
-                <h3>{picked === current.answer ? "Correct" : `Not quite. It’s ${LETTERS[current.answer]}`}</h3>
-                <p>{current.why}</p>
-                <details className="light-walkthrough"><summary>The fuller answer</summary><p>{current.claim}</p></details>
-              </section>
-              <div className="light-actions"><button className="button is-primary" type="button" onClick={() => void next()}>Next</button></div>
-            </>
-          )}
-        </div>
-      </article>
+      <div className="fz-overview-cards">
+        {cards.map((c) => (
+          <Link key={c.view} href={`${BASE}/${c.view}`} className="fz-card fz-overview-card">
+            <h3>{c.title} <span aria-hidden="true">→</span></h3>
+            <p>{c.text}</p>
+          </Link>
+        ))}
+      </div>
+      <div className="fz-card fz-overview-flow">
+        <h3 className="fz-h3">The pipeline in one line each</h3>
+        <ol className="fz-pipeline">
+          <li><strong>Hyperliquid</strong><span>REST for history (2,000 fills a page, rolling window of ~16,000), WebSocket for live fills, snapshots every ~5 s, funding and ledger.</span></li>
+          <li><strong>Connector</strong><span>Opens the WebSocket, backfills over REST from its watermark, follows live; maps to venue-neutral events; publishes with acks=all; no local state.</span></li>
+          <li><strong>Kafka</strong><span>fills (key venue|account, with watermarks), account-states and cash-flows (key venue|account|marginAccount). 6 partitions, 30 days.</span></li>
+          <li><strong>Core</strong><span>One consumer loop per topic, commit after write. Rebuilds each market under an advisory lock from its opening; records chain gaps; classifies drift; computes residuals.</span></li>
+          <li><strong>Postgres</strong><span>Five raw insert-only tables, three derived ones rebuilt from fill. Position at T is one index seek.</span></li>
+          <li><strong>API and charts</strong><span>Positions now or at T with an honest status; checks, series, gaps, residuals; /health that goes red.</span></li>
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+export function FasanaraPage({ view }: { view?: string }) {
+  const all = GROUPS.flatMap((g) => g.views);
+  const current = all.find((v) => v.id === view) ?? all[0];
+  useHeading("Fasanara", current.sub);
+  return (
+    <div className="fz-page">
+      <nav className="fz-nav" aria-label="Fasanara sections">
+        {GROUPS.map((g) => (
+          <div key={g.name} className="fz-nav-group">
+            <span className="fz-nav-label">{g.name}</span>
+            {g.views.map((v) => (
+              <Link key={v.id} href={`${BASE}/${v.id}`} className={`fz-nav-link${v.id === current.id ? " is-active" : ""}`} aria-current={v.id === current.id ? "page" : undefined}>{v.label}</Link>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="fz-view" key={current.id}>{current.render()}</div>
     </div>
   );
 }

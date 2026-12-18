@@ -40,9 +40,16 @@ def problems(store):
             for p in store.list_problems()]
 
 
+# The take-home hub's views (web/src/features/fasanara/FasanaraPage.tsx), while the Fasanara focus is on.
+FASANARA_VIEWS = [('overview', 'overview'), ('architecture', 'architecture'), ('data', 'data model'), ('kafka', 'Kafka'),
+                  ('flows', 'scenarios'), ('algorithms', 'algorithms'), ('code', 'code map'), ('decisions', 'decisions'),
+                  ('questions', 'design questions'), ('limits', 'limits and cuts'), ('pitfalls', 'AI pitfalls'),
+                  ('numbers', 'numbers'), ('grill', 'grill me'), ('demo', 'demo script'), ('quiz', 'multiple choice')]
+
+
 @router.get('/search-index')
 def search_index(uid: str = Depends(auth.require_user)):
     store = get_store(uid)
-    extra = [{'kind': 'page', 'title': 'Fasanara multiple choice', 'sub': 'Take-home practice', 'route': '#/leetcode/fasanara'}] \
-        if fasanara.focused(store.get_settings()) else []
+    extra = [{'kind': 'page', 'title': f'Fasanara {title}', 'sub': 'Take-home practice', 'route': f'#/leetcode/fasanara/{view}'}
+             for view, title in FASANARA_VIEWS] if fasanara.focused(store.get_settings()) else []
     return {'items': extra + lessons() + problems(store)}

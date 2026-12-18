@@ -28,7 +28,7 @@ const PAGES: Record<string, (rest: string[]) => React.ReactNode> = {
   history: () => <HistoryPage />,
   problems: () => <ProblemsPage />,
   settings: () => <SettingsPage />,
-  fasanara: () => <FasanaraPage />,   // temporary, not a tab: linked from the sidebar while the focus is on
+  fasanara: (rest) => <FasanaraPage view={rest[0]} />,   // temporary, not a tab: linked from the sidebar while the focus is on
   practice: () => <QuickfirePage />,
   sprint: () => <SprintModal onClose={() => navigate("/leetcode/today")} />,
   visualise: (rest) => <VisualisePage topic={rest[0]} />,
