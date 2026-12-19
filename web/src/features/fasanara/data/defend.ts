@@ -186,7 +186,7 @@ export const NUMBERS: { group: string; rows: { n: string; what: string }[] }[] =
 /** Decisions not tied to one component (the component ones are in architecture.ts). */
 export const GENERAL_DECISIONS: (Decision & { area: string })[] = [
   { area: "Process", what: "Java 21, not Kotlin", why: "A Java role, a 6 to 8 hour budget and every line to defend; learning a language at the same time is a cost. Kotlin was allowed and was the first instinct." },
-  { area: "Process", what: "I set the design and owned the core; Claude scaffolded, wired and tested", why: "He has to defend every line. Under time pressure Claude later finished the stubs, and that's said openly in the notes." },
+  { area: "Process", what: "I set the design and reviewed every change; Claude wrote the code", why: "I have to defend every line. I'd planned to write the core myself to learn the system, but ran out of time. The notes say Claude wrote the code." },
   { area: "Process", what: "Two independent reviews by a second model, plus breaking the live system", why: "The author's tests encode the author's assumptions. The reviews found the Kafka durability bug, the back-projected openings and the health check that stayed green." },
   { area: "Style", what: "No framework; final everywhere; Optional not null; unchecked exceptions; an interface per service", why: "Behaviour visible in code. I overrode Claude on final everywhere and interfaces per service; later interfaces were kept only where a test fakes them." },
   { area: "Style", what: "JUnit 5, AssertJ, Testcontainers for real Kafka and Postgres", why: "The bugs that matter live at the boundaries: SQL, offsets, serialisation. CorePipelineTest runs core in-process against real containers." },
