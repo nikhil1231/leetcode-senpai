@@ -33,7 +33,8 @@ multiple choice questions (A to D) from `server/fasanara_bank.yaml` (checked aga
 recorded in the knowledge base), a practice page at `/companies/fasanara/quiz` (in the Companies section, with the rest of the take-home prep) asks the same
 bank with wrong and unseen ones first and shares what has been answered, at twice the usual pace within the usual hours, and the wallpaper
 makes and shows only posters of that bank. Off: system design questions and the earlier posters return; nothing is
-deleted. No automatic switch-off. Code: `server/fasanara.py`.
+deleted. A syllabus page at `/companies/fasanara/syllabus` lists what to study in order of importance, with a saved
+Low/Medium/High confidence per topic that nothing else reads. No automatic switch-off. Code: `server/fasanara.py`.
 
 ## Senpai (learning planner and teacher)
 

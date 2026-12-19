@@ -373,3 +373,24 @@ def test_the_cadence_counts_only_posters_of_the_current_mode(models, monkeypatch
     put_poster(store, 'old', '#ff0000', created_at=NOW - 600)
     store.settings['fasanara_focus'] = True
     assert llm.enabled() and wall_gen.tick(store, NOW)['focus'] == fasanara.SECTION   # the poster 10 minutes ago was not of the focus
+
+
+def test_syllabus_confidence_is_saved_read_back_cleared_and_validated(monkeypatch):
+    store = FakeStore('me')
+    monkeypatch.setattr(fasanara_page, 'get_store', lambda uid: store)
+    main.app.dependency_overrides[main.auth.require_user] = lambda: 'me'
+    try:
+        c = TestClient(main.app)
+        url = '/api/fasanara/confidence'
+        assert c.get(url).json() == {'levels': {}}
+        assert c.put(f'{url}/data-flow', json={'level': 'low'}).json() == {'level': 'low'}
+        assert c.put(f'{url}/data-flow', json={'level': 'high'}).status_code == 200
+        for bad in ({'level': 'great'}, {'level': ''}, {}):
+            assert c.put(f'{url}/data-flow', json=bad).status_code == 422
+        assert c.put(f'{url}/Not_A_Topic', json={'level': 'low'}).status_code == 422
+        assert c.get(url).json() == {'levels': {'data-flow': 'high'}}
+        assert fasanara.progress(store) == {}   # nothing to do with the quiz's progress
+        assert c.put(f'{url}/data-flow', json={'level': None}).status_code == 200
+        assert c.get(url).json() == {'levels': {}}
+    finally:
+        main.app.dependency_overrides.clear()

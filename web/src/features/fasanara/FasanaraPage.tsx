@@ -9,6 +9,7 @@ import { CodeMapView, DataModelView, DemoView, KafkaView, NumbersView } from "./
 import { allDecisions, DecisionsView, DesignQsView, LimitsView, PitfallsView } from "./Defend";
 import { GrillView } from "./Grill";
 import { FasanaraQuiz } from "./Quiz";
+import { SyllabusView } from "./Syllabus";
 import { GRILL, PITCH } from "./data/practice";
 import { DESIGN_QS } from "./data/defend";
 import { FLOWS } from "./data/flows";
@@ -22,6 +23,7 @@ interface View { id: string; label: string; sub: string; render: () => ReactNode
 const GROUPS: { name: string; views: View[] }[] = [
   { name: "Understand", views: [
     { id: "overview", label: "Overview", sub: "The take-home on one page", render: () => <Overview /> },
+    { id: "syllabus", label: "Syllabus", sub: "What to study, most important first", render: () => <SyllabusView /> },
     { id: "architecture", label: "Architecture", sub: "Select any part for its details", render: () => <ArchitectureView /> },
     { id: "data", label: "Data model", sub: "Tables, keys, indexes and queries", render: () => <DataModelView /> },
     { id: "kafka", label: "Kafka", sub: "Topics, keys, config and delivery", render: () => <KafkaView /> },
@@ -63,6 +65,10 @@ function Overview() {
           {["Java 21", "virtual threads", "Kafka 4.1 KRaft", "PostgreSQL 17", "Javalin", "JDBI", "Flyway", "HikariCP", "Testcontainers", "uPlot", "Docker Compose"].map((t) => <span key={t} className="fz-chip">{t}</span>)}
         </div>
       </section>
+      <Link href={`${BASE}/syllabus`} className="fz-card fz-overview-card">
+        <h3>Syllabus: what to study <span aria-hidden="true">→</span></h3>
+        <p>Every topic in order of importance, basics first, with your confidence against each.</p>
+      </Link>
       <div className="fz-pillars">
         {PITCH.pillars.map((p) => <div key={p.title} className="fz-card fz-pillar"><h3>{p.title}</h3><p>{p.text}</p></div>)}
       </div>

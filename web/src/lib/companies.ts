@@ -11,7 +11,7 @@ export const COMPANIES: Company[] = [
     stage: "Take-home review",
     blurb: "A Hyperliquid position tracker in Java 21, Kafka and Postgres. Its architecture, data model, failure scenarios, every decision and a grill of the questions the review can ask.",
     views: [
-      ["overview", "Overview"], ["architecture", "Architecture"], ["data", "Data model"], ["kafka", "Kafka"], ["flows", "Scenarios"],
+      ["overview", "Overview"], ["syllabus", "Syllabus"], ["architecture", "Architecture"], ["data", "Data model"], ["kafka", "Kafka"], ["flows", "Scenarios"],
       ["algorithms", "Algorithms"], ["code", "Code map"], ["decisions", "Decisions"], ["questions", "Design questions"],
       ["limits", "Limits and cuts"], ["pitfalls", "AI pitfalls"], ["numbers", "Numbers"], ["grill", "Grill me"], ["demo", "Demo script"],
       ["quiz", "Multiple choice"],
