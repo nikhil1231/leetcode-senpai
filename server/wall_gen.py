@@ -289,8 +289,8 @@ def make(store, now, lesson=None, force=False, pin=False):
     now if it passes (wall.current).
     -> the kept poster (passing, or the best failed try, which never goes up), or None."""
     focus = fasanara.focused(store.get_settings())
-    views, mis, ranked = (fasanara.views(), [], fasanara.ranked()) if focus else _state(store, now)
     library = fasanara.visible(store.list_knowledge(POSTERS), focus)
+    views, mis, ranked = (fasanara.views(), [], fasanara.ranked(fasanara.progress(store), library)) if focus else _state(store, now)
     pace = {'min_age_hours': config.WALL_EVERY_HOURS} if focus else {}   # one lesson only: it may have a poster every cadence
     target = next((l for l in ranked if l['lesson'] == lesson), None) if lesson else \
         wall.to_make(ranked, library, now, KEPT, **pace) or (wall.stalest(ranked, library) if force else None)

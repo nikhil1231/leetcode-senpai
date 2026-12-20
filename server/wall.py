@@ -427,14 +427,16 @@ def _wallpaper(uid, now):
     from . import wall_gen
     store = kb_api.get_store(uid)
     focus = fasanara.focused(store.get_settings())   # only posters made for the Fasanara focus, or only the others
+    library = fasanara.visible(store.list_knowledge(wall_gen.POSTERS), focus)
     if focus:
-        mis, views = [], fasanara.views()
+        mis, views, done = [], fasanara.views(), fasanara.progress(store)
+        ranked, library = fasanara.ranked(done, library), fasanara.worth_showing(library, done)
     else:
         _, _, _, mis, views = _views(uid, now)
-    ranked = fasanara.ranked() if focus else struggles(views)
+        ranked = struggles(views)
     local = dt.datetime.fromtimestamp(now, dcards.tz_for(store.get_settings()))
     n = wake_slot(local, config.DRIP_WINDOW, config.WALL_SLOT_HOURS)
-    p = current(fasanara.visible(store.list_knowledge(wall_gen.POSTERS), focus), ranked, n, now, config.WALL_SLOT_HOURS * 3600,
+    p = current(library, ranked, n, now, config.WALL_SLOT_HOURS * 3600,
                 config.WALL_FRESH_HOURS * 3600, is_night(local, config.DRIP_WINDOW, config.WALL_SLOT_HOURS), wall_gen.DARK)
     if p or not ranked:
         return p, None

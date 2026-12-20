@@ -135,12 +135,43 @@ def test_pick_asks_everything_once_before_repeating_and_changes_topic():
     assert asked[again['slug']] <= 5
 
 
-def test_the_wallpaper_lesson_deals_the_topics_round_robin():
+def test_the_wallpaper_lesson_holds_every_question_and_spreads_the_areas():
     (lesson,) = fasanara.ranked()
-    topics = [fasanara.point(i)['topic'] for i in lesson['points']]
-    assert len(lesson['points']) == fasanara.PER_POSTER and len(set(topics)) == len(topics)
-    assert set(lesson['pool']) == {p['id'] for p in fasanara.bank()}
+    assert len(lesson['points']) == fasanara.PER_POSTER and lesson['points'] == lesson['pool'][:1]
+    assert sorted(lesson['pool']) == sorted(p['id'] for p in fasanara.bank())
     assert {v['id'] for v in fasanara.views()} == set(lesson['pool'])
+    first = [fasanara.area(fasanara.point(i)) for i in lesson['pool'][:6]]
+    assert len(set(first)) == len(first)                                           # nothing answered: a different area each time
+
+
+def test_the_wallpaper_teaches_wrong_answers_first_then_unanswered_then_known():
+    slugs = [p['slug'] for p in fasanara.bank()]
+    done = {slugs[0]: {'right': True, 'n': 3, 'correct': 3}, slugs[1]: {'right': True, 'n': 2, 'correct': 1},
+            slugs[2]: {'right': False, 'n': 1, 'correct': 0}, slugs[3]: {'right': True, 'n': 1, 'correct': 1}}
+    pool = [i.rsplit('.', 1)[-1] for i in fasanara.ranked(done)[0]['pool']]
+    assert pool[:2] == [slugs[2], slugs[1]]                                        # wrong last time, then wrong once
+    assert set(pool[-2:]) == {slugs[0], slugs[3]}                                  # always right: last
+    assert [fasanara.need(s, done) for s in slugs[:4]] == [2, 0, 0, 2] and fasanara.need(slugs[4], done) == 1
+
+
+def test_a_new_poster_avoids_the_areas_of_the_last_few():
+    (lesson,) = fasanara.ranked()
+    made = [{'created_at': t, 'points': [i]} for t, i in enumerate(lesson['pool'][:fasanara.RECENT_AREAS])]
+    recent = {fasanara.area(fasanara.point(p['points'][0])) for p in made}
+    nxt = fasanara.ranked({}, made)[0]['pool']
+    assert fasanara.area(fasanara.point(nxt[0])) not in recent
+    lib = [{**p, 'ok': True, 'lesson': fasanara.LESSON} for p in made]
+    picked = wall.rotate(fasanara.ranked({}, made)[0], lib)['points'][0]
+    assert picked not in lesson['pool'][:3] and fasanara.area(fasanara.point(picked)) not in recent
+
+
+def test_posters_of_questions_always_answered_right_leave_the_rotation():
+    slugs = [p['slug'] for p in fasanara.bank()]
+    lib = [{'_key': s, 'points': [fasanara.PREFIX + s]} for s in slugs[:5]]
+    done = {slugs[0]: {'right': True, 'n': 2, 'correct': 2}, slugs[1]: {'right': True, 'n': 2, 'correct': 1}}
+    assert [p['_key'] for p in fasanara.worth_showing(lib, done)] == slugs[1:5]
+    done = {s: {'right': True, 'n': 1, 'correct': 1} for s in slugs[:3]}
+    assert fasanara.worth_showing(lib, done) == lib                                # only two left: keep them all
 
 
 def test_only_posters_for_the_current_mode_are_visible():

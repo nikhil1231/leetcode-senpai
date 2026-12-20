@@ -2,7 +2,7 @@
 
 One setting, `fasanara_focus` (Settings > Senpai). On, the Telegram drip asks only questions from `fasanara_bank.yaml`
 (multiple choice, A to D, each with a model answer and explanation checked against the submission) at twice the usual pace, and the wallpaper rotates
-only posters made for the focus. Off, nothing changes, and the old posters come back: they are filtered, never deleted.
+only posters made for the focus, made first of the questions answered wrongly, then of those never answered. Off, nothing changes, and the old posters come back: they are filtered, never deleted.
 The bank is data in this repo so the runtime never reads the take-home folder. Its questions are shaped like the knowledge
 base's points (id, kind, prompt, claim) so the drip's asking, grading and chat, and the poster brief, reuse that code, but
 they live outside the knowledge base: nothing about them is recorded as evidence there. What has been answered, on
@@ -24,6 +24,7 @@ RECENT = 5   # a wrong one does not come back while it is among the last few sho
 PREFIX = f'{SECTION}.takehome.'
 PACE = 2   # the drip's usual questions a day, times this, while the focus is on
 PER_POSTER = 1   # one idea a poster
+RECENT_AREAS = 3   # a new poster avoids the areas of this many recent ones
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fasanara_bank.yaml')
 TOPICS = ('explain', 'failure', 'why', 'limits', 'extend')
 LABELS = {'explain': 'Explain the code', 'failure': 'What if it fails', 'why': 'Why this and not that',
@@ -126,12 +127,54 @@ def views():
              'exposures': 0} for p in bank()]
 
 
-def ranked():
-    """The one lesson the focus makes posters of, in wall.struggles' shape. Its pool deals the topics round robin,
-    so successive posters are about different things."""
-    by = {t: [p['id'] for p in bank() if p['topic'] == t] for t in TOPICS}
-    pool = [by[t][i] for i in range(max(map(len, by.values()))) for t in TOPICS if i < len(by[t])]
+def need(slug, done):
+    """How much a question needs a poster: 0 shaky (wrong last time, or ever), 1 never answered, 2 right every time."""
+    d = done.get(slug)
+    if not d:
+        return 1
+    return 0 if not d['right'] or d.get('correct', d['n']) < d['n'] else 2
+
+
+def area(p):
+    """What part of the take-home a question is about: the folder of the code it cites first (so the chain
+    detector, the millisecond chain and the openings are one area), or the notes section for a notes question."""
+    path, _, section = p['refs'][0].partition('#')
+    return path.rsplit('/', 1)[0] if '/' in path else f'{path}#{section}'
+
+
+def ranked(done=None, library=()):
+    """The one lesson the focus makes posters of, in wall.struggles' shape. Its pool, which wall.rotate takes the
+    first unshown idea from, puts the questions answered wrongly first (wrong last time, then the most often
+    wrong), then those never answered, then those always answered right. Within each, areas are dealt round robin,
+    and the areas of the last RECENT_AREAS posters go last, so successive posters are about different parts of the
+    system. `done`: `progress`; `library`: the focus posters made so far."""
+    done = done or {}
+    shown = sorted(library, key=lambda p: -p['created_at'])[:RECENT_AREAS]
+    recent = {area(point(i)) for p in shown for i in p.get('points', ()) if point(i)}
+
+    def shaky(p):
+        d = done.get(p['slug'], {})
+        return (d.get('right', False), d.get('correct', 0) / max(1, d.get('n', 1)))
+
+    tiers = {}
+    for p in bank():
+        tiers.setdefault(need(p['slug'], done), []).append(p)
+    pool = []
+    for t in sorted(tiers):
+        by = {}
+        for p in (sorted(tiers[t], key=shaky) if t == 0 else tiers[t]):
+            by.setdefault(area(p), []).append(p)
+        dealt = [(i, p) for ps in by.values() for i, p in enumerate(ps)]
+        dealt.sort(key=lambda ip: (area(ip[1]) in recent, ip[0]))
+        pool += [p['id'] for _, p in dealt]
     return [{'lesson': LESSON, 'title': TITLE, 'section': SECTION, 'score': 1, 'points': pool[:PER_POSTER], 'pool': pool}]
+
+
+def worth_showing(library, done, least=3):
+    """The focus posters still worth a place on the lock screen: not those of questions always answered right,
+    unless fewer than `least` would be left."""
+    keep = [p for p in library if any(need(i.rsplit('.', 1)[-1], done) < 2 for i in p.get('points', ()))]
+    return keep if len(keep) >= least else library
 
 
 def visible(library, focus):
