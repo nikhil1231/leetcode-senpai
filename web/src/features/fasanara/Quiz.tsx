@@ -53,7 +53,7 @@ export function FasanaraQuiz() {
   };
 
   return (
-    <div className="light-workspace" ref={top}>
+    <div className={`light-workspace fz-quiz${done ? " is-answered" : ""}`} ref={top}>
       <div className="light-run-bar">
         <span className="light-run-title">{answered} of {queue.length} answered</span>
         <span className="light-tally">{right} right · {answered - right} to revisit</span>
@@ -64,7 +64,7 @@ export function FasanaraQuiz() {
         <div className="light-options" role="group" aria-label="Answer choices">
           {current.options.map((option, i) => (
             <button key={`${current.slug}-${i}`} type="button" disabled={done} onClick={() => choose(i)}
-              className={`light-option${done && i === current.answer ? " is-correct" : ""}${done && i === picked && i !== current.answer ? " is-wrong" : ""}`}>
+              className={`light-option${done && i === current.answer ? " is-correct" : ""}${done && i === picked && i !== current.answer ? " is-wrong" : ""}${done && i !== current.answer && i !== picked ? " is-other" : ""}`}>
               <kbd className="light-key">{LETTERS[i]}</kbd><span>{option}</span></button>
           ))}
         </div>

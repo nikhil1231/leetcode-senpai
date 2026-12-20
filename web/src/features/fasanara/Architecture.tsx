@@ -6,7 +6,7 @@ import type { Detail } from "./data/types";
 import { Diagram } from "./Diagram";
 import { Reveal } from "./bits";
 
-const BASE = "/leetcode/fasanara";
+const BASE = "/companies/fasanara";
 
 export function DetailBody({ d }: { d: Detail }) {
   return (

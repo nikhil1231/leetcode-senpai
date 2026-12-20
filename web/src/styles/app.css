@@ -92,3 +92,57 @@ body.section-design .topbar-side > #active-task { display: flex !important; }
   body.rail-collapsed .sidebar #user-chip { flex: 0; padding: 0; }
   body.rail-collapsed .section-menu { top: 0; left: calc(100% + 10px); }
 }
+
+/* Phones: the header is one row (section, search, tutor, settings) that scrolls away, the section's own nav in one slim
+   scrolling row, and a 48px top bar that stays. Loaded last, so it settles the per-section rules above. */
+.topbar-slot { display: none; }
+@media (max-width: 960px) { .rail-toggle { display: none; } }
+@media (max-width: 720px) {
+  .shell { grid-template-rows: auto 1fr; }   /* a short page must not stretch the header row */
+  .sidebar, body.section-design .sidebar, body.section-track .sidebar { position: relative; z-index: 42; padding: 5px 12px; gap: 4px 8px; }
+  .sidebar .section-switcher { margin: 0; min-width: 0; flex: 0 1 auto; }
+  .sidebar button.brand { padding: 4px; gap: 8px; }
+  .sidebar button.brand .brand-name { font-size: 14px; white-space: nowrap; }
+  .sidebar button.brand .brand-sub { display: none; }
+  .sidebar .sidebar-foot { gap: 6px; }
+  .sidebar-foot :is(.palette-trigger, .go-tutor, .go-settings) { display: grid; place-items: center; flex: none; width: 38px; height: 38px; margin: 0; padding: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--text-2); }
+  body[data-section="readiness"] .sidebar-foot .go-tutor { display: none; }
+  .sidebar-foot .palette-trigger .nav-label { display: none; }
+  .sidebar-foot :is(.palette-trigger, .go-tutor, .go-settings) .nav-icon { display: block; width: 19px; height: 19px; }
+  .sidebar .nav, .sidebar .design-nav { order: 3; flex: 1 0 100%; min-width: 0; margin: 0; padding: 0; border: 0; gap: 4px; scrollbar-width: none; }
+  .sidebar .nav::-webkit-scrollbar, .sidebar .design-nav::-webkit-scrollbar { display: none; }
+  .sidebar .nav li a, .sidebar .design-nav :is(a, button) { padding: 8px 10px; gap: 7px; font-size: 13px; }
+  .sidebar .design-nav.is-companies { display: none; }   /* the section home lists them, and a company's picker links back to it */
+
+  /* The section menu fits a phone: one line each */
+  .section-menu { max-height: calc(100svh - 70px); overflow-y: auto; padding: 8px; }
+  .section-menu .section-menu-heading { padding: 6px 10px 8px; }
+  .section-menu .section-option { padding: 7px 10px; }
+  .section-menu .section-option small, .section-menu .section-menu-foot { display: none; }
+
+  .topbar, body.section-design .topbar, body.section-track .topbar { height: auto; min-height: 48px; padding: 5px 60px 5px 14px; gap: 6px 10px; }
+  .topbar:has(.study-top:not(.hidden)) { padding-right: 140px; }
+  .topbar .page-sub { display: none; }
+  .topbar .page-title { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.section-design .topbar-lead, body.section-track .topbar-lead { flex-direction: row; }
+  body.section-design .page-title, body.section-track .page-title { font-size: 14px; font-weight: 600; color: var(--text); }
+  body.section-design .page-title::before, body.section-track .page-title::before { display: none; }
+  .topbar .quick-start { width: 36px; height: 36px; flex-basis: 36px; }
+  #btn-page-coach { top: 6px; right: 12px; }
+  #btn-study-prompt { top: 6px; right: 54px; }
+  #btn-study-import { top: 6px; right: 96px; }
+  /* LeetCode's figures share the title's row; a warning or a running task takes a row of its own below. */
+  body[data-section="leetcode"] .topbar-side, body[data-section="companies"] .topbar-side { display: contents; }
+  .topbar-lead { flex: 1 1 0; }
+  body[data-section="leetcode"] .topbar-lead { flex: 1 0 auto; max-width: 100%; }   /* short titles: keep them whole, and let the warning wrap */
+  .topbar .overview { flex: 0 0 auto; }
+  .topbar .overview .stat { flex: none; padding: 0 9px; gap: 0; }
+  .topbar .overview .stat-value { font-size: 13.5px; }
+  .topbar .overview .stat-label { font-size: 11px; letter-spacing: 0; text-transform: none; }
+  .topbar:has(.study-top:not(.hidden)) .overview { display: none; }   /* no room beside the study buttons, and Topics and Insights show them */
+  .topbar .lc-warning { order: 5; padding: 4px 10px; }
+  .topbar .active-task-wrap { order: 6; flex: 1 1 100%; width: auto; margin-right: -46px; }
+
+  main { padding: 14px 12px 56px; }
+  body.section-design main, body.section-track main { padding: 16px 14px 48px; }
+}

@@ -54,7 +54,7 @@ function LeetcodeNav({ tab }: { tab: string }) {
 
 function CompaniesNav({ company }: { company: string }) {
   return (
-    <nav className="design-nav" aria-label="Companies">
+    <nav className="design-nav is-companies" aria-label="Companies">
       <span className="design-nav-label">COMPANIES</span>
       <Link href="/companies" className={company ? "" : "is-active"} aria-current={company ? undefined : "page"}><Icon id="i-today" /><span className="nav-label">All companies</span></Link>
       {COMPANIES.map((c) => (

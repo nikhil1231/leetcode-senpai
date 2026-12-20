@@ -103,8 +103,10 @@ Summaries over ~3 lines are clamped with a "Show more" control. Explanations are
 after a click. Lists of more than ~8 facts become a table or a grid, not paragraphs.
 
 ## Phones (≤ 960px)
-The sidebar collapses to a header. In System Design and the tracks it scrolls away (it is three rows tall); the topbar
-stays pinned. Anything wider than the screen scrolls inside its own container, never the page.
+The sidebar collapses to a header. Up to 720px it is one row (section, search, tutor, settings) plus the section's nav as
+a row to swipe, and it scrolls away; the 48px topbar stays pinned. A page with many sub-pages puts a picker in the topbar's
+`#topbar-slot` instead of a nav card (see Fasanara). The solve figures, cookie warning and "+" belong to LeetCode and show in no
+other section. Anything wider than the screen scrolls inside its own container, never the page.
 
 ## Focus and labels
 Every control has a visible `:focus-visible` ring, except headings that take programmatic focus on navigation

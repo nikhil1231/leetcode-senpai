@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useHeading } from "@/lib/heading";
 import { ArchitectureView } from "./Architecture";
 import { FlowsView } from "./Flows";
@@ -95,12 +96,50 @@ function Overview() {
   );
 }
 
+// On a phone the sixteen links would fill the screen, so they fold behind one button in the top bar, beside the coach.
+function ViewPicker({ current }: { current: View }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setSlot(document.getElementById("topbar-slot")); }, []);
+  useEffect(() => { setOpen(false); }, [current.id]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!slot?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); slot?.querySelector("button")?.focus(); } };
+    document.addEventListener("click", away);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("click", away); document.removeEventListener("keydown", key); };
+  }, [open, slot]);
+  if (!slot) return null;
+  return createPortal(
+    <div className="fz-picker">
+      <button type="button" className="fz-picker-button" aria-expanded={open} aria-controls="fz-picker-menu" onClick={() => setOpen(!open)}>
+        <span className="fz-picker-company">Fasanara</span><span className="fz-picker-view">{current.label}</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m8 10 4 4 4-4" /></svg>
+      </button>
+      {open && (
+        <nav id="fz-picker-menu" className="fz-picker-menu" aria-label="Fasanara pages">
+          {GROUPS.map((g) => (
+            <div key={g.name} className="fz-picker-group">
+              <span className="fz-nav-label">{g.name}</span>
+              {g.views.map((v) => (
+                <Link key={v.id} href={`${BASE}/${v.id}`} onClick={() => setOpen(false)} className={`fz-nav-link${v.id === current.id ? " is-active" : ""}`} aria-current={v.id === current.id ? "page" : undefined}>{v.label}</Link>
+              ))}
+            </div>
+          ))}
+          <Link href="/companies" className="fz-picker-all">All companies</Link>
+        </nav>
+      )}
+    </div>, slot);
+}
+
 export function FasanaraPage({ view }: { view?: string }) {
   const all = GROUPS.flatMap((g) => g.views);
   const current = all.find((v) => v.id === view) ?? all[0];
   useHeading("Fasanara", current.sub);
   return (
     <div className="fz-page">
+      <ViewPicker current={current} />
       <nav className="fz-nav" aria-label="Fasanara sections">
         {GROUPS.map((g) => (
           <div key={g.name} className="fz-nav-group">

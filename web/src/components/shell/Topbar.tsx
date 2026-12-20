@@ -1,5 +1,6 @@
 "use client";
 import { useHeadingValue } from "@/lib/heading";
+import { useRoute } from "@/lib/nav";
 import { useLeetcodeStatus, useOverview } from "@/lib/queries";
 import { useUi } from "@/lib/ui-store";
 import { ActiveTask } from "./ActiveTask";
@@ -24,17 +25,21 @@ export function Topbar() {
   const { data: o } = useOverview();
   const lc = useLeetcodeStatus().data?.state;
   const { setCookie, setQuickStart, setPageCoach, pageCoachOpen } = useUi();
-  const warn = lc === "missing" || lc === "expired" ? LC_WARNING[lc] : null;
+  // The solved, due and streak figures, the cookie warning and "start any problem" are LeetCode's own: no other section shows them.
+  const leetcode = useRoute().section === "leetcode";
+  const warn = leetcode && (lc === "missing" || lc === "expired") ? LC_WARNING[lc] : null;
   return (
     <header className="topbar">
       <div className="topbar-lead">
         <h1 id="page-title" className="page-title">{title}</h1>
         <p id="page-sub" className="page-sub">{sub}</p>
       </div>
+      {/* A page with its own section picker puts it here on a phone, in place of the title (features/fasanara). */}
+      <div id="topbar-slot" className="topbar-slot" />
       <div className="topbar-side">
         {warn && <button id="lc-warning" className="lc-warning" type="button" title={warn[1]} onClick={() => setCookie(true)}>{warn[0]}</button>}
         <ActiveTask />
-        <div id="overview" className="overview">
+        {leetcode && <div id="overview" className="overview">
           {o && (
             <>
               <Stat label="Solved" value={o.solved} sub={`/${o.total_problems}`} />
@@ -45,11 +50,11 @@ export function Topbar() {
               <Stat label="Leeches" value={o.leeches} mod={o.leeches ? "is-alert" : ""} optional />
             </>
           )}
-        </div>
-        <button id="btn-quick-start" className="quick-start" type="button" aria-label="Start any problem" title="Start any problem by URL, number or title"
+        </div>}
+        {leetcode && <button id="btn-quick-start" className="quick-start" type="button" aria-label="Start any problem" title="Start any problem by URL, number or title"
           onClick={() => setQuickStart(true)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus" /></svg>
-        </button>
+        </button>}
         <StudyTopButtons />
         <button id="btn-page-coach" className="quick-start" type="button" aria-label="Ask AI about this page" title="Ask AI about this page"
           aria-expanded={pageCoachOpen} aria-controls="page-coach" onClick={() => setPageCoach(!pageCoachOpen)}>

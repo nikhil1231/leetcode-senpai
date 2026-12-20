@@ -187,7 +187,7 @@ class PageChatTurn(BaseModel):
 class PageChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     page: str = Field(max_length=160)
-    section: Literal["leetcode", "system-design"]
+    section: Literal["leetcode", "system-design", "companies"]
     context: str = Field(default="", max_length=12000)
     history: list[PageChatTurn] = Field(default_factory=list, max_length=8)
 

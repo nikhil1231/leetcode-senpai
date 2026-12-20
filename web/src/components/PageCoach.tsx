@@ -17,7 +17,7 @@ const visible = (n: Element) => n.getClientRects().length > 0;
 export function snapshotPage(pageName: string, section: string) {
   // Settings and credential dialogs are deliberately excluded, including values.
   const roots = [...document.querySelectorAll(".overlay")].filter((n) => !["cookie-modal", "signin-gate"].includes(n.id) && visible(n));
-  const tab = document.querySelector("main > .tab");
+  const tab = document.querySelector("main > .tab, main > .fz-page, main > .co-home");
   if (tab && !location.pathname.endsWith("/settings") && visible(tab)) roots.push(tab);
   const parts: string[] = [];
   for (const root of roots) {
@@ -68,7 +68,7 @@ export function PageCoach() {
 
   const send = async (message: string) => {
     if (pending || editorRun) return;
-    const state = snapshotPage(pageName, section === "system-design" ? "system-design" : "leetcode");
+    const state = snapshotPage(pageName, section === "system-design" || section === "companies" ? section : "leetcode");
     const history = turns.filter((t) => !t.streaming).slice(-8).map(({ role, text, page }) => ({ role, text: text.slice(0, 2000), page }));
     const me: Turn = { id: nextId(), role: "me", text: message, page: state.page };
     const reply: Turn = { id: nextId(), role: "coach", text: "", page: state.page, streaming: true };
